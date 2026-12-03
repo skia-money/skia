@@ -1,0 +1,8 @@
+{
+  "name": "anvil-node",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "~/.foundry/bin/anvil --port 8545 --host 127.0.0.1 --block-time 1"
+  }
+}

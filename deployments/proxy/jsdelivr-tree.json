@@ -1,0 +1,81 @@
+{
+	"type": "gh",
+	"name": "Arachnid/deterministic-deployment-proxy",
+	"version": "master",
+	"default": null,
+	"files": [
+		{
+			"name": "/.editorconfig",
+			"hash": "F6Lkht132QiyBM9GeG+rUBBql/69jd2sE/7kXlfi5Z4=",
+			"size": 167
+		},
+		{
+			"name": "/.gitignore",
+			"hash": "eijZsub1Ot5ffUOdKDjkyzysqQFwA+29LkBc1wDdEAU=",
+			"size": 24
+		},
+		{
+			"name": "/.vscode/launch.json",
+			"hash": "40whzqweJ/sT7HOL1kqv6b7XcHMDz1gUyoTE0t5yDX0=",
+			"size": 337
+		},
+		{
+			"name": "/FUNDING.json",
+			"hash": "QeqSmFTRi1m+NNxOcVhwgftmwm2jByfPf3d0iDT6+D4=",
+			"size": 107
+		},
+		{
+			"name": "/LICENSE",
+			"hash": "iNm062BXnBkew5HKBMFhMFctfu3EqG2qWL8oxuFMm80=",
+			"size": 1210
+		},
+		{
+			"name": "/package.json",
+			"hash": "B9aoHjsu4UKShZBThQ39123h3t4kwMgORR+cbZNJdjo=",
+			"size": 637
+		},
+		{
+			"name": "/package-lock.json",
+			"hash": "WaFgeYUiDOek/VYXDDFmwZ9RtQPztfzklbvobmaO/hI=",
+			"size": 25584
+		},
+		{
+			"name": "/README.md",
+			"hash": "O9JE5qPQIJxV5E2fw+oZHDlh3JrzgpXbf1A2ZiMX4qg=",
+			"size": 3349
+		},
+		{
+			"name": "/scripts/compile.ts",
+			"hash": "ECW6GjHErlhkWeO+W3Hd5sUv+3/kKyFJZIjpNL1aN/Q=",
+			"size": 4715
+		},
+		{
+			"name": "/scripts/test.sh",
+			"hash": "IrwBSPjA11c+uT41F9Z/u1pS3E/plnqB1pGeQLNCcAg=",
+			"size": 3104
+		},
+		{
+			"name": "/scripts/typings/ethereum/index.d.ts",
+			"hash": "lyAeumsOMDvlDpD0vRV93NC+w/q8WmJERVOPem823pQ=",
+			"size": 861
+		},
+		{
+			"name": "/scripts/typings/solc/index.d.ts",
+			"hash": "jhigTdwBtGvbSUcyhASxhS7kAz6iIIQCYogKPY9JQxk=",
+			"size": 2193
+		},
+		{
+			"name": "/source/deterministic-deployment-proxy.yul",
+			"hash": "sPzD7JHV30oK4LTZaatU0OKXytteSsTaOu7VMTDG1Lk=",
+			"size": 408
+		},
+		{
+			"name": "/tsconfig.json",
+			"hash": "wC/94ti9RaHzK7tZR4GChVZfq+p8Q9G7iYoy6uJ9wKE=",
+			"size": 390
+		}
+	],
+	"links": {
+		"stats": "https://data.jsdelivr.com/v1/stats/packages/gh/Arachnid/deterministic-deployment-proxy@master"
+	}
+}

@@ -1,0 +1,2068 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://mcp.skia.money/schema/v0.1.3.json",
+  "title": "Skia MCP Server — Tool Schema",
+  "version": "0.1.3",
+  "previousVersion": "0.1.2",
+  "server": {
+    "name": "skia-mcp",
+    "transport": "streamable-http",
+    "endpoint": "https://mcp.skia.money/mcp",
+    "protocolVersion": "2025-06-18",
+    "serves": "sovereign layer (free, rate-limited). The x402-paid edge layer remains an HTTP-only surface (POST /api/quote) and is intentionally NOT duplicated here. v0.1.3 adds skia_check_order — a CONTRACT-plane preflight served by the same server (pure eth_call against the deployed SwapERC20)."
+  },
+  "x-live-validation": {
+    "validatedAt": "2026-11-11",
+    "get_api_layer_info": {
+      "activeSettlementNetwork": {
+        "key": "arbitrum-sepolia",
+        "chainIdNumeric": 421614
+      },
+      "canonicalSetRelease": "v0.2.0 \"Pentad\" — five-role topology cutover (2026-11-10)",
+      "canonicalChains": [
+        {
+          "key": "ethereum-sepolia",
+          "chainId": 11155111,
+          "nativeSymbol": "ETH"
+        },
+        {
+          "key": "base-sepolia",
+          "chainId": 84532,
+          "nativeSymbol": "ETH"
+        },
+        {
+          "key": "arbitrum-sepolia",
+          "chainId": 421614,
+          "nativeSymbol": "ETH"
+        },
+        {
+          "key": "robinhood-testnet",
+          "chainId": 46630,
+          "nativeSymbol": "ETH"
+        },
+        {
+          "key": "mantle-sepolia",
+          "chainId": 5003,
+          "nativeSymbol": "MNT"
+        },
+        {
+          "key": "ink-sepolia",
+          "chainId": 763373,
+          "nativeSymbol": "ETH"
+        },
+        {
+          "key": "xlayer-testnet",
+          "chainId": 1952,
+          "nativeSymbol": "OKB"
+        }
+      ],
+      "note": "xlayer-testnet chainId 1952 verified against deployments/xlayer-testnet.json AND live /api/layer-info (block-number-pinned deployment). Kimi's 1952 was correct; earlier 195 suspicion rejected.",
+      "txHashGaps": [
+        "ink-sepolia: factory + SwapERC20 creation hashes lost (L2 hasCode race)",
+        "xlayer-testnet: factory creation hash lost"
+      ],
+      "paymasterDepositReconciliation": {
+        "method": "EntryPoint v0.7 getDepositInfo(0xB38baA9212053B2a456aBCCde9f88a1cf10F1B48) per chain (tool-results/probe-paymaster-reconciliation.mjs, 2026-11-11)",
+        "result": "ethereum-sepolia deposit=0.005 ETH (Task-30 ROLE-4 test, unstaked); base/arbitrum/robinhood/mantle/ink/xlayer deposit=0; staking 0/7",
+        "note": "Supersedes the earlier 7/7-unfunded shorthand in the Task-32 worklog entry."
+      },
+      "relayerSubstitution": {
+        "substituteRuntimeRelayer": "0x36cF754A5b9A3A1C62b9d63F13Ca438B9EA4C3cC",
+        "canonicalRelayerPendingSeedReinjection": "0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437",
+        "contractLegibility": "legible by construction: every order carries a fresh maker signature verified on-chain against signerWallet; the taker-executes lane requires no authorizeSender. No standing authorizations exist for the substitute (0/4 pairs, 7/7 chains); eth-sepolia retains authorizedSender[canonical][canonical]=true from the Task-30 five-role test.",
+        "auditLog": "docs/ops/key-substitution-log.md"
+      }
+    },
+    "get_api_quote_sample": {
+      "url": "GET /api/quote?chainId=arbitrum&tokenIn=USDC&tokenOut=DAI&amountIn=100",
+      "observedTopLevel": [
+        "quoteId",
+        "chainId",
+        "tokenIn",
+        "tokenOut",
+        "amountIn",
+        "amountOut",
+        "rate",
+        "dynamicFeeApplied",
+        "tier",
+        "expiry",
+        "unsignedIntent",
+        "signerWallet",
+        "signerToken",
+        "signerAmount",
+        "senderToken",
+        "senderAmount",
+        "protocolFee",
+        "layer"
+      ],
+      "observedUnsignedIntent": [
+        "signerWallet",
+        "signerToken",
+        "signerAmount",
+        "senderWallet",
+        "senderToken",
+        "senderAmount",
+        "protocolFee",
+        "nonce",
+        "expiry",
+        "makerSignature",
+        "signatureType"
+      ],
+      "observedSenderWallet": "0x0000000000000000000000000000000000000000 (sovereign, unauthenticated => permissionless order); passing Authorization: Bearer <taker> binds the order to the taker at signature time",
+      "dynamicFeeAppliedFormat": "decimal string with unit suffix, e.g. \"17.71 bps\""
+    },
+    "revealIdempotency": "POST /api/reveal on an already-revealed commitment returns 400 ALREADY_REVEALED (verified in src/app/api/reveal/route.ts: commitment.status !== 'committed' branch). Never re-executes.",
+    "supportedTokensLive": [
+      "LUSD",
+      "PYUSD",
+      "USDS",
+      "USDC",
+      "USDT",
+      "GHO",
+      "DAI"
+    ],
+    "deployedMockTokensOnActiveNetwork": [
+      "USDC (6 dp)",
+      "DAI (18 dp)"
+    ],
+    "tokenInput": "symbols (case-insensitive) or known token addresses are both accepted by the live API",
+    "auth": "address-as-identity: Authorization: Bearer <wallet address>. SIWE lands v1.7.0. TESTNET CUSTODIAL — user keys are server-held testnet keys."
+  },
+  "chainIdResolution": {
+    "description": "How tools resolve the chainId input. The app-chain label is what the underlying HTTP API accepts; EIP-155 numbers are mapped to labels for agent convenience. The REAL settlement chain (EIP-155, testnet) is always reported in outputs as settlementChainId and verifiable in skia_layer_info. CONTRACT-5 cutover (2026-11-13): 7 LIVE labels + 3 DORMANT labels.",
+    "labelToMainnetEip155": {
+      "ethereum": 1,
+      "arbitrum": 42161,
+      "base": 8453,
+      "robinhood": 46630,
+      "mantle": 5000,
+      "ink": 57073,
+      "xlayer": 196,
+      "taiko": 167000,
+      "bsc": 56,
+      "polygon": 137
+    },
+    "chainStatus": {
+      "live": [
+        "ethereum",
+        "arbitrum",
+        "base",
+        "robinhood",
+        "mantle",
+        "ink",
+        "xlayer"
+      ],
+      "dormant": [
+        "taiko",
+        "bsc",
+        "polygon"
+      ]
+    },
+    "testnetEip155ToLabel": {
+      "11155111": "ethereum",
+      "421614": "arbitrum",
+      "84532": "base",
+      "46630": "robinhood",
+      "5003": "mantle",
+      "763373": "ink",
+      "1952": "xlayer"
+    },
+    "rules": [
+      "Accepted inputs: one of the TEN app-chain labels, OR a production EIP-155 id (1/42161/8453/5000/57073/196 — robinhood has no mainnet yet so its label resolves to the live testnet id 46630; dormant 167000/56/137), OR the label-bearing canonical testnet ids (11155111/421614/84532/46630/5003/763373/1952).",
+      "DORMANT labels (taiko|bsc|polygon): no deployment, not tested, not Phase 1 at all (operator decision). Accepted on the wire for backward compatibility only — the SDK refuses them client-side and every surface marks them dormant. Do not route there.",
+      "Only ONE label is chain-backed at a time (follows SKIA_EVM_NETWORK; currently arbitrum). Non-backed LIVE labels settle in DB simulation with onChain:false in outputs — honest by construction.",
+      "skia_check_order is the ONE tool that takes a DEPLOYMENT-plane id directly (settlementChainId: one of the seven canonical testnet ids 11155111/84532/421614/46630/5003/763373/1952) — it validates against the settlement CONTRACT, not the quote plane."
+    ]
+  },
+  "tools": [
+    {
+      "name": "skia_layer_info",
+      "title": "Skia layer info",
+      "description": "Live deployment + capability facts for the Skia Agentic Quote API. Returns: the two deployment layers (sovereign Tor Core free / cleartext edge x402), supported chains in BOTH namespaces (app-chain labels with mainnet EIP-155 ids, and the seven-chain canonical testnet matrix with REAL EIP-155 ids incl. xlayer-testnet=1952), supported tokens, the live testnet block (active settlement network + contracts + ERC-4337 stack + five-role operational wallets + custody warnings), and the signed builder attestation. Call this FIRST to discover the active settlementChainId and the canonical addresses. AUTHORIZATION MODEL (open wallet-keyed delegation, documented as a feature): authorizeSigner/authorizeSender are PUBLIC (no allowlist, no gatekeeper) — session keys and custodians can co-sign, relayers and agents can submit on a maker's behalf, swapAnySender needs NO authorization link at all, and non-relayer makers can settle directly: the API is an accelerator, not a gatekeeper.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "skia_get_quote",
+      "title": "Get a firm quote",
+      "description": "Request a firm stable-to-stable quote. Returns quoteId, amountOut, rate, dynamicFeeApplied (e.g. \"17.71 bps\"), tier, expiry (ISO), and signedOrder — a FULLY SIGNED EIP-712 maker order (AirSwap SwapERC20 v4 domain, signatureType 0) that the taker commits to and later reveals. The order is frontrun-resistant: it is bound to the taker at signature time when the taker address is provided (Authorization: Bearer <taker>); without auth the signed order carries senderWallet 0x0 (permissionless — any taker may reveal). quoteId expires (typically ~2 min); commit before expiry. NOTE: on inventory shortage the maker may self-faucet mock tokens on-chain, so this tool can produce side effects on the settlement network even though it 'only' quotes. The signature covers the NESTED OrderERC20 encodeType (docs/settlement-interface-reference.md §3) — verify externally sourced orders with skia_check_order before committing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chainId": {
+            "description": "App-chain label (LIVE: ethereum|arbitrum|base|robinhood|mantle|ink|xlayer — DORMANT, not Phase 1: taiko|bsc|polygon) or EIP-155 number (production ids 1/42161/8453/5000/57073/196, robinhood testnet id 46630, dormant 167000/56/137, or the label-bearing canonical testnet ids 11155111/421614/84532/46630/5003/763373/1952). Only the label matching the active settlement network is chain-backed; others settle DB-simulated with onChain:false.",
+            "anyOf": [
+              {
+                "enum": [
+                  "ethereum",
+                  "arbitrum",
+                  "base",
+                  "robinhood",
+                  "mantle",
+                  "ink",
+                  "xlayer",
+                  "taiko",
+                  "bsc",
+                  "polygon"
+                ]
+              },
+              {
+                "enum": [
+                  1,
+                  42161,
+                  8453,
+                  5000,
+                  57073,
+                  196,
+                  46630,
+                  167000,
+                  56,
+                  137,
+                  11155111,
+                  421614,
+                  84532,
+                  5003,
+                  763373,
+                  1952
+                ],
+                "type": "integer"
+              }
+            ]
+          },
+          "tokenIn": {
+            "type": "string",
+            "description": "Token the taker SELLS: symbol (case-insensitive) or a known token address. Supported: LUSD, PYUSD, USDS, USDC, USDT, GHO, DAI (only USDC and DAI have deployed mock contracts on testnet networks)."
+          },
+          "tokenOut": {
+            "type": "string",
+            "description": "Token the taker BUYS: symbol or address. Must differ from tokenIn."
+          },
+          "amountIn": {
+            "type": "string",
+            "description": "Decimal string amount of tokenIn to sell, e.g. \"100\"."
+          },
+          "takerAddress": {
+            "type": "string",
+            "description": "Optional. The taker wallet address (0x…). When provided, forwarded as Authorization: Bearer and the signed order binds senderWallet to this address at signature time (frontrun-resistant). Recommended."
+          },
+          "expiry": {
+            "type": "string",
+            "description": "Optional ISO date-time ceiling for the quote/order expiry."
+          }
+        },
+        "required": [
+          "chainId",
+          "tokenIn",
+          "tokenOut",
+          "amountIn"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "quoteId": {
+            "type": "string"
+          },
+          "chainId": {
+            "type": "string",
+            "description": "App-chain label echo (HTTP API namespace)."
+          },
+          "settlementChainId": {
+            "type": "integer",
+            "description": "REAL EIP-155 chain id of the active settlement network — the value inside the EIP-712 domain of makerSignature. MCP-added, derived from live layer-info."
+          },
+          "tokenIn": {
+            "type": "string"
+          },
+          "tokenOut": {
+            "type": "string"
+          },
+          "amountIn": {
+            "type": "string",
+            "description": "Decimal string."
+          },
+          "amountOut": {
+            "type": "string",
+            "description": "Decimal string (what the taker receives)."
+          },
+          "rate": {
+            "type": "string",
+            "description": "Effective rate as decimal string."
+          },
+          "dynamicFeeApplied": {
+            "type": "string",
+            "description": "Envelope-derived fee with unit suffix, e.g. \"17.71 bps\"."
+          },
+          "tier": {
+            "type": "string",
+            "enum": [
+              "Bronze",
+              "Silver",
+              "Gold",
+              "None"
+            ]
+          },
+          "expiry": {
+            "type": "string",
+            "description": "ISO date-time; commit+reveal must complete before this."
+          },
+          "signedOrder": {
+            "type": "object",
+            "description": "Fully-signed EIP-712 maker order (HTTP API field name: unsignedIntent — renamed here per v0.1.1). AirSwap SwapERC20 v4 struct: nonce/expiry uint256 strings, signatureType 0. Verifiable on-chain via ecrecover against signerWallet with domain (name 'SwapERC20', version '4', chainId settlementChainId, verifyingContract SwapERC20). Self-settleable by the taker as an escape hatch.",
+            "properties": {
+              "signerWallet": {
+                "type": "string",
+                "description": "Maker = Skia relayer."
+              },
+              "signerToken": {
+                "type": "string",
+                "description": "Token address the maker sells (what the taker buys)."
+              },
+              "signerAmount": {
+                "type": "string",
+                "description": "uint256 base units."
+              },
+              "senderWallet": {
+                "type": "string",
+                "description": "Taker address, or 0x0 for a permissionless order."
+              },
+              "senderToken": {
+                "type": "string",
+                "description": "Token address the taker sells."
+              },
+              "senderAmount": {
+                "type": "string",
+                "description": "uint256 base units."
+              },
+              "protocolFee": {
+                "type": "string",
+                "description": "uint256 bps."
+              },
+              "nonce": {
+                "type": "string",
+                "description": "uint256 — AirSwap order nonce (distinct from the commit-phase commitNonce)."
+              },
+              "expiry": {
+                "type": "string",
+                "description": "uint256 unix seconds."
+              },
+              "makerSignature": {
+                "type": "string",
+                "description": "65-byte r||s||v EIP-712 signature by signerWallet."
+              },
+              "signatureType": {
+                "type": "integer",
+                "const": 0,
+                "description": "0 = EIP-712."
+              }
+            },
+            "required": [
+              "signerWallet",
+              "signerToken",
+              "signerAmount",
+              "senderWallet",
+              "senderToken",
+              "senderAmount",
+              "protocolFee",
+              "nonce",
+              "expiry",
+              "makerSignature",
+              "signatureType"
+            ]
+          },
+          "layer": {
+            "type": "string",
+            "enum": [
+              "sovereign",
+              "edge"
+            ]
+          }
+        },
+        "required": [
+          "quoteId",
+          "chainId",
+          "settlementChainId",
+          "amountOut",
+          "rate",
+          "dynamicFeeApplied",
+          "tier",
+          "expiry",
+          "signedOrder",
+          "layer"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "idempotentHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "skia_commitment_hash",
+      "title": "Compute commitment hash",
+      "description": "Derive the EVM-real commitment hash keccak256(abi.encodePacked(address signerWallet, address signerToken, uint256 signerAmount, address senderWallet, address senderToken, uint256 senderAmount, bytes32 commitNonce, uint256 commitmentExpiry)) exactly as the live commit endpoint verifies it. Tokens may be symbols or addresses (resolved on the chain); expiry is ISO or unix seconds. Use this to verify hashes locally before committing.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "signerWallet": {
+            "type": "string"
+          },
+          "signerToken": {
+            "type": "string",
+            "description": "Symbol or token address."
+          },
+          "signerAmount": {
+            "type": "string",
+            "description": "uint256 base units."
+          },
+          "senderWallet": {
+            "type": "string"
+          },
+          "senderToken": {
+            "type": "string",
+            "description": "Symbol or token address."
+          },
+          "senderAmount": {
+            "type": "string",
+            "description": "uint256 base units."
+          },
+          "commitmentExpiry": {
+            "type": "string",
+            "description": "ISO date-time or unix seconds."
+          },
+          "commitNonce": {
+            "type": "string",
+            "description": "Optional; 32-byte hex or any string (normalized to bytes32). Defaults to a fresh value."
+          },
+          "chainId": {
+            "$ref": "#/definitions/chainIdInput"
+          }
+        },
+        "required": [
+          "signerWallet",
+          "signerToken",
+          "signerAmount",
+          "senderWallet",
+          "senderToken",
+          "senderAmount",
+          "commitmentExpiry"
+        ],
+        "additionalProperties": false
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "skia_commit",
+      "title": "Commit to a quote (phase 1/2)",
+      "description": "Two-phase settlement, phase 1: lock the quoted terms behind a commitment hash (frontrun-resistant: the terms are bound before broadcast; relays cannot quote-snipe the reveal). The MCP server derives the commitment hash from the quote's signed order, so the agent only supplies the quoteId and the taker address. Retry behaviour: BEST-EFFORT idempotent per quoteId — the server deduplicates (quoteId, taker) pairs and returns the existing commitId on retry; retrying with a DIFFERENT commitNonce creates a SECOND commitment that will simply expire (harmless: at most one reveal per commitment settles). commitmentExpiry defaults to the quote expiry; revealDeadline = commitmentExpiry exactly.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "quoteId": {
+            "type": "string",
+            "description": "quoteId from skia_get_quote. Its signed order supplies all committed terms; the commitment may not outlive the quote expiry."
+          },
+          "takerAddress": {
+            "type": "string",
+            "description": "The taker wallet address (0x…). MUST equal the signedOrder.senderWallet when the order is taker-bound; forwarded as Authorization: Bearer (address-as-identity, testnet)."
+          },
+          "commitNonce": {
+            "type": "string",
+            "description": "Optional commit-phase anti-replay value (bytes32). Omit to let the server derive one."
+          },
+          "commitmentExpiry": {
+            "type": "string",
+            "description": "Optional ISO date-time; defaults to the quote expiry. revealDeadline equals this exactly."
+          }
+        },
+        "required": [
+          "quoteId",
+          "takerAddress"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "commitId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "const": "committed"
+          },
+          "revealDeadline": {
+            "type": "string",
+            "description": "ISO date-time — reveal MUST happen before this; after it the commitment expires (410 COMMIT_EXPIRED)."
+          },
+          "commitmentHash": {
+            "type": "string",
+            "description": "keccak256 commitment verified server-side against its own preimage."
+          },
+          "deduplicated": {
+            "type": "boolean",
+            "description": "true when a previous commit for this (quoteId, taker) was returned instead of creating a new commitment."
+          }
+        },
+        "required": [
+          "commitId",
+          "status",
+          "revealDeadline",
+          "commitmentHash"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "idempotentHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "skia_reveal",
+      "title": "Reveal and settle (phase 2/2)",
+      "description": "Two-phase settlement, phase 2 — SINGLE-SHOT, NOT IDEMPOTENT. Reveals the signed order against the commitment and settles: on the chain-backed app chain this executes a REAL SwapERC20 swap()/swapAnySender() transaction from the taker's server-custodial key (txHash is receipt-verified before the response returns); on non-backed labels settlement is DB-simulated with onChain:false (honest label). Calling reveal twice on the same commitment returns ALREADY_REVEALED and NEVER re-executes. Replay safety is enforced by the on-chain order nonce, not by an API idempotency key — do not wrap this call in generic retry logic; if the HTTP response is lost, check skia_order_status for the orderId instead of re-revealing. IF THE CONTRACT REVERTS UNAUTHORIZED: that revert is overloaded THREE ways (bad signature incl. the nested-typehash trap / wrong msg.sender / missing authorization link) — run skia_check_order to pinpoint which path fired before re-attempting; a distinct revert split (SIGNATURE_INVALID / SENDER_MISMATCH / SIGNER_NOT_AUTHORIZED) is a filed CV-1 forward contract.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "commitId": {
+            "type": "string",
+            "description": "commitId from skia_commit."
+          },
+          "takerAddress": {
+            "type": "string",
+            "description": "MUST equal the order's senderWallet (msg.sender at settlement); forwarded as Authorization: Bearer."
+          }
+        },
+        "required": [
+          "commitId",
+          "takerAddress"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "orderId": {
+            "type": "string"
+          },
+          "txHash": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "const": "executed"
+          },
+          "settlement": {
+            "type": "object",
+            "properties": {
+              "chainId": {
+                "type": "string",
+                "description": "App-chain label."
+              },
+              "soldToken": {
+                "type": "string",
+                "description": "Symbol sold."
+              },
+              "soldAmount": {
+                "type": "string",
+                "description": "Decimal string."
+              },
+              "boughtToken": {
+                "type": "string",
+                "description": "Symbol bought."
+              },
+              "boughtAmount": {
+                "type": "string",
+                "description": "Decimal string."
+              }
+            },
+            "required": [
+              "chainId",
+              "soldToken",
+              "soldAmount",
+              "boughtToken",
+              "boughtAmount"
+            ]
+          },
+          "onChain": {
+            "type": "boolean",
+            "description": "true = real SwapERC20 transaction (chain is source of truth); false = DB-simulated settlement on a non-backed label."
+          },
+          "blockNumber": {
+            "type": "integer"
+          },
+          "explorerUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "entryPoint": {
+            "type": "string",
+            "enum": [
+              "swap",
+              "swapAnySender"
+            ],
+            "description": "swap = sender-bound order; swapAnySender = permissionless order."
+          }
+        },
+        "required": [
+          "orderId",
+          "txHash",
+          "status",
+          "settlement",
+          "onChain"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "idempotentHint": false,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "skia_swap",
+      "title": "One-shot swap (commit + reveal, retry-safe)",
+      "description": "Convenience orchestration: firm quote already in hand (quoteId) → commit → reveal in one call, returning the final settlement receipt. RETRY-SAFE at the MCP layer: the receipt is cached per (quoteId, taker); a retried call after success returns the SAME result instead of double-settling. Frontrun-resistant by construction (terms bound at signature time, revealed through commit/reveal). If settlement fails UNAUTHORIZED, run skia_check_order: the contract-level revert is overloaded three ways and the tool reports which path fired.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "quoteId": {
+            "type": "string",
+            "description": "quoteId from skia_get_quote."
+          },
+          "takerAddress": {
+            "type": "string",
+            "description": "The taker wallet address (0x…). Must be a registered server-custodial testnet wallet for on-chain settlement on the backed chain."
+          }
+        },
+        "required": [
+          "quoteId",
+          "takerAddress"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "commitId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "txHash": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "onChain": {
+            "type": "boolean"
+          },
+          "settlement": {
+            "type": "object"
+          },
+          "explorerUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "blockNumber": {
+            "type": "integer"
+          },
+          "entryPoint": {
+            "type": "string",
+            "enum": [
+              "swap",
+              "swapAnySender"
+            ]
+          }
+        },
+        "required": [
+          "commitId",
+          "orderId",
+          "txHash",
+          "status",
+          "onChain",
+          "settlement"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "idempotentHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "skia_sponsored_swap",
+      "title": "Gasless 4337 swap (commit + reveal, sponsored)",
+      "description": "ERC-4337 path: identical to skia_swap but REQUIRES the taker to be a smart wallet (SkiaAccount). Settlement executes [approve + swap] INSIDE the account as ONE UserOperation through the canonical EntryPoint v0.7 (0x0000000071727De22E5E9d8BAf0edAc6f37da032), with gas paid by SkiaPaymaster — the taker holds zero gas. Frontrun-resistant (taker-bound signed order, commit/reveal). HONEST STATUS (reconciled on-chain 2026-11-15): paymaster EP deposits funded on 4/7 chains — mantle-sepolia + xlayer-testnet FULL (0.05 ETH deposit + 0.002 staked), ethereum-sepolia 0.0095 + 0.002 staked, robinhood-testnet 0.0045 + 0.002 staked; base-sepolia, arbitrum-sepolia and ink-sepolia hold 0 deposit (unstaked) — on unfunded chains calls fail with SPONSOR_DEPOSIT_LOW (503, retryable) until ops completes the funding run. Retry-safe like skia_swap.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "quoteId": {
+            "type": "string"
+          },
+          "takerAddress": {
+            "type": "string",
+            "description": "The SkiaAccount (smart wallet) address. Validated: must be walletType 'smart', else rejected with WALLET_NOT_SMART (use skia_swap for EOA takers)."
+          }
+        },
+        "required": [
+          "quoteId",
+          "takerAddress"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "commitId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "txHash": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "onChain": {
+            "type": "boolean"
+          },
+          "settlement": {
+            "type": "object"
+          },
+          "paymasterContext": {
+            "type": "object",
+            "description": "MCP-added ERC-4337 context for the settlement UserOperation.",
+            "properties": {
+              "sponsored": {
+                "type": "boolean",
+                "const": true
+              },
+              "entryPoint": {
+                "type": "string",
+                "description": "Canonical EP v0.7 address."
+              },
+              "paymaster": {
+                "type": "string",
+                "description": "SkiaPaymaster address on the active network."
+              },
+              "sponsorPolicy": {
+                "type": "string",
+                "description": "On-chain ISponsorPolicy rule summary."
+              }
+            },
+            "required": [
+              "sponsored",
+              "entryPoint",
+              "paymaster"
+            ]
+          },
+          "explorerUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "blockNumber": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "commitId",
+          "orderId",
+          "txHash",
+          "status",
+          "onChain",
+          "settlement",
+          "paymasterContext"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "idempotentHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "skia_check_order",
+      "title": "Preflight a signed order against the settlement contract (dryRun)",
+      "description": "Contract-level preflight BEFORE any broadcast — backed by the @skia-money/sdk dryRun helper; the bridge until the on-chain check() view ships (CV-1 forward contract). Pure eth_call: moves nothing, costs nothing. Runs, in order: (1) STRUCTURAL checks — expiry vs clock, sender/entry-point shape (swap needs a bound sender; swapAnySender needs sender = 0x0), SELF_SWAP, zero tokens/amounts, fee cap (1000 bps), signature length; (2) DIGEST SELF-CHECK — the NESTED OrderERC20 encodeType digest computed locally vs the deployed hashOrderCore (0x322e6d1a) and hashOrder (0x8c51e6d0) getters, plus a local ecrecover of the maker signature — this is the signing-trap detector (hashing the deployed typehash VALUE over flat fields reverts UNAUTHORIZED and looks like an authorization failure); (3) NONCE check — nonceUsed(taker, nonce) against the CALLER-keyed bitmap; (4) SIMULATION — eth_call of swap()/swapAnySender() with the revert string decoded and mapped through the published taxonomy (docs/settlement-interface-reference.md §6). UNAUTHORIZED carries the full 3-way self-diagnosis (bad signature / wrong msg.sender / missing authorization link — diagnose in that order) and names the CV-1 forward-contract split (SIGNATURE_INVALID / SENDER_MISMATCH / SIGNER_NOT_AUTHORIZED). Takes the DEPLOYMENT-plane chainId (one of the seven canonical testnets) because it validates against the settlement CONTRACT, not the quote plane. Use for hand-built, third-party, or self-settled orders (the authorization model is open wallet-keyed delegation: authorizeSigner/authorizeSender are public, swapAnySender needs no link, non-relayer makers CAN settle — this tool is how you verify such a settlement first). Read-only.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "settlementChainId": {
+            "type": "integer",
+            "enum": [
+              11155111,
+              84532,
+              421614,
+              46630,
+              5003,
+              763373,
+              1952
+            ],
+            "description": "EIP-155 id of the canonical TESTNET the order settles on (DEPLOYMENT plane — the EIP-712 domain id inside the signature)."
+          },
+          "signedOrder": {
+            "type": "object",
+            "description": "The FULLY SIGNED 11-field order (same shape as skia_get_quote's signedOrder). uint256 fields are BASE-UNIT strings (no decimals).",
+            "properties": {
+              "nonce": {
+                "type": "string",
+                "description": "uint256 base units."
+              },
+              "expiry": {
+                "type": "string",
+                "description": "uint256 unix seconds."
+              },
+              "signerWallet": {
+                "type": "string",
+                "pattern": "^0x[a-fA-F0-9]{40}$",
+                "description": "EVM address, 0x-prefixed, 20 bytes."
+              },
+              "signerToken": {
+                "type": "string",
+                "pattern": "^0x[a-fA-F0-9]{40}$",
+                "description": "EVM address, 0x-prefixed, 20 bytes."
+              },
+              "signerAmount": {
+                "type": "string",
+                "description": "uint256 base units — what the maker sells."
+              },
+              "protocolFee": {
+                "type": "string",
+                "description": "uint256 bps, carried inside the signature; charged to the SIGNER on top of signerAmount (fee-on-signer)."
+              },
+              "senderWallet": {
+                "type": "string",
+                "pattern": "^0x[a-fA-F0-9]{40}$",
+                "description": "EVM address, 0x-prefixed, 20 bytes."
+              },
+              "senderToken": {
+                "type": "string",
+                "pattern": "^0x[a-fA-F0-9]{40}$",
+                "description": "EVM address, 0x-prefixed, 20 bytes."
+              },
+              "senderAmount": {
+                "type": "string",
+                "description": "uint256 base units — what the taker sells."
+              },
+              "signature": {
+                "type": "string",
+                "description": "65-byte r||s||v EIP-712 maker signature (0x-prefixed hex)."
+              },
+              "signatureType": {
+                "type": "integer",
+                "enum": [
+                  0
+                ],
+                "description": "0 = EIP-712."
+              }
+            },
+            "required": [
+              "nonce",
+              "expiry",
+              "signerWallet",
+              "signerToken",
+              "signerAmount",
+              "protocolFee",
+              "senderWallet",
+              "senderToken",
+              "senderAmount",
+              "signature",
+              "signatureType"
+            ],
+            "additionalProperties": false
+          },
+          "entryPoint": {
+            "type": "string",
+            "enum": [
+              "swap",
+              "swapAnySender"
+            ],
+            "default": "swap",
+            "description": "swap = sender-bound settlement (caller must be the bound senderWallet or a signer-authorized party; senderWallet non-zero). swapAnySender = permissionless (senderWallet MUST be 0x0; NO authorization link needed; the CALLER is the taker and burns the nonce under their own bitmap)."
+          },
+          "callerAddress": {
+            "type": "string",
+            "pattern": "^0x[a-fA-F0-9]{40}$",
+            "description": "msg.sender for the simulated call — the address that WILL submit. Defaults to senderWallet. Pass it when an authorized third party (agent, relayer, custodian) submits on the maker's behalf: the UNAUTHORIZED diagnosis then checks caller identity and authorization links against THIS address, and the nonce bitmap check uses it."
+          }
+        },
+        "required": [
+          "settlementChainId",
+          "signedOrder"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "description": "true = structurally valid, digest matches the deployed contract, signature recovers to signerWallet, nonce fresh, simulated settlement completed without revert. Re-run immediately before broadcasting."
+          },
+          "chainId": {
+            "type": "integer"
+          },
+          "chainLabel": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rpcUrl": {
+            "type": "string",
+            "description": "The RPC the preflight ran against (SKIA_EVM_RPC_<KEY> overrides honored)."
+          },
+          "entryPoint": {
+            "type": "string",
+            "enum": [
+              "swap",
+              "swapAnySender"
+            ]
+          },
+          "caller": {
+            "type": "string",
+            "description": "msg.sender used for the simulation and the nonce-bitmap check."
+          },
+          "takerForNonceBitmap": {
+            "type": "string",
+            "description": "The address whose bitmap burns (CALLER-keyed today; CV-1 re-key to signerWallet pending)."
+          },
+          "localChecks": {
+            "type": "array",
+            "description": "Structural/digest/nonce failures found BEFORE simulation. Empty = clean so far.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "description": "EXPIRY_PASSED, INVALID_SENDER, SENDER_NOT_NULL, SELF_SWAP, INVALID_SIGNER, INVALID_TOKEN, INVALID_AMOUNT, INVALID_FEE, INVALID_SIGNATURE, SIGNATURE_INVALID_LOCAL, DIGEST_MISMATCH_CORE, DIGEST_MISMATCH_DOMAIN, NONCE_ALREADY_USED. Simulation-level mapped codes: NONCE_ALREADY_USED, UNAUTHORIZED (3-way diagnosis), TOKEN_ALLOWANCE, TOKEN_BALANCE, TOKEN_TRANSFER_FAILED, CUSTOM_ERROR, UNKNOWN_REVERT, UNDECODED_REVERT."
+                },
+                "message": {
+                  "type": "string"
+                },
+                "guidance": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ]
+            }
+          },
+          "digest": {
+            "type": "object",
+            "description": "The signing-trap detector: local nested-encodeType digest vs the deployed getters.",
+            "properties": {
+              "localDigest": {
+                "type": "string"
+              },
+              "localCoreHash": {
+                "type": "string"
+              },
+              "onChainCoreHash": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "onChainFullHash": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "coreMatches": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "fullMatches": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "signerRecovered": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "recoveredAddressMatchesSigner": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "encodeType": {
+                "type": "string",
+                "description": "The canonical nested encodeType (primary struct first, referenced structs alphabetical)."
+              }
+            },
+            "required": [
+              "localDigest",
+              "localCoreHash",
+              "coreMatches",
+              "fullMatches",
+              "encodeType"
+            ]
+          },
+          "nonce": {
+            "type": "object",
+            "properties": {
+              "taker": {
+                "type": "string"
+              },
+              "nonceUsed": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "note": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "taker",
+              "nonceUsed",
+              "note"
+            ]
+          },
+          "simulation": {
+            "type": "object",
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              },
+              "skipped": {
+                "type": "boolean",
+                "description": "true = local checks already failed; fix those first."
+              },
+              "skipReason": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revert": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "Mapped revert — taxonomy-shaped.",
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "when": {
+                    "type": "string"
+                  },
+                  "retryable": {
+                    "type": "boolean"
+                  },
+                  "guidance": {
+                    "type": "string"
+                  },
+                  "source": {
+                    "type": "string",
+                    "enum": [
+                      "contract-revert",
+                      "erc20-revert",
+                      "custom-error",
+                      "undecoded"
+                    ]
+                  }
+                },
+                "required": [
+                  "code",
+                  "when",
+                  "retryable",
+                  "guidance",
+                  "source"
+                ]
+              }
+            },
+            "required": [
+              "ok",
+              "skipped"
+            ]
+          },
+          "headerNote": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "chainId",
+          "entryPoint",
+          "caller",
+          "localChecks",
+          "digest",
+          "nonce",
+          "simulation",
+          "headerNote"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "skia_portfolio",
+      "title": "Wallet portfolio",
+      "description": "Full wallet summary for a testnet wallet: per-chain per-token balances (source: 'on-chain' = read from the settlement network via batched balanceOf through Multicall3 — the source of truth; 'simulated' = DB-tracked), totalUsd, tier status, custody type, and — for smart wallets — the ERC-4337 facts (entryPoint, accountFactory, paymaster, session keys).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Wallet address (0x…)."
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "custody": {
+            "type": "string",
+            "enum": [
+              "server-custodial",
+              "simulated",
+              "external"
+            ],
+            "description": "TESTNET CUSTODIAL — server-held testnet keys; dev storage only."
+          },
+          "walletType": {
+            "type": "string",
+            "enum": [
+              "eoa",
+              "smart"
+            ]
+          },
+          "balances": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "chain": {
+                  "type": "string"
+                },
+                "token": {
+                  "type": "string"
+                },
+                "amount": {
+                  "type": "string",
+                  "description": "Decimal string."
+                },
+                "usdValue": {
+                  "type": "string",
+                  "description": "DISPLAY-ONLY. Reference-rate conversion (simulated rates near 1.00). Testnet mock tokens have ZERO USD value and no peg enforcement — do not treat as real value."
+                },
+                "tokenAddress": {
+                  "type": "string"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "on-chain",
+                    "simulated"
+                  ]
+                }
+              },
+              "required": [
+                "chain",
+                "token",
+                "amount",
+                "usdValue",
+                "tokenAddress"
+              ]
+            }
+          },
+          "totalUsd": {
+            "type": "string",
+            "description": "DISPLAY-ONLY (see usdValue caveat)."
+          },
+          "tier": {
+            "type": "object",
+            "description": "TierStatus — see skia_tier_status for semantics."
+          },
+          "smartAccount": {
+            "type": "object",
+            "description": "Present when walletType == 'smart': ERC-4337 facts (deployed, entryPoint, accountFactory, paymaster, accountSalt, sessionKeys)."
+          },
+          "settlementNetwork": {
+            "type": "object",
+            "description": "Active settlement network backing the summary (key, EIP-155 chainIdNumeric, swapErc20, tokens, reachable)."
+          }
+        },
+        "required": [
+          "address",
+          "balances",
+          "totalUsd"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "skia_tier_status",
+      "title": "Agent tier status",
+      "description": "Volume-tier status for an agent wallet (self-service only — the authenticated address must equal the queried agentId). Returns currentTier (Bronze ≥ $100, Silver ≥ $1k, Gold ≥ $10k 24h volume; rebates are feature-flagged OFF, planned v1.8.0), paidQuotes24h, volume24h, progress to the next threshold. DATA PROVENANCE (v0.1.1): tier metrics are SERVER-COMPUTED, NOT yet operator-signed. Verification trail: 24h volume derives from settled orders whose onChain txHashes are receipt-verified against the settlement network; every tier transition emits an audit row (auditId, oldTier, newTier, reason, metricsSnapshot, effectiveAt) retrievable via GET /api/tier/{agentId}/history. fraudScore/latencyScoreMs are reserved fields, always 0 in v1.6.3.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "description": "Agent wallet address (0x…). Only the agent itself may query it."
+          }
+        },
+        "required": [
+          "agentId"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "agentId": {
+            "type": "string"
+          },
+          "currentTier": {
+            "type": "string",
+            "enum": [
+              "Bronze",
+              "Silver",
+              "Gold",
+              "None"
+            ]
+          },
+          "paidQuotes24h": {
+            "type": "integer"
+          },
+          "volume24h": {
+            "type": "string",
+            "description": "USD-referenced decimal string; derived from settled orders (reference-rate conversion, display-only on testnet)."
+          },
+          "fraudScore": {
+            "type": "integer",
+            "description": "Reserved, always 0 in v1.6.3."
+          },
+          "latencyScoreMs": {
+            "type": "integer",
+            "description": "Reserved, always 0 in v1.6.3."
+          },
+          "nextThreshold": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "tier": {
+                "type": "string"
+              },
+              "threshold": {
+                "type": "number"
+              },
+              "rebateRate": {
+                "type": "string",
+                "description": "Feature-flagged OFF until v1.8.0."
+              }
+            }
+          },
+          "progressPct": {
+            "type": "number"
+          },
+          "provenance": {
+            "type": "string",
+            "const": "server-computed; not operator-signed; per-transition audit rows via GET /api/tier/{agentId}/history; volume grounded in receipt-verified on-chain settlements"
+          }
+        },
+        "required": [
+          "agentId",
+          "currentTier",
+          "paidQuotes24h",
+          "volume24h",
+          "provenance"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "skia_order_status",
+      "title": "Order / trade history",
+      "description": "Most recent settled trades (up to 50) for a wallet, newest first. Use this INSTEAD of re-revealing when a reveal response was lost: a settled order appears here with its txHash. On-chain rows carry explorerUrl (when the network has an explorer) and are verifiable via eth_getTransactionReceipt against the network RPC.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string",
+            "description": "Taker wallet address (0x…)."
+          }
+        },
+        "required": [
+          "address"
+        ],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "trades": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "description": "orderId."
+                },
+                "txHash": {
+                  "type": "string"
+                },
+                "chainId": {
+                  "type": "string",
+                  "description": "App-chain label."
+                },
+                "soldToken": {
+                  "type": "string"
+                },
+                "soldAmount": {
+                  "type": "string"
+                },
+                "boughtToken": {
+                  "type": "string"
+                },
+                "boughtAmount": {
+                  "type": "string"
+                },
+                "layer": {
+                  "type": "string",
+                  "enum": [
+                    "sovereign",
+                    "edge"
+                  ]
+                },
+                "status": {
+                  "type": "string",
+                  "const": "executed"
+                },
+                "timestamp": {
+                  "type": "string",
+                  "description": "ISO date-time."
+                },
+                "onChain": {
+                  "type": "boolean"
+                },
+                "explorerUrl": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "txHash",
+                "chainId",
+                "soldToken",
+                "soldAmount",
+                "boughtToken",
+                "boughtAmount",
+                "status",
+                "timestamp"
+              ]
+            }
+          }
+        },
+        "required": [
+          "trades"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    },
+    {
+      "name": "skia_registry",
+      "title": "Capital State Registry (facts, not advice)",
+      "description": "Read-only asset/route registry (schema v0.1.0, RFC docs/phase2/capital-state-registry-rfc-v0.1.md): six attested properties per asset — exposure, capitalState, backing, yield (integer bps, R5, never a float), control facts (who can freeze/pause/upgrade — never adjectives), reach, mechanics (a HARD settlement filter) — plus routes (executor, priceSource, time-anchored latencySeconds, exitQueueDelaySeconds, RA-6 capacity bounds) keyed by (chainId, symbol). FACTS, NOT ADVICE: no recommendation surface; quotes remain the only executable numbers. Gated routes appear with executableNow:false — reads NEVER gate (501 PHASE_GATED lives on execution paths only). Fixture provenance is in-row: the ERC-4626 vault rows (MOCKYUSD instant-exit 300 bps / MOCKSTKUSD 3-day-exit 900 bps) carry compiled-artifact pins until deterministic deploy (forge CI gate). Attestation envelope: RFC 8785 (JCS) payloadHash (RA-1), required validUntil <= 24h (RA-2), semver registryVersion (RA-3); signer/signature null in keyless dev posture (RA-4 decision open). Vectors: bun run registry:attestation-vectors; driver: bun run registry:first-test.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chainId": {
+            "description": "App-chain label or EIP-155 number (same namespace as every other tool). Dormant chains return an empty result with a friendly note — reads never gate, never throw.",
+            "anyOf": [
+              {
+                "enum": [
+                  "ethereum",
+                  "arbitrum",
+                  "base",
+                  "robinhood",
+                  "mantle",
+                  "ink",
+                  "xlayer",
+                  "taiko",
+                  "bsc",
+                  "polygon"
+                ]
+              },
+              {
+                "type": "integer",
+                "enum": [
+                  1,
+                  42161,
+                  8453,
+                  5000,
+                  57073,
+                  196,
+                  46630,
+                  167000,
+                  56,
+                  137,
+                  11155111,
+                  421614,
+                  84532,
+                  46630,
+                  5003,
+                  763373,
+                  1952
+                ]
+              }
+            ]
+          },
+          "symbol": {
+            "type": "string",
+            "description": "Uppercase symbol filter, e.g. USDC | MOCKYUSD | MOCKSTKUSD (case-insensitive on the wire)."
+          },
+          "exposure": {
+            "type": "string",
+            "enum": [
+              "USD",
+              "EUR",
+              "BTC",
+              "ETH"
+            ],
+            "description": "What the asset tracks."
+          },
+          "capitalState": {
+            "type": "string",
+            "enum": [
+              "IDLE",
+              "YIELD_ACCRUING",
+              "STAKED",
+              "WRAPPED"
+            ],
+            "description": "How capital is deployed."
+          },
+          "includeGated": {
+            "type": "boolean",
+            "description": "Include phase-gated routes (default true — visibility without executability)."
+          },
+          "includeDeprecated": {
+            "type": "boolean",
+            "description": "Include deprecated rows (default false; rows are marked, never removed)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "properties": {
+          "attestation": {
+            "type": "object",
+            "properties": {
+              "registryVersion": {
+                "type": "string",
+                "description": "Semver (RA-3): additive members bump patch/minor; breaking changes bump major."
+              },
+              "payloadHash": {
+                "type": "string",
+                "description": "keccak256 over the RFC 8785 (JCS) canonical JSON of assets[]+routes[] MINUS read-computed fields (executableNow, stale, staleDetail, note, envelope, sameExposure) — RA-1. ETag value once the REST route ships."
+              },
+              "signedAt": {
+                "type": "string",
+                "description": "Unix-seconds string."
+              },
+              "signer": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "Builder wallet per the signed-builder-message mechanism — null in keyless dev posture (RA-4 decision open)."
+              },
+              "signature": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "null until RA-4 lands and seeds return; payloadHash stays verifiable regardless."
+              },
+              "validUntil": {
+                "type": "string",
+                "description": "Unix-seconds string; REQUIRED; TTL <= 24h (RA-2). Clients fail closed on expiry."
+              }
+            },
+            "required": [
+              "registryVersion",
+              "payloadHash",
+              "signedAt",
+              "signer",
+              "signature",
+              "validUntil"
+            ]
+          },
+          "stale": {
+            "type": "boolean",
+            "description": "true when any volatile field exceeds its TTL at read (RA-5: breached groups degrade to null — honest emptiness over stale data)."
+          },
+          "staleDetail": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "group": {
+                  "type": "string",
+                  "enum": [
+                    "yield",
+                    "backing",
+                    "control",
+                    "reach"
+                  ]
+                },
+                "symbol": {
+                  "type": "string"
+                },
+                "ageSeconds": {
+                  "type": "integer"
+                },
+                "breach": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "group",
+                "symbol",
+                "ageSeconds",
+                "breach"
+              ]
+            }
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dormant-query promise + attestation posture (RA-7)."
+          },
+          "assets": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "RegistryAsset per RFC §6.2 + RA-5 optional asOf/source on backing/reach: identity (chainId, symbol, displayName, contractAddress null⇔accepted-undeployed), exposure, capitalState, backing|null (model incl. erc4626, underlyingSymbol, counterparty — null IS the fact for thin rows), yield|null (source, accrual none|appreciating|rebasing, integer rateBps, asOf), control|null (freeze/pause authority, upgradeability, transferRestrictions — citable facts), reach|null, mechanics|null (decimals, rebasing, transferFeeBps, hooked, permitSupported — the HARD filter), deployment (canonical|accepted-undeployed|external-live|external-proposed), listingStatus, deprecatedAt (rows marked, never removed), lastUpdatedAt, freshnessClass.",
+              "properties": {
+                "chainId": {
+                  "description": "App-chain label or EIP-155 id of the asset's chain."
+                },
+                "symbol": {
+                  "type": "string",
+                  "description": "Uppercase symbol (the row key together with chainId)."
+                },
+                "displayName": {
+                  "type": "string",
+                  "description": "Human-readable name."
+                },
+                "contractAddress": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Token contract address; null = accepted-undeployed (identity-only row)."
+                },
+                "exposure": {
+                  "type": "string",
+                  "enum": [
+                    "USD",
+                    "EUR",
+                    "BTC",
+                    "ETH"
+                  ],
+                  "description": "What the asset tracks."
+                },
+                "capitalState": {
+                  "type": "string",
+                  "enum": [
+                    "IDLE",
+                    "YIELD_ACCRUING",
+                    "STAKED",
+                    "WRAPPED"
+                  ],
+                  "description": "How capital is deployed."
+                },
+                "backing": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "Backing facts or null (null IS the fact for thin rows): model (incl. erc4626), underlyingSymbol, counterparty, asOf, source."
+                },
+                "yield": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "Yield facts or null: source, accrual (none|appreciating|rebasing), rateBps (INTEGER bps — never a float), asOf."
+                },
+                "control": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "Control facts — who can freeze/pause/upgrade (citable facts, never adjectives): freezeAuthority, pauseAuthority, upgradeability, transferRestrictions."
+                },
+                "reach": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "Reach facts (where the asset is tradable/settleable)."
+                },
+                "mechanics": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "description": "Mechanics — the HARD settlement filter: decimals, rebasing, transferFeeBps, hooked, permitSupported."
+                },
+                "deployment": {
+                  "type": "string",
+                  "enum": [
+                    "canonical",
+                    "accepted-undeployed",
+                    "external-live",
+                    "external-proposed"
+                  ],
+                  "description": "Deployment status of the asset contract."
+                },
+                "listingStatus": {
+                  "type": "string",
+                  "description": "Listing state (active/deprecated — rows are marked, never removed)."
+                },
+                "deprecatedAt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "When the row was deprecated (null while active)."
+                },
+                "lastUpdatedAt": {
+                  "type": "string",
+                  "description": "Last row update (unix-seconds string)."
+                },
+                "freshnessClass": {
+                  "type": "string",
+                  "description": "Freshness class of the row's volatile groups (RA-5)."
+                }
+              }
+            }
+          },
+          "routes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "description": "RegistryRoute per RFC §6.4 + RA-6: routeId, chainId, fromSymbol, toSymbol, class (SWAP|ACCRUE|LIQUIDATE|STAKE|UNSTAKE|WRAP|UNWRAP — extensible), executor (contract-direct|skia-desk|external-venue), priceSource, costModel, latencySeconds{typical, worst (null = unbounded exit queue — honest shape)}, reversible, reverseRouteId (non-null whenever reversible), exitQueueDelaySeconds, minAmountBase/maxAmountBase (null = unbounded, contract-direct only) + COMPUTED at read (RA-7): sameExposure, executableNow.",
+              "properties": {
+                "routeId": {
+                  "type": "string"
+                },
+                "chainId": {
+                  "description": "App-chain label or EIP-155 id."
+                },
+                "fromSymbol": {
+                  "type": "string"
+                },
+                "toSymbol": {
+                  "type": "string"
+                },
+                "class": {
+                  "type": "string",
+                  "description": "SWAP|ACCRUE|LIQUIDATE|STAKE|UNSTAKE|WRAP|UNWRAP (extensible)."
+                },
+                "executor": {
+                  "type": "string",
+                  "description": "contract-direct|skia-desk|external-venue."
+                },
+                "priceSource": {
+                  "type": "string"
+                },
+                "costModel": {
+                  "type": "string"
+                },
+                "latencySeconds": {
+                  "type": "object",
+                  "description": "Time-anchored: {typical, worst} — worst null = unbounded exit queue (honest shape)."
+                },
+                "reversible": {
+                  "type": "boolean"
+                },
+                "reverseRouteId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "Non-null whenever reversible=true."
+                },
+                "exitQueueDelaySeconds": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                },
+                "minAmountBase": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "null = unbounded (contract-direct only)."
+                },
+                "maxAmountBase": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "null = unbounded (contract-direct only). RA-6 capacity bounds."
+                },
+                "sameExposure": {
+                  "type": "boolean",
+                  "description": "COMPUTED at read (RA-7)."
+                },
+                "executableNow": {
+                  "type": "boolean",
+                  "description": "COMPUTED at read (RA-7) — gated routes appear with executableNow:false; reads NEVER gate."
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "attestation",
+          "stale",
+          "staleDetail",
+          "note",
+          "assets",
+          "routes"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "idempotentHint": true,
+        "destructiveHint": false,
+        "openWorldHint": true
+      }
+    }
+  ],
+  "resources": [
+    {
+      "uri": "skia://supported-tokens",
+      "name": "Supported tokens",
+      "description": "Live supported-token list (spec tokens + the deployed mock contracts on the active settlement network with addresses and decimals). Refreshed from /api/layer-info on each read.",
+      "mimeType": "application/json"
+    },
+    {
+      "uri": "skia://deployment-registry",
+      "name": "Deployment registry (live x-testnet block)",
+      "description": "The live x-testnet payload: active settlement network (key + EIP-155 chainId + RPC + explorer), deployed contract addresses (SwapERC20, mock tokens), five-role operational wallet addresses, deterministic CREATE2 deployment topology, ERC-4337 stack facts (EntryPoint v0.7, SkiaAccountFactory, SkiaPaymaster + on-chain sponsor policy), the seven-chain canonical matrix (byte-identical addresses; real EIP-155 ids incl. xlayer-testnet=1952), real-vs-simulated disclosure, TESTNET custody warning, and explorer-verification rules.",
+      "mimeType": "application/json"
+    }
+  ],
+  "prompts": [
+    {
+      "name": "skia-guided-swap",
+      "title": "Guided Skia swap",
+      "description": "Step-by-step walkthrough for executing a frontrun-resistant stable swap through commit/reveal.",
+      "arguments": [
+        {
+          "name": "takerAddress",
+          "description": "The taker wallet address (0x…).",
+          "required": true
+        },
+        {
+          "name": "chainId",
+          "description": "App-chain label or EIP-155 number (see chainIdResolution).",
+          "required": false
+        },
+        {
+          "name": "tokenIn",
+          "description": "Token to sell (symbol or address).",
+          "required": false
+        },
+        {
+          "name": "tokenOut",
+          "description": "Token to buy (symbol or address).",
+          "required": false
+        },
+        {
+          "name": "amountIn",
+          "description": "Decimal string amount to sell.",
+          "required": false
+        }
+      ]
+    }
+  ],
+  "definitions": {
+    "chainIdInput": {
+      "description": "App-chain label (LIVE: ethereum|arbitrum|base|robinhood|mantle|ink|xlayer — DORMANT, not Phase 1: taiko|bsc|polygon) or EIP-155 number (production ids 1/42161/8453/5000/57073/196, robinhood testnet id 46630, dormant 167000/56/137, or label-bearing canonical testnet ids 11155111/421614/84532/46630/5003/763373/1952).",
+      "anyOf": [
+        {
+          "enum": [
+            "ethereum",
+            "arbitrum",
+            "base",
+            "robinhood",
+            "mantle",
+            "ink",
+            "xlayer",
+            "taiko",
+            "bsc",
+            "polygon"
+          ]
+        },
+        {
+          "enum": [
+            1,
+            42161,
+            8453,
+            5000,
+            57073,
+            196,
+            46630,
+            167000,
+            56,
+            137,
+            11155111,
+            421614,
+            84532,
+            5003,
+            763373,
+            1952
+          ],
+          "type": "integer"
+        }
+      ]
+    }
+  },
+  "errors": {
+    "shape": {
+      "code": "string",
+      "message": "string",
+      "details": "object (optional)",
+      "retryable": "boolean"
+    },
+    "codes": {
+      "ALREADY_REVEALED": 400,
+      "COMMITMENT_HASH_MISMATCH": 400,
+      "HASH_MISMATCH": 400,
+      "IDEMPOTENCY_REUSED": 400,
+      "INSUFFICIENT_BALANCE": 400,
+      "INVALID_AMOUNT": 400,
+      "INVALID_EXPIRY": 400,
+      "INVALID_JSON": 400,
+      "INVALID_PARAM": 400,
+      "MISSING_PARAM": 400,
+      "NOT_A_SMART_WALLET": 400,
+      "ORDER_SENDER_MISMATCH": 400,
+      "ORDER_SIGNATURE_INVALID": 400,
+      "QUOTE_EXPIRED": 400,
+      "QUOTE_MISMATCH": 400,
+      "SAME_TOKEN": 400,
+      "SESSION_TOKEN_CAPS_REQUIRED": 400,
+      "SETTLEMENT_REQUIRES_CUSTODIAL_WALLET": 400,
+      "SIGNER_MISMATCH": 400,
+      "SMART_WALLET_NOT_CUSTODIAL": 400,
+      "UNSUPPORTED_SIGNATURE_TYPE": 400,
+      "UNSUPPORTED_TOKEN": 500,
+      "UNAUTHORIZED": 401,
+      "PAYMENT_REQUIRED": 402,
+      "FORBIDDEN": 403,
+      "SPONSOR_POLICY_REJECTED": 403,
+      "COMMIT_NOT_FOUND": 404,
+      "PAYMENT_NOT_FOUND": 404,
+      "QUOTE_NOT_FOUND": 404,
+      "SESSION_KEY_NOT_FOUND": 404,
+      "SUBSCRIPTION_NOT_FOUND": 404,
+      "WALLET_NOT_FOUND": 404,
+      "NONCE_ALREADY_USED": 409,
+      "COMMIT_EXPIRED": 410,
+      "FAUCET_COOLDOWN": 429,
+      "RATE_LIMITED": 429,
+      "SPONSOR_QUOTA_EXCEEDED": 429,
+      "INTERNAL": 500,
+      "QUOTE_BELOW_SPREAD_FLOOR": 500,
+      "SESSION_POLICY_FAILED": 502,
+      "SETTLEMENT_REVERT": 500,
+      "SMART_WALLET_CORRUPT": 500,
+      "SPONSOR_MISCONFIGURED": 500,
+      "NOT_IMPLEMENTED": 501,
+      "APPROVAL_FAILED": 502,
+      "BUNDLE_INCOMPLETE": 502,
+      "BUNDLE_MALFORMED": 502,
+      "BUNDLE_REJECTED": 502,
+      "BUNDLE_REVERTED": 502,
+      "BUNDLE_UNREACHABLE": 502,
+      "DEPLOY_FAILED": 502,
+      "SESSION_REVOKE_FAILED": 502,
+      "SETTLEMENT_FAILED": 502,
+      "CHAIN_UNAVAILABLE": 503,
+      "RELAYER_INVENTORY": 503,
+      "SPONSOR_DEPOSIT_LOW": 503,
+      "BUNDLE_TIMEOUT": 504,
+      "WALLET_NOT_SMART (MCP-layer alias of the REST code NOT_A_SMART_WALLET — v0.1.2)": 400
+    },
+    "retryGuidance": "Only retry when retryable=true. NEVER re-call skia_reveal after a timeout/lost response — check skia_order_status first (single-shot semantics).",
+    "sync": {
+      "generatedFrom": "src/lib/server/error-registry.ts (live rest/rest+mcp rows) via the v0.1.3 regen pass — 59 rows + the documented MCP alias; CI drift check: bun run spec:check-drift (REST side).",
+      "mcpOnlyCodes": [
+        "UNKNOWN_TOOL",
+        "INTERNAL_ERROR",
+        "RESOURCE_READ_FAILED",
+        "UPSTREAM_UNREACHABLE",
+        "HTTP_<status>",
+        "INVALID_ADDRESS",
+        "INVALID_CHAIN_ID",
+        "UNSUPPORTED_CHAIN",
+        "CHAIN_NO_LONGER_SUPPORTED",
+        "INVALID_AMOUNT",
+        "INVALID_COMMIT",
+        "INVALID_INPUT",
+        "INVALID_ORDER",
+        "INVALID_QUOTE",
+        "QUOTE_MALFORMED",
+        "PERMISSIONLESS_ORDER_NOT_COMMITTABLE",
+        "WALLET_REQUIRED_FOR_EDGE",
+        "WALLET_ADDRESS_REQUIRED",
+        "COMMIT_NOT_HELD",
+        "PAYMENT_REQUEST_MALFORMED",
+        "UNSUPPORTED_SIGNATURE_TYPE"
+      ],
+      "note": "mcpOnlyCodes are structured tool-layer codes emitted by the hosted server (mini-services/mcp-server) on top of the upstream API taxonomy; they are agent-readable, honest, and never invent API behavior.",
+      "mcpOnlyNote": "Verified against the source (grep of SkiaToolError throw sites, mini-services/mcp-server api.ts/index.ts, 2026-11-19): these are tool-layer validation/transport codes the hosted server emits on top of the upstream API taxonomy; HTTP_<status> is the fallback for non-JSON upstream failures. They never invent API behavior."
+    },
+    "contractRevertSurface": {
+      "scope": "CONTRACT-level string reverts of SwapERC20 (docs/settlement-interface-reference.md §6) — a DIFFERENT surface from the API error taxonomy above (registry = server truth; this block = deployed-contract truth). Surfaced mapped by skia_check_order / the SDK dryRun helper.",
+      "reverts": [
+        "INVALID_FEE_WALLET",
+        "UNAUTHORIZED",
+        "REENTRANCY",
+        "INVALID_SENDER",
+        "SENDER_NOT_NULL",
+        "EXPIRY_PASSED",
+        "INVALID_SIGNATURE",
+        "INVALID_SIGNER",
+        "INVALID_TOKEN",
+        "INVALID_AMOUNT",
+        "SELF_SWAP",
+        "INVALID_FEE",
+        "NONCE_ALREADY_USED"
+      ],
+      "unauthorizedOverload": "UNAUTHORIZED currently means THREE failures: (1) bad/malformed signature INCLUDING the hash-construction trap (the deployed ORDER_TYPEHASH is the NESTED OrderERC20 typehash 0x2584b14e…ba75 — hashing its VALUE over 12 flat scalars or keccaking only the primary string yields this revert); (2) wrong msg.sender; (3) missing authorization link. Self-diagnose in that order: hashOrderCore (0x322e6d1a) / hashOrder (0x8c51e6d0) digest self-check -> caller identity -> authorizedSender/authorizedSigner mappings.",
+      "forwardContract": "CV-1 re-key wave ships the distinct-revert split SIGNATURE_INVALID / SENDER_MISMATCH / SIGNER_NOT_AUTHORIZED + a check(Order) preflight view (AirSwap v4 parity). Agents may code against those names NOW (forward-contract rule: ship the name before the feature).",
+      "provenance": "Deployed bytecode byte-identical to the pinned artifact on all seven chains (keccak 0x6acdb974…21b7db, externally reproduced twice); source of record: contracts/src/SwapERC20.sol + docs/settlement-interface-reference.md."
+    }
+  },
+  "changelog_v0.1.2": [
+    "FIX 1 (kimi): chainId handling made unambiguous. The live quote API keys quotes by APP-CHAIN LABEL (ethereum|arbitrum|base|taiko|bsc|polygon — mainnet identities), while actual settlement runs on ONE active testnet network with a REAL EIP-155 chainId (currently arbitrum-sepolia = 421614). Tools accept BOTH the label enum AND an EIP-155 number (mainnet or canonical-testnet ids are mapped; anything else is rejected). Every write-tool output carries `settlementChainId` (number) — the exact value inside the EIP-712 domain — and skia_layer_info exposes both namespaces.",
+    "FIX 2 (kimi): the quote field named `unsignedIntent` in the HTTP API is RENAMED to `signedOrder` in every MCP output. Cross-checked live: it contains a fully-signed EIP-712 maker order (makerSignature present, signatureType 0, SwapERC20 v4 domain). The legacy HTTP field name is documented here so agents can reconcile with raw API responses.",
+    "FIX 3 (kimi): all 'MEV-immune' claims downgraded to 'frontrun-resistant: orders are bound to the taker at signature time and revealed through a two-phase commit/reveal'.",
+    "FIX 4 (kimi): skia_reveal is single-shot and NOT idempotent. The idempotencyKey parameter is REMOVED. Duplicate reveal returns ALREADY_REVEALED (HTTP 400) and never re-executes; the on-chain order nonce is the replay-safety mechanism. skia_swap provides real retry-safety at the MCP layer by caching the receipt per quoteId.",
+    "FIX 5 (kimi): tagline promised gas-abstracted onboarding but no tool existed. Added skia_sponsored_swap (ERC-4337 path: settlement runs INSIDE the SkiaAccount via canonical EntryPoint v0.7, gas paid by SkiaPaymaster). Honest status note (reconciled on-chain 2026-11-11, getDepositInfo): paymaster EP deposits are UNFUNDED on 6/7 canonical chains; ethereum-sepolia holds the 0.005 ETH Task-30 test deposit (unstaked). Staking is 0/7 — bundler stake requirements are not met anywhere. Sponsored ops fail with INSUFFICIENT_PAYMASTER_DEPOSIT / CHAIN_UNAVAILABLE until the sponsor funding run completes (tracked in worklog/ops).",
+    "FIX 6 (kimi): portfolio balanceUsd kept but annotated: values are DISPLAY-ONLY reference-rate conversions; testnet mock tokens have zero USD value and no peg enforcement.",
+    "FIX 7 (kimi): tier/rebate data is explicitly declared SERVER-COMPUTED (not yet operator-signed). Concrete verification trail: tier transitions emit auditId rows (old/new tier, reason, metricsSnapshot) readable via skia_tier_status history reference; 24h volume derives from settled orders whose on-chain txHashes are receipt-verified.",
+    "FIX 8 (kimi): schema cross-validated against the LIVE API before writing server code. Evidence in x-live-validation below.",
+    "FIX 9 (round-4 pass, R4-26): numeric EIP-155 alias discipline — numeric chain aliases resolve to TESTNET settlementChainIdNumeric values ONLY; mainnet labels are forbidden pre-mainnet. Same sentence now lives in the OpenAPI spec v0.3.1 (ChainIdParam + SkiaChainId).",
+    "FIX 10 (round-4 pass, CLAIM-1 catch): error-code name correction — INSUFFICIENT_PAYMASTER_DEPOSIT never existed in server code (an invention that propagated from the v0.3.0 table into FIX 5 above); the server emits SPONSOR_DEPOSIT_LOW (503, retryable) for EP AA31 and SPONSOR_POLICY_REJECTED (403) for AA34/AA30. Tools that surfaced the invented name must map to SPONSOR_DEPOSIT_LOW. The REST x-error-codes table is now a GENERATED block (src/lib/server/error-registry.ts + bun run spec:check-drift) — the MCP surface follows the same registry.",
+    "FIX 11 (round-4 pass, R4-3): session-key honesty — the trade-only allowlist is SHAPE-ONLY (target + selector; swap + swapAnySender only, approve deliberately excluded); 'via Skia's relayer only' is NOT contract-enforceable on-chain, and dailyLimit is a NATIVE-VALUE cap, not an ERC-20 trade-volume cap.",
+    "FIX 12 (deliverable 3): the error-name map above still carried INSUFFICIENT_PAYMASTER_DEPOSIT (503) — the invention FIX 10 already condemned — now mapped to the real code SPONSOR_DEPOSIT_LOW (503, retryable; EP AA31). This completes FIX 10's own instruction inside this file; the REST generated block (src/lib/server/error-registry.ts) never had the invented name.",
+    "ADD 1 (deliverable 3, operator greenlight 2026-11-15): skia_registry tool — the read-only Capital State Registry surface (schema v0.1.0 + RA-1..RA-7). Server-implemented in src/app/api/mcp/route.ts (toolRegistry) over src/lib/server/capital-registry.ts; deliberately NOT folded into skia_layer_info (staleness cadence + payload-bloat lesson); skia_layer_info guidance gains the 'then skia_registry for asset facts' line. Seeded per RFC §10: 14 canonical rows (MockUSDC/MockDAI × 7 live chains, contract addresses derived from the deployment artifact pins — config-as-code), 35 accepted-undeployed thin rows, 4 fixture rows (MOCKYUSD instant-exit 300 bps / MOCKSTKUSD 3-day-exit 900 bps on base+ethereum — accepted-undeployed until the forge-CI deploy gate) and 22 routes incl. the RA-6 honest unbounded exit queue. Acceptance test legs: application layer = bun run registry:first-test (guard matrix incl. the RFC negative control: 1-hour deadline REFUSES the 3-day-exit route); on-chain = contracts/test/CapitalRegistryFirstTest.t.sol under forge. Attestation vectors: bun run registry:attestation-vectors (RA-1, script-born). Schema-gap log for v0.2: tool-results/registry-first-test/registry-schema-gaps.json."
+  ],
+  "changelog_v0.1.3": {
+    "date": "2026-11-19",
+    "trigger": "Operator-approved pass executing the two FILED items from docs/ops/kimi-round3-triage.md §3 as ONE pass (external round-3 feedback: check()-shaped preflight + authorization-model legibility), plus the queued regen items (error-code sync, typed registry outputSchema, TLD lint).",
+    "added": [
+      "NEW TOOL skia_check_order — contract-level preflight backed by the @skia-money/sdk dryRun helper (packages/skia-sdk dry-run.ts, SDK v0.3.0): structural checks -> NESTED-digest self-check vs deployed hashOrderCore/hashOrder + local ecrecover -> nonceUsed -> eth_call simulate with the revert string mapped through the published taxonomy. The bridge until the on-chain check() ships (CV-1 forward contract).",
+      "errors.contractRevertSurface — the deployed-contract revert taxonomy (13 string reverts) with the UNAUTHORIZED 3-way overload disclosure, ordered self-diagnosis, and the CV-1 forward-contract split names.",
+      "errors.sync — the codes map is now generated from the live server registry (59 rows + the documented MCP alias); the mcp-only tool-layer codes are listed explicitly.",
+      "chainIdResolution.rules — skia_check_order documented as the one DEPLOYMENT-plane input."
+    ],
+    "changed": [
+      "server.endpoint corrected: https://mcp.skia.money/mcp (v0.1.2 said /api/mcp — the hosted server serves POST /mcp; runtime manifest v0.3.0).",
+      "skia_layer_info / skia_get_quote / skia_reveal / skia_swap descriptions carry the authorization model (open wallet-keyed delegation — public authorizeSigner/authorizeSender, swapAnySender needs no link, non-relayer makers CAN settle) and the UNAUTHORIZED self-diagnosis pointer.",
+      "skia_registry outputSchema: assets[]/routes[] items are now TYPED (properties per RFC §6.2/§6.4 + RA-5/6/7) instead of prose.",
+      "Runtime tools manifest bumped to v0.3.0 (10 tools — was 9): mini-services/mcp-server serves the same surface."
+    ],
+    "unchanged": [
+      "Wire shapes of existing tools (no breaking input/output changes).",
+      "The x402 edge layer remains HTTP-only.",
+      "docs/extensions/skia-mcp-tools-v0.1.0.yaml stays the historical v0.1.0 DRAFT (superseded by this document + the runtime manifest; its local-signing/stdio design was replaced by the hosted stateless server)."
+    ]
+  }
+}

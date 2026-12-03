@@ -1,0 +1,342 @@
+// Skia — Agentic Quote API (v1.6.3) data model
+// Simulation backend: balances, quotes, MEV-safe commitments, x402 payments,
+// tier profiles, tier audit history and webhook subscriptions.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// A wallet (EOA or ERC-4337 smart account). server-custodial wallets hold a
+// REAL secp256k1 key that settles on-chain (TESTNET ONLY — dev storage, never
+// for mainnet value); for smart wallets that key is the ACCOUNT OWNER key and
+// remains a full sovereignty escape hatch (it can always act as an EOA);
+// "simulated" wallets are legacy demo rows keyed by an address string only.
+model Wallet {
+  id         String   @id @default(cuid())
+  address    String   @unique
+  label      String?
+  privateKey String? // server-custodial TESTNET key (0x-prefixed). null = simulated/legacy wallet
+  custody    String   @default("simulated") // server-custodial | simulated | external
+  walletType String   @default("eoa") // eoa | smart (ERC-4337 SkiaAccount)
+  accountSalt String? // smart wallets: CREATE2 salt (decimal string) behind the address
+  createdAt  DateTime @default(now())
+  balances   Balance[]
+  sessionKeys SessionKey[]
+}
+
+// ERC20-style balance, amounts stored as decimal strings to avoid float loss
+model Balance {
+  id       String @id @default(cuid())
+  walletId String
+  wallet   Wallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  chain    String // arbitrum | base | taiko | bsc
+  token    String // LUSD | PYUSD | USDS | USDC | USDT | GHO | DAI
+  amount   String // decimal string, e.g. "1250.75"
+
+  @@unique([walletId, chain, token])
+}
+
+// A quote issued by the Agentic Quote API (sovereign = free, edge = x402 paid)
+model Quote {
+  id            String   @id // quoteId, e.g. qt_...
+  chainId       String
+  tokenIn       String
+  tokenOut      String
+  amountIn      String // decimal string
+  amountOut     String // decimal string
+  rate          String // effective rate decimal string
+  dynamicFeeBps String // realized dynamic fee in bps (envelope-derived, fractional), e.g. "12.35"
+  tier          String // Bronze | Silver | Gold | None
+  layer         String // sovereign | edge
+  signerToken   String // token address the maker sells (tokenOut address)
+  signerAmount  String // uint256 base units
+  senderToken   String // token address the taker sells (tokenIn address)
+  senderAmount  String // uint256 base units
+  protocolFee   String   @default("7") // AirSwap protocol fee bps
+  unsignedIntent String  @default("") // simulated EIP-712 intent digest
+  expiry        DateTime
+  walletAddress String?
+  paymentId     String? // edge layer: payment that unlocked this quote
+  createdAt     DateTime @default(now())
+}
+
+// Commit phase of the MEV-safe commit/reveal scheme (SV-2/SV-6b hardened)
+model Commitment {
+  id              String   @id // commitId, e.g. cm_...
+  commitmentHash  String
+  commitNonce     String // commit-phase anti-replay value (distinct from order nonce)
+  signerWallet    String // maker (Skia relayer)
+  signerToken     String
+  signerAmount    String // uint256
+  senderWallet    String // taker (our user)
+  senderToken     String
+  senderAmount    String // uint256
+  chainId         String
+  commitmentExpiry DateTime
+  revealDeadline  DateTime
+  status          String   @default("committed") // committed | settling | revealed | expired (SV-2)
+  // SV-6b: authenticated bearer bound at commit time. For sender-bound
+  // commits this equals senderWallet; for the zero-sender permissionless form
+  // (senderWallet as-signed 0x0) it is the committing agent — only this
+  // bearer may reveal, and its key executes swapAnySender() at settlement.
+  bearerAddress   String?
+  // SV-2 transactional claim: while status == "settling" this is the claim
+  // timestamp; a claim older than the reveal TTL is reclaimable (crash
+  // recovery). Release-on-failure resets status to "committed".
+  settlingAt      DateTime?
+  quoteId         String?
+  createdAt       DateTime @default(now())
+}
+
+// SV-3: response-replay aid for POST /reveal. Scope = one logical reveal
+// (commitId); TTL = the commitment's lifetime (expiresAt = revealDeadline).
+// The once-only correctness mechanism is the SV-2 transactional claim — this
+// table only replays the stored response for same-key-same-body retries and
+// refuses same-key-different-body reuse (IDEMPOTENCY_REUSED 400).
+model IdempotencyKey {
+  key            String   @id // client-supplied Idempotency-Key header
+  commitId       String
+  bearerAddress  String // replays must present the same bearer, not just the same key
+  bodyHash       String // sha256 over the canonicalized {commitId, order}
+  responseStatus Int
+  responseBody   String // stored JSON RevealResponse
+  createdAt      DateTime @default(now())
+  expiresAt      DateTime?
+}
+
+// Executed order (the exact 9-field SwapERC20 struct + aux fields)
+model Order {
+  id            String   @id // order id, e.g. ord_...
+  commitId      String
+  quoteId       String?
+  chainId       String
+  nonce         String // uint256
+  expiry        String // uint256
+  signerWallet  String
+  signerToken   String
+  signerAmount  String // uint256
+  protocolFee   String // uint256
+  senderWallet  String
+  senderToken   String
+  senderAmount  String // uint256
+  signature     String
+  signatureType Int      @default(0)
+  txHash        String
+  onChain       Boolean  @default(false) // true = settled via real SwapERC20 tx (chain adapter)
+  blockNumber   Int?
+  layer         String // sovereign | edge
+  createdAt     DateTime @default(now())
+}
+
+// x402 payment lifecycle
+model Payment {
+  id            String   @id // paymentId, e.g. pay_...
+  payer         String // authenticated signer wallet
+  amount        String // base units, e.g. "100" = 0.0001 USDC
+  tokenAddress  String
+  symbol        String
+  status        String   @default("pending") // pending | confirmed | failed
+  purpose       String // e.g. "quote" | "execution"
+  createdAt     DateTime @default(now())
+  confirmedAt   DateTime?
+  consumedAt    DateTime?
+}
+
+// Volume/tier tracking per agent (wallet address)
+model TierProfile {
+  agentId       String   @id
+  currentTier   String   @default("None") // Bronze | Silver | Gold | None
+  paidQuotes24h Int      @default(0)
+  volume24h     String   @default("0") // USD decimal string
+  updatedAt     DateTime @updatedAt
+}
+
+model TierHistoryRecord {
+  id              String   @id
+  auditId         String   @unique
+  agentId         String
+  oldTier         String
+  newTier         String
+  reason          String
+  metricsSnapshot String   @default("{}") // JSON string
+  effectiveAt     DateTime
+}
+
+model WebhookSubscription {
+  id          String   @id // subscriptionId, e.g. wh_...
+  agentId     String
+  callbackUrl String
+  events      String // JSON string array
+  secretHint  String?
+  createdAt   DateTime @default(now())
+}
+
+// A delegated AI-agent key on an ERC-4337 smart wallet (Step 3). The key is
+// held server-side (TESTNET CUSTODIAL) and registered on-chain via
+// SkiaAccount.setSessionPolicy (expiry + 24h native cap + target/selector
+// allowlists) PLUS the v4 P0-3 bounds: setSessionMakers (WHO may sign orders
+// this key settles) and setSessionTokenCaps (per-token 24h outflow caps).
+// The agent holding it can only trade through Skia's RFQ flow.
+model SessionKey {
+  id          String   @id // sk_...
+  walletId    String
+  wallet      Wallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  address     String   @unique // the delegated key address
+  privateKey  String // TESTNET custodial session key
+  expiry      DateTime
+  dailyLimit  String // native spend cap, decimal ETH
+  targets     String @default("[]") // JSON array of allowlisted target addresses
+  selectors   String @default("[]") // JSON array of allowlisted 4-byte selectors
+  makers      String @default("[]") // v4 P0-3: JSON array of allowlisted order makers (relayer)
+  tokenCaps   String @default("[]") // v4 P0-3: JSON array of {symbol, token, dailyLimit, dailyLimitRaw}
+  revoked     Boolean  @default(false)
+  createdAt   DateTime @default(now())
+}
+
+// Audit trail of gas sponsorship through SkiaPaymaster (Step 3). The on-chain
+// mirror is SkiaPaymaster.totalSponsoredWei/GasSponsored — this row is the
+// API-level ledger that enforces the daily sponsor quota per wallet.
+model SponsoredOp {
+  id           String   @id // uo_...
+  walletId     String
+  userOpHash   String
+  txHash       String   @default("")
+  purpose      String // deploy | approve | swap | session-policy | raw
+  ethSponsored String   @default("0") // actual gas cost, decimal ETH
+  status       String   @default("pending") // pending | executed | reverted | failed
+  createdAt    DateTime @default(now())
+}
+
+// Sponsor-budget automation ledger (hardening Task 23). The on-chain truth is
+// the EntryPoint's depositInfo for SkiaPaymaster; these rows make the desk-side
+// automation auditable and rate-limited: `refill` rows record every SPONSOR-lane
+// top-up pushed into the paymaster float, `alert` rows record float/lanestate
+// warnings (deduplicated per hour) so an operator can page on the gaps.
+model SponsorBudgetEvent {
+  id                String   @id // sb_...
+  network           String // active network key when the event fired
+  kind              String // refill | alert
+  code              String? // alert code, e.g. PAYMASTER_FLOAT_CRITICAL (null for refills)
+  depositWei        String // observed paymaster EP deposit (wei decimal string)
+  sponsorBalanceWei String // observed SPONSOR lane native balance (wei)
+  amountWei         String   @default("0") // refilled amount (wei) for kind=refill
+  txHash            String   @default("")
+  note              String   @default("")
+  createdAt         DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Invoice ledger (v0.4.7 Phase-1 FORWARD CONTRACT — work order step 2, 2026-11-29).
+// ADDITIVE ONLY: zero edits to existing models above. Spec:
+// docs/mvp-spec-v0.4.7.yaml (the lock layer) + docs/ops/
+// invoice-thesis-intake-2026-11-29.md (adoption record).
+//
+// INVARIANTS (locked in spec BEFORE code — the Gemini condition):
+//  - Status is a PURE FOLD over the event list — NEVER STORED. The Invoice row
+//    holds the signed CLAIM (the fold's fixed input); invoice_events holds the
+//    append-only history; the Receivable view is recomputed at read time by
+//    src/lib/server/invoice-fold.ts and property-tested by
+//    scripts/invoice-fold-property-test.ts (no unreachable states).
+//  - APPEND-ONLY IS ABSOLUTE: corrections are new events (CREDIT_NOTE / VOID),
+//    never edits or deletions of rows.
+//  - 9-kind event taxonomy (ISSUE, ACK, REJECT, DISPUTE, CREDIT_NOTE, RESOLVE,
+//    PAYMENT, VOID, DEFAULT); RESOLVE is LEDGER-DERIVED (derived=true +
+//    sourceEventId) — never client-posted.
+//  - Fold precedence: payments reduce principal only; credit notes reduce
+//    principal only; the late fee is a NON-COMPOUNDING read-time accrual on
+//    outstanding - disputed; fees never consume payments; disputes SUPERSEDE
+//    (never sum). Integer atomic-unit arithmetic only — floats never touch money.
+// ---------------------------------------------------------------------------
+
+// The signed InvoiceClaim (EIP-712, D-INV-1 domain: name "Skia InvoiceClaim",
+// version "1", chainId = settleChainId, verifyingContract = pinned SwapERC20).
+// One row per issued claim; the ISSUE event (seq 1) carries the signature.
+model Invoice {
+  id                 String   @id // invoiceId — issuer-supplied, globally unique (409 INVOICE_ID_EXISTS on reuse by a DIFFERENT claim)
+  claimHash          String   @unique // keccak256 over the claim's EIP-712 digest input — the same-claim replay key (idempotent by claimHash)
+  issuer             String // creditor address; the only party that can CREDIT_NOTE, VOID, DEFAULT
+  debtor             String // debtor address; the only party that can ACK, REJECT, DISPUTE, sign payment Orders
+  amount             String // face amount, invoice-currency ATOMIC UNITS (integer decimal string)
+  currency           String // settlement-accepted symbol on settleChainId (registry-attested row)
+  settleChainId      Int // EIP-155 numeric id — PART of the D-INV-1 domain; Phase-1 ACTIVE-CHAIN rule: one active chain (INVOICE_CHAIN_NOT_ACTIVE otherwise); recorded verbatim regardless (Phase 2 routing needs no schema surgery)
+  issuedAt           Int // unix seconds
+  dueAt              Int // claim maturity — unix SECONDS, never a block number (two-clocks rule)
+  gracePeriodSeconds Int // >= 0; DEFAULT and fee accrual start only past dueAt + gracePeriodSeconds
+  lateFeeBpsPerDay   Int // 0..10000 validation guard; derived fold input, never enforced on-chain
+  feeBearer          String // "debtor" | "issuer" — PRICING TERM only, never a protocol path
+  memo               String
+  externalRef        String   @default("")
+  issuerSignature    String // 65-byte r||s||v over the claim digest (D-INV-1 domain)
+  createdAt          DateTime @default(now())
+  events             InvoiceEvent[]
+  attempts           PaymentAttempt[]
+
+  @@index([debtor, settleChainId])
+  @@index([issuer, settleChainId])
+  @@index([settleChainId, dueAt])
+}
+
+// One append-only ledger event. seq is server-allocated, contiguous from 1
+// (seq 1 = ISSUE). payload is JSON with type-specific fields (spec
+// InvoiceEvent.payload): DISPUTE {disputedAmount, reason}; CREDIT_NOTE
+// {creditId, amount}; PAYMENT {attemptId, attemptSeq, nonce, chainId, txHash,
+// amount (invoice-currency atomic units the creditor netted), receiptRefs};
+// RESOLVE {sourceEventId, coveredAmount}; DEFAULT {declaredAfterGraceSeconds}.
+model InvoiceEvent {
+  id            String  @id // ledger-minted eventId (ev_...)
+  invoiceId     String
+  invoice       Invoice @relation(fields: [invoiceId], references: [id])
+  seq           Int // monotonic per invoice; the fold reads in seq order
+  type          String // ISSUE | ACK | REJECT | DISPUTE | CREDIT_NOTE | RESOLVE | PAYMENT | VOID | DEFAULT (the 9-kind taxonomy)
+  actor         String // recovered signer address
+  role          String // ISSUER | DEBTOR (role-bound signatures — confirmed vote #1)
+  claimHash     String // every event binds to the issued claim's digest
+  signature     String? // 65-byte sig (claim signature on ISSUE; countersignature on ACK/REJECT/DISPUTE/VOID/DEFAULT; CreditNotice signature on CREDIT_NOTE); PAYMENT carries the Order reference in payload instead
+  payload       String  @default("{}") // JSON, type-specific (see above)
+  derived       Boolean @default(false) // true ONLY for ledger-derived RESOLVE events — never client-posted
+  sourceEventId String? // provenance for derived RESOLVE events (the closing CREDIT_NOTE or the mooting PAYMENT)
+  recordedAt    Int // unix seconds
+  createdAt     DateTime @default(now())
+
+  @@unique([invoiceId, seq])
+  @@index([invoiceId, type])
+  @@index([type, recordedAt])
+}
+
+// ONE attempt = one payment try; mapping invoice -> [attempts] is 1->N (R-1).
+// State machine (PaymentAttemptStatus): INTENT_CREATED -> ORDER_SIGNED ->
+// SUBMITTED -> RECEIPTED | FAILED | EXPIRED (FAILED/EXPIRED terminal for the
+// ATTEMPT, not the invoice — the next attempt is a NEW row with a NEW key and
+// a FRESH nonce, never reused, R-2). chainId recorded FROM DAY ONE (Gemini
+// watchout 1). A RECEIPTED attempt produces exactly one PAYMENT ledger event.
+model PaymentAttempt {
+  id              String   @id // ledger-minted attemptId (at_...)
+  invoiceId       String
+  invoice         Invoice  @relation(fields: [invoiceId], references: [id])
+  attemptSeq      Int // monotonic per invoice, server-assigned (part of the derived idempotency key)
+  idempotencyKey  String // client-supplied key or derived (invoiceId, attemptSeq)
+  requestHash     String   @default("") // sha256 over the canonical request body — same key + different payload = 409 INVOICE_IDEMPOTENCY_CONFLICT
+  status          String   @default("INTENT_CREATED") // INTENT_CREATED | ORDER_SIGNED | SUBMITTED | RECEIPTED | FAILED | EXPIRED
+  templateId      String // swap-direct | swap-convert | swap-sponsored (RESERVED Phase 2, 501 in Phase 1)
+  paymentCurrency String? // swap-convert only: the currency the debtor actually pays (null for swap-direct) — the day-one multi-currency settlement-usage metric (Kimi/R-6: the USDG-face / USD₮0-settlement lane)
+  intentAmount    String? // the attempt's PINNED invoice-currency target (round-13 amount law, B-4): <= outstanding at intent creation; null = derived (tracks outstanding) — replays return the same template (R-1)
+  nonce           String // fresh per attempt, NEVER reused (R-2) — the nonce column is a complete payment history with no exceptions
+  chainId         Int // numeric settle chain — inherits the claim's settleChainId (Phase 1: one active chain, no per-request cross-chain routing)
+  txHash          String? // present from SUBMITTED; the settlement receipt pointer
+  orderDigest     String? // the signed Order's digest — binds attempt <-> commit on the existing lanes
+  receiptRefs     String   @default("[]") // JSON array of receipt pointers (txHash / blockNumber / Swap-event fields incl. protocolFeeAmount)
+  failureReason   String? // FAILED attempts: recorded, nothing corrupted
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([invoiceId, idempotencyKey]) // the key namespace is scoped PER INVOICE (Gemini sharp check 2) — the same key on a different invoice names a different attempt
+  @@unique([invoiceId, attemptSeq])
+  @@unique([nonce]) // R-2 with zero exceptions: a fresh nonce per attempt, globally unique in this ledger
+  @@index([invoiceId, status])
+  @@index([status, updatedAt]) // the 10-minute liveness sweeper (payment-intent service, step 3)
+}

@@ -1,0 +1,40 @@
+{
+  "name": "@skia-money/sdk",
+  "version": "0.4.0",
+  "description": "Hardened TypeScript client for the Skia settlement API \u2014 commit/reveal swaps, guarded edge-layer payments (custom protocol, not x402), tier status, crash recovery, simulated-settlement honesty, contract-level dryRun preflight (eth_call simulate + nested-digest self-check + revert mapping), the Capital State Registry read path (public GET + ETag revalidation, facts-not-advice), and MCP (JSON-RPC 2.0). Built against the live server contracts, not a spec guess.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "clean": "rm -rf dist"
+  },
+  "keywords": [
+    "skia",
+    "defi",
+    "settlement",
+    "edge-payments",
+    "commit-reveal",
+    "mcp",
+    "agent",
+    "stablecoin"
+  ],
+  "private": true,
+  "license": "UNLICENSED",
+  "dependencies": {
+    "viem": "^2.57.7"
+  },
+  "devDependencies": {
+    "typescript": "^5"
+  }
+}

@@ -1,0 +1,475 @@
+# =============================================================================
+# Skia Integrator Attribution Extension
+# Target contract: Skia Agentic Quote API v1.6.3 (base document)
+# Intended adoption version: v1.7.0 (attribution) / v1.8.0 (rebates activation)
+# =============================================================================
+#
+# WHY THIS EXTENSION EXISTS
+# -------------------------
+# v1.6.3 has tier/rebate/leaderboard scaffolding for *agents* (volume-bearing
+# clients), but no way to answer the question: "WHICH integrator brought this
+# flow?" Without attribution, the B2B program (other wallets embedding Skia)
+# cannot pay anyone. This extension adds cryptographic, quote-bound
+# attribution with zero breaking changes.
+#
+# DESIGN PRINCIPLES
+# -----------------
+# 1. ADDITIVE ONLY. Every new header is optional; every new response field is
+#    optional; every new path is new. A v1.6.3 client that never sends
+#    X-Integrator-Id observes byte-identical behavior.
+# 2. ATTRIBUTION MUST BE PROVABLE, NOT CLAIMABLE. A bare header is stealable
+#    ("I am int_partner_a"). The integrator identity is an Ethereum address
+#    that must (a) self-register holding its own key and (b) sign each
+#    attribution. Signature enforcement ships behind a grace window.
+# 3. SOVEREIGN LAYER STAYS ATTRIBUTION-FREE. Tiers/rebates are Edge features
+#    in the base contract (x-deployment-layer: edge). Attribution is metadata;
+#    the Sovereign Tor layer's guarantee is metadata minimality. The headers
+#    are IGNORED there — by design, documented, not accidental.
+# 4. THE CUT COMES FROM THE SPREAD. Per v1.6.3, protocolFee accrues to the
+#    AirSwap DAO/stakers, not this relayer. The relayer's revenue is the
+#    spread embedded in signerAmount. Integrator share is a percentage OF THE
+#    SPREAD, funded from Skia's margin — agent rebates are untouched and
+#    funded separately. No double-dipping from the same basis.
+# 5. ACCRUAL ON SETTLEMENT ONLY. Attribution attaches at quote time, but only
+#    reveal-settled orders generate accruals. Failed/expired flows pay nobody.
+#
+# =============================================================================
+openapi: 3.1.0
+info:
+  title: Skia Integrator Attribution Extension
+  version: 1.7.0-draft.1
+  summary: Cryptographic flow attribution for wallets and agent frameworks embedding Skia.
+  description: >
+    Adds X-Integrator-Id / X-Integrator-Signature attribution headers, an
+    integrator registry, per-integrator accrual accounting, and the revenue
+    schedule that activates with the existing rebates feature flag (v1.8.0).
+    Designed to merge additively into the v1.6.3 base document via the
+    x-merge-map below.
+  x-extension-of:
+    baseContract: "Skia Agentic Quote API"
+    baseVersion: "1.6.3"
+    baseDocument: "upload/Pasted Content_1790723715891.txt (canonical: https://api.yourdomain.com/v1/openapi.json)"
+  x-related-documents:
+    - "docs/mvp-spec-v0.1.0.yaml (MVP core — Idempotency-Key, 410 COMMIT_EXPIRED, Error schema with retryable)"
+    - "docs/extensions/skia-mcp-tools-v0.1.0.yaml (MCP server that consumes this extension)"
+  x-merge-policy: additive-only
+  x-note-ethereum-l1: >
+    The deployed implementation already operates Ethereum L1 (chainIdNumeric 1)
+    as a staged addition. v1.7.0 adoption SHOULD fold that chain addition into
+    the base ChainId enum and x-supported-chains in the same editorial pass.
+
+# -----------------------------------------------------------------------------
+# 1. ATTRIBUTION HEADERS (added to /quote GET+POST, /commit, /reveal)
+# -----------------------------------------------------------------------------
+components:
+  parameters:
+    IntegratorIdHeader:
+      name: X-Integrator-Id
+      in: header
+      required: false
+      description: >
+        Registered integrator identity (Ethereum address, 0x + 40 hex).
+        MUST match an address registered via POST /integrators.
+        Edge layer only — silently ignored on the Sovereign layer.
+      schema:
+        type: string
+        pattern: "^0x[a-fA-F0-9]{40}$"
+
+    IntegratorSignatureHeader:
+      name: X-Integrator-Signature
+      in: header
+      required: false
+      description: >
+        EIP-191 personal_sign signature (65-byte r||s||v, 0x + 130 hex) over
+        the canonical attribution message defined in x-signature-canonicalization.
+        Recovery MUST resolve to X-Integrator-Id. Required once the
+        integratorAttribution.enforceSignature flag is true; during the grace
+        window, requests without it succeed with attribution.provisional=true
+        and accruals are withheld pending verification.
+      schema:
+        type: string
+        pattern: "^0x[a-fA-F0-9]{130}$"
+
+  # -------------------------------------------------------------------------
+  # 2. SCHEMAS
+  # -------------------------------------------------------------------------
+  schemas:
+    Attribution:
+      type: object
+      description: Embedded in QuoteResponse and in settlement records when attribution headers were present and valid.
+      properties:
+        integratorId:
+          type: string
+          pattern: "^0x[a-fA-F0-9]{40}$"
+        verified:
+          type: boolean
+          description: Signature recovered and matched integratorId.
+        provisional:
+          type: boolean
+          description: >
+            True when accepted without a valid signature during the grace
+            window. Provisional attributions generate NO accruals.
+      required: [integratorId, verified]
+
+    IntegratorRebate:
+      type: object
+      description: >
+        Computed at settlement for verified attributions once the
+        integratorRebates flag is enabled (v1.8.0). Share of the relayer
+        spread for this order, per x-integrator-economics.
+      properties:
+        rebateBps:
+          type: string
+          description: Effective bps of the relayer spread awarded (shareOfSpreadBps applied).
+        rebateAmount:
+          type: string
+          format: uint256
+          description: Base-unit amount accrued to the integrator.
+        currency:
+          type: object
+          properties:
+            tokenAddress: { type: string }
+            symbol: { type: string }
+
+    IntegratorRegistrationRequest:
+      type: object
+      description: >
+        The registrant's Bearer address (ethSigAuth) BECOMES the integratorId.
+        Registration requires holding the key — there is no out-of-band
+        identity provisioning.
+      required: [displayName, termsVersion]
+      properties:
+        displayName:
+          type: string
+          maxLength: 64
+          description: Public name in the integrator directory (e.g. "Rabby", "Skia MCP").
+        callbackUrl:
+          type: string
+          format: uri
+          description: Optional; if present, may receive integrator.order.settled webhooks (must also be registered via /webhook/subscriptions).
+        contact:
+          type: string
+          maxLength: 128
+          description: Optional free-form contact (EVM address, ENS, Nostr npub). Never required.
+        termsVersion:
+          type: string
+          description: Accepted integrator terms, e.g. "skia-integrator-terms@1.0.0".
+
+    IntegratorProfile:
+      type: object
+      properties:
+        integratorId:
+          type: string
+          pattern: "^0x[a-fA-F0-9]{40}$"
+        displayName: { type: string }
+        activeSince: { type: string, format: date-time }
+        tier:
+          type: string
+          enum: [Bronze, Silver, Gold]
+          description: Same thresholds as x-agent-tiers, evaluated on the integrator's own attributed settled volume.
+        aggregate:
+          type: object
+          properties:
+            settledVolumeUsd: { type: string }
+            settledCount: { type: integer }
+            provisionalCount:
+              type: integer
+              description: Orders attributed provisionally (grace window) — shown publicly for transparency.
+
+    IntegratorDirectory:
+      type: object
+      properties:
+        integrators:
+          type: array
+          items: { $ref: "#/components/schemas/IntegratorProfile" }
+        nextCursor: { type: string, nullable: true }
+
+    IntegratorAccruals:
+      type: object
+      description: >
+        Readable only by the integrator's own Bearer. Accruals exist per
+        settled order; claimable amounts follow x-integrator-economics.
+      properties:
+        integratorId: { type: string }
+        currency:
+          type: object
+          properties:
+            tokenAddress: { type: string }
+            symbol: { type: string }
+        pendingUsd: { type: string, description: Accrued on settled orders, inside the confirmation window. }
+        claimableUsd: { type: string, description: Eligible for claim via POST /rebate once integratorRebates is enabled. }
+        lifetimePaidUsd: { type: string }
+        minClaimUsd: { type: string }
+        items:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            properties:
+              orderId: { type: string }
+              quoteId: { type: string }
+              settledAt: { type: string, format: date-time }
+              rebateAmount: { type: string, format: uint256 }
+              currency:
+                type: object
+                properties:
+                  tokenAddress: { type: string }
+                  symbol: { type: string }
+              status:
+                type: string
+                enum: [pending, claimable, paid, withheld]
+                description: withheld = fraud-scored or self-dealing exclusion (see x-anti-gaming).
+
+  # -------------------------------------------------------------------------
+  # 3. NEW PATHS
+  # -------------------------------------------------------------------------
+  # (paths are declared in the top-level paths section; securitySchemes are
+  #  inherited from the base document — ethSigAuth)
+
+security:
+  - ethSigAuth: []
+
+paths:
+  /integrators:
+    post:
+      summary: Register an integrator (self-service, proof-of-key-holding)
+      operationId: registerIntegrator
+      description: >
+        Bearer address becomes the integratorId. Idempotency: re-POST with the
+        same address returns 409 INTEGRATOR_EXISTS. Edge-only feature.
+      security:
+        - ethSigAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/IntegratorRegistrationRequest" }
+      responses:
+        "201":
+          description: Registered
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegratorProfile" }
+        "400":
+          description: INVALID_REGISTRATION
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "409":
+          description: INTEGRATOR_EXISTS
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    get:
+      summary: Public integrator directory (discovery + transparency)
+      operationId: listIntegrators
+      x-deployment-layer: edge
+      security: []
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+        - name: cursor
+          in: query
+          schema: { type: string }
+      responses:
+        "200":
+          description: Directory page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegratorDirectory" }
+
+  /integrators/{integratorId}:
+    get:
+      summary: Public integrator profile with aggregate attributed stats
+      operationId: getIntegrator
+      x-deployment-layer: edge
+      security: []
+      parameters:
+        - name: integratorId
+          in: path
+          required: true
+          schema: { type: string, pattern: "^0x[a-fA-F0-9]{40}$" }
+      responses:
+        "200":
+          description: Profile
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegratorProfile" }
+        "404":
+          description: Not found
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+
+  /integrators/{integratorId}/accruals:
+    get:
+      summary: Accrual ledger (integrator-private)
+      operationId: getIntegratorAccruals
+      x-deployment-layer: edge
+      description: >
+        Bearer MUST equal integratorId (403 otherwise). Populates for
+        verified attributions from the moment integratorRebates is enabled;
+        returns zeroed structure before that (never 501 — keeps clients simple).
+      security:
+        - ethSigAuth: []
+      parameters:
+        - name: integratorId
+          in: path
+          required: true
+          schema: { type: string, pattern: "^0x[a-fA-F0-9]{40}$" }
+      responses:
+        "200":
+          description: Accrual ledger
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegratorAccruals" }
+        "403":
+          description: Bearer does not own this integratorId
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+
+# -----------------------------------------------------------------------------
+# 4. SIGNATURE CANONICALIZATION
+# -----------------------------------------------------------------------------
+x-signature-canonicalization:
+  scheme: EIP-191 personal_sign (prefix "\x19Ethereum Signed Message:\n<len>")
+  messageUtf8: |
+    skia:integrator:v1
+    i:{integratorAddress}
+    q:{quoteId}
+    t:{unixSeconds}
+  rules:
+    - integratorAddress in the message MUST be lowercase 0x-prefixed.
+    - quoteId binds the signature to a single quote — no cross-quote replay.
+    - t is unix seconds; server rejects |now - t| > 300 (replay window).
+    - /commit and /reveal reuse the ORIGINAL quoteId in the message (server
+      resolves commitId -> quoteId before verification).
+    - Recovery address MUST equal X-Integrator-Id (case-insensitive compare
+      after checksum normalization).
+  note: >
+    v1.6.3 simulates keccak256 with sha256 for commitment hashing; signature
+    recovery here is a server-side implementation detail (any standard
+    secp256k1 ecrecover). This document specifies semantics, not library.
+
+# -----------------------------------------------------------------------------
+# 5. ECONOMICS
+# -----------------------------------------------------------------------------
+x-integrator-economics:
+  basis: >
+    Relayer spread on SETTLED orders only — the margin embedded in signerAmount
+    vs gross market rate. protocolFee is explicitly EXCLUDED (accrues to
+    AirSwap DAO/stakers per v1.6.3).
+  schedule: # policy knobs, versioned with this extension — not immutable
+    Bronze: { shareOfSpreadBps: 2000, shareOfSpread: "20%" }
+    Silver: { shareOfSpreadBps: 2500, shareOfSpread: "25%" }
+    Gold:   { shareOfSpreadBps: 3000, shareOfSpread: "30%" }
+  tierSource: >
+    Integrator's own attributed settled volume, thresholds identical to
+    x-agent-tiers (100 / 1000 / 10000 USD).
+  relationshipToAgentRebates: >
+    Agent rebates (0.5/1/2%) continue unchanged and are funded from Skia's
+    retained share. Integrator share and agent rebate never touch the same
+    basis twice.
+  payoutCurrency: settlement receive-token by default; overridable per profile later (feeToken, post-v1.8).
+  minClaimUsd: "10"
+  claimMechanism: POST /rebate (existing endpoint, existing rebates flag v1.8.0). Bearer == integratorId; agentId field accepts integrator addresses.
+
+# -----------------------------------------------------------------------------
+# 6. ANTI-GAMING
+# -----------------------------------------------------------------------------
+x-anti-gaming:
+  - "Attribution generates accruals only for reveal-settled orders."
+  - >
+    Self-dealing exclusion: integratorId == order.senderWallet OR integratorId
+    == authenticated agentId → order marked withheld; no accrual; increments
+    the reserved fraudScore field (v1.6.3 already reserves it, always 0 today).
+  - "Signature replay window ±300s; quoteId-bound; exactly one attribution per quoteId."
+  - >
+    Consistency: X-Integrator-Id on /commit or /reveal MUST equal the quote's
+    integrator or be absent (inherit) → otherwise 409 INTEGRATOR_MISMATCH.
+    You cannot re-attribute someone else's flow mid-lifecycle.
+  - "Requests failing signature verification are rate-limited (reuse base limiter)."
+  - >
+    Grace window economics: provisional attributions are VISIBLE in the public
+    profile (provisionalCount) but earn nothing — a wallet can integrate today
+    and prove ownership before v1.8.0 payouts open, with no retroactivity loss
+    beyond the window (policy: verified history counts retroactively from the
+    moment the signature enforcement flag flips ON).
+
+# -----------------------------------------------------------------------------
+# 7. ROLLOUT / FEATURE FLAGS (merge into base x-agent-feature-flags)
+# -----------------------------------------------------------------------------
+x-agent-feature-flags:
+  integratorAttribution:
+    enabled: true
+    release: v1.7.0
+    enforceSignature: false      # grace window; flip true at v1.7.2 or +30 days, whichever first
+    sovereignLayer: ignored-by-design
+  integratorRebates:
+    enabled: false
+    targetRelease: v1.8.0        # aligned with the existing `rebates` flag
+
+x-sovereign-layer-policy:
+  headersReceived: ignored
+  responseBehavior: identical to unattributed requests — no Attribution object, no error
+  rationale: >
+    Attribution is metadata linking a software vendor to a user's flow. The
+    Sovereign Tor layer's product guarantee is metadata minimality; carrying
+    integrator identity there would silently weaken it. Accepted tradeoff:
+    integrators serving Sovereign users get the UX benefit but no revenue
+    share on that traffic. Post-v2.0 open problem: blinded / zero-knowledge
+    attribution that pays integrators without identifying users.
+
+# -----------------------------------------------------------------------------
+# 8. ERROR CODES (added to the base Error taxonomy, all with retryable flag)
+# -----------------------------------------------------------------------------
+x-error-codes:
+  - { code: INTEGRATOR_NOT_REGISTERED,  http: 400, retryable: false, hint: "Register via POST /integrators with this address's Bearer." }
+  - { code: INTEGRATOR_SIGNATURE_INVALID, http: 401, retryable: false, hint: "Re-sign the canonical message; check quoteId and timestamp." }
+  - { code: INTEGRATOR_MISMATCH,        http: 409, retryable: false, hint: "Header conflicts with the quote's attribution. Omit headers to inherit." }
+  - { code: INTEGRATOR_EXISTS,          http: 409, retryable: false, hint: "Address already registered." }
+
+# -----------------------------------------------------------------------------
+# 9. MERGE MAP (JSON pointers against the v1.6.3 base document)
+# -----------------------------------------------------------------------------
+x-merge-map:
+  - target: "$.info.version"
+    action: "bump to 1.7.0 on adoption"
+  - target: "$.components.parameters"
+    action: "add IntegratorIdHeader, IntegratorSignatureHeader"
+  - target: "$.paths['/quote'].get.parameters"
+    action: "append $ref '#/components/parameters/IntegratorIdHeader' and '#/components/parameters/IntegratorSignatureHeader'"
+  - target: "$.paths['/quote'].post.parameters"
+    action: "append both header refs"
+  - target: "$.paths['/commit'].post.parameters"
+    action: "append both header refs"
+  - target: "$.paths['/reveal'].post.parameters"
+    action: "append both header refs"
+  - target: "$.components.schemas.QuoteResponse.properties"
+    action: "add optional property: attribution -> Attribution"
+  - target: "$.components.schemas.RevealResponse.properties"
+    action: "add optional properties: attribution -> Attribution, integratorRebate -> IntegratorRebate"
+  - target: "$.components.schemas.RebateRequest.properties.agentId"
+    action: "extend description: integrator addresses accepted when integratorRebates enabled"
+  - target: "$.components.schemas.WebhookSubscriptionRequest.properties.events.items"
+    action: "add event names: 'integrator.order.settled', 'integrator.accrual.updated'"
+  - target: "$.paths"
+    action: "add /integrators, /integrators/{integratorId}, /integrators/{integratorId}/accruals from this document"
+  - target: "$.components.schemas.Error"
+    action: "register the four new error codes from x-error-codes"
+  - target: "$ (root)"
+    action: "add x-integrator-economics, x-anti-gaming, x-sovereign-layer-policy, and the two new x-agent-feature-flags entries"
+  - target: "$.info.version of ChainId / x-supported-chains"
+    action: "fold in ethereum (chainIdNumeric 1) — already operational in the implementation"
+
+# -----------------------------------------------------------------------------
+# 10. VALIDATION CHECKLIST (run against the merged document + live server)
+# -----------------------------------------------------------------------------
+x-validation-checklist:
+  - "ADDITIVE-ONLY DIFF: merged doc vs v1.6.3 shows zero removed/changed required fields; v1.6.3 client fixture passes unchanged."
+  - "Sovereign GET /quote with both headers set → 200, response identical to unattributed request (no Attribution object, no error)."
+  - "Edge GET /quote with unregistered X-Integrator-Id → 400 INTEGRATOR_NOT_REGISTERED."
+  - "Edge quote, registered id, no signature during grace window → 200 with attribution.provisional=true; accrual ledger shows withheld."
+  - "enforceSignature=true: bad signature → 401 INTEGRATOR_SIGNATURE_INVALID; tampered quoteId in message → 401."
+  - "Signature older/newer than ±300s → 401."
+  - "commit with X-Integrator-Id different from quote's → 409 INTEGRATOR_MISMATCH."
+  - "reveal with NO headers inherits quote attribution; settlement record carries attribution + integratorRebate (flag on)."
+  - "Self-dealing: integrator == senderWallet → settlement succeeds but accrual status 'withheld', fraudScore increments."
+  - "GET /integrators/{id}/accruals with foreign Bearer → 403."
+  - "POST /integrators twice with same address → 409 INTEGRATOR_EXISTS."
+  - "rebates flag OFF: POST /rebate → 501 (existing behavior preserved exactly)."
+  - "Webhook subscription accepting 'integrator.order.settled' → 201."

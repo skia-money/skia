@@ -1,0 +1,46 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Skia",
+  "description": "Documentation for the Skia Agentic Settlement API — commit/reveal swaps, sponsored settlement, and the /v1 invoice ledger.",
+  "colors": {
+    "primary": "#059669",
+    "light": "#34D399",
+    "dark": "#047857"
+  },
+  "favicon": "/favicon.svg",
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get Started",
+        "pages": ["introduction", "quickstart", "architecture"]
+      },
+      {
+        "group": "Core Concepts",
+        "pages": [
+          "concepts/invoices",
+          "concepts/settlements",
+          "concepts/sponsorships",
+          "concepts/attestations"
+        ]
+      },
+      {
+        "group": "SDK Guides",
+        "pages": ["sdk/typescript", "sdk/python"]
+      },
+      {
+        "group": "MCP Server",
+        "pages": ["mcp-server"]
+      },
+      {
+        "group": "Examples",
+        "pages": ["examples/invoice-lifecycle", "examples/agent-session"]
+      },
+      {
+        "group": "API Reference",
+        "openapi": "/mvp-spec-v0.4.7.yaml",
+        "pages": ["api-reference/overview"]
+      }
+    ]
+  }
+}
