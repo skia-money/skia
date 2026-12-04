@@ -91,6 +91,7 @@ export const DRY_RUN_RPC_DEFAULTS: Readonly<Record<number, string>> = {
   5003: "https://mantle-sepolia.drpc.org", // mantle-sepolia
   763373: "https://rpc-gel-sepolia.inkonchain.com", // ink-sepolia
   1952: "https://testrpc.xlayer.tech/terigon", // xlayer-testnet
+  1301: "https://sepolia.unichain.org", // unichain-sepolia
 };
 
 export const DRY_RUN_CHAIN_LABELS: Readonly<Record<number, string>> = {
@@ -101,6 +102,7 @@ export const DRY_RUN_CHAIN_LABELS: Readonly<Record<number, string>> = {
   5003: "mantle-sepolia",
   763373: "ink-sepolia",
   1952: "xlayer-testnet",
+  1301: "unichain-sepolia",
 };
 
 export const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
