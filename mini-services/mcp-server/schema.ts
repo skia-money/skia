@@ -80,16 +80,19 @@ export const SERVER_INFO = {
 } as const;
 
 export const SERVER_DESCRIPTION =
-  "Frontrun-resistant stablecoin swaps (quote -> commit -> reveal) across the Skia seven-chain canonical testnet set. EIP-712 signed maker orders, self-settlement escape hatch, ERC-4337 gas-abstracted onboarding (SkiaPaymaster-sponsored), free Sovereign layer and x402-paid Edge layer.";
+  "Frontrun-resistant stablecoin swaps (quote -> commit -> reveal) across the Skia canonical testnet set (now nine chains incl. Unichain Sepolia 1301). EIP-712 signed maker orders, self-settlement escape hatch, ERC-4337 gas-abstracted onboarding (SkiaPaymaster-sponsored), free Sovereign layer and x402-paid Edge layer.";
 
 export const SERVER_INSTRUCTIONS =
-  "Call skia_layer_info FIRST: it renders both chain planes — supportedChains (quote plane, EIP-155 integers; use these as chainId in quote/swap) and testnetDeployments (the eight canonical testnets, EIP-155 11155111/84532/421614/46630/5003/763373/1952/10143) plus the active settlementNetwork. Then: skia_onboard to provision a testnet wallet (smart = ERC-4337, gas sponsored by SkiaPaymaster), skia_get_quote, skia_commit, skia_reveal — or skia_swap for the one-shot. skia_registry reads the Capital State Registry (facts, not advice): what each asset is backed by, how capital is deployed, who can freeze/pause/upgrade, and which routes are phase-gated — reads NEVER gate, quotes remain the only executable numbers. For ANY order that did not come straight out of skia_get_quote (hand-built, third-party, or self-settled), run skia_check_order BEFORE broadcasting — it dry-runs the signed order against the settlement contract and pinpoints failure (the contract-level UNAUTHORIZED revert is overloaded three ways; the tool reports which path fired). Amounts are ALWAYS decimal strings, never JSON numbers. skia_reveal is single-shot: poll skia_order_status after transport errors instead of re-revealing. All tokens are testnet mocks with zero real value.";
+  "Call skia_layer_info FIRST: it renders both chain planes — supportedChains (quote plane, EIP-155 integers; use these as chainId in quote/swap) and testnetDeployments (the nine canonical testnets, EIP-155 11155111/84532/421614/46630/5003/763373/1952/10143/1301) plus the active settlementNetwork. Then: skia_onboard to provision a testnet wallet (smart = ERC-4337, gas sponsored by SkiaPaymaster), skia_get_quote, skia_commit, skia_reveal — or skia_swap for the one-shot. skia_registry reads the Capital State Registry (facts, not advice): what each asset is backed by, how capital is deployed, who can freeze/pause/upgrade, and which routes are phase-gated — reads NEVER gate, quotes remain the only executable numbers. For ANY order that did not come straight out of skia_get_quote (hand-built, third-party, or self-settled), run skia_check_order BEFORE broadcasting — it dry-runs the signed order against the settlement contract and pinpoints failure (the contract-level UNAUTHORIZED revert is overloaded three ways; the tool reports which path fired). Amounts are ALWAYS decimal strings, never JSON numbers. skia_reveal is single-shot: poll skia_order_status after transport errors instead of re-revealing. All tokens are testnet mocks with zero real value.";
 
 const CHAIN_ID_SCHEMA = {
   type: "integer",
-  enum: [1, 42161, 8453, 167000, 56, 137],
+  // Quote-plane EIP-155 ids (mainnet ids per the server CHAINS map; robinhood
+  // carries its live testnet id per the v0.4.5 note). Dormant keys stay listed
+  // for backward compatibility; layer-info remains the source of truth.
+  enum: [1, 42161, 8453, 46630, 5000, 57073, 196, 143, 130, 167000, 56, 137],
   description:
-    "EIP-155 chain id of a QUOTE-PLANE app chain — exactly the chainIdNumeric values served by skia_layer_info.supportedChains (1 Ethereum, 42161 Arbitrum, 8453 Base, 167000 Taiko, 56 BNB, 137 Polygon). The chain that actually SETTLES is the active testnet from skia_layer_info.settlementNetwork and is echoed back as settlementChainId in every quote/swap result.",
+    "EIP-155 chain id of a QUOTE-PLANE app chain — exactly the chainIdNumeric values served by skia_layer_info.supportedChains (1 Ethereum, 42161 Arbitrum, 8453 Base, 46630 Robinhood, 5000 Mantle, 57073 Ink, 196 X Layer, 143 Monad, 130 Unichain; 167000/56/137 are dormant legacy keys). The chain that actually SETTLES is the active testnet from skia_layer_info.settlementNetwork and is echoed back as settlementChainId in every quote/swap result.",
 } as const;
 
 const ADDRESS_SCHEMA = {
@@ -161,7 +164,7 @@ export const TOOLS: ToolManifest[] = [
     name: "skia_layer_info",
     title: "Get Skia layer metadata",
     description:
-      "Discover the Skia deployment. Use FIRST. Renders BOTH chain planes: supportedChains (the quote plane — EIP-155 integers to pass as chainId to quote/swap) and testnetDeployments (the eight canonical testnets the contracts are deployed on, byte-identical CREATE2 addresses). Also returns the active settlementNetwork, supported tokens, the signed builder attestation, and the protocol's own honesty labels (real vs simulated). AUTHORIZATION MODEL (open wallet-keyed delegation, documented as a feature): authorizeSigner/authorizeSender are PUBLIC (no allowlist, no gatekeeper) — session keys and custodians can co-sign, relayers and agents can submit on a maker's behalf, swapAnySender needs NO authorization link at all, and non-relayer makers can settle directly: the API is an accelerator, not a gatekeeper. Read-only.",
+      "Discover the Skia deployment. Use FIRST. Renders BOTH chain planes: supportedChains (the quote plane — EIP-155 integers to pass as chainId to quote/swap) and testnetDeployments (the nine canonical testnets the contracts are deployed on, byte-identical CREATE2 addresses). Also returns the active settlementNetwork, supported tokens, the signed builder attestation, and the protocol's own honesty labels (real vs simulated). AUTHORIZATION MODEL (open wallet-keyed delegation, documented as a feature): authorizeSigner/authorizeSender are PUBLIC (no allowlist, no gatekeeper) — session keys and custodians can co-sign, relayers and agents can submit on a maker's behalf, swapAnySender needs NO authorization link at all, and non-relayer makers can settle directly: the API is an accelerator, not a gatekeeper. Read-only.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     outputSchema: {
       type: "object",
@@ -206,7 +209,7 @@ export const TOOLS: ToolManifest[] = [
         testnetDeployments: {
           type: "array",
           description:
-            "DEPLOYMENT PLANE — the seven-chain canonical matrix (v0.2.0 cutover). Byte-identical addresses on every chain via universal proxy -> SkiaFactory -> CREATE2. EIP-155 ids: 11155111 ethereum-sepolia, 84532 base-sepolia, 421614 arbitrum-sepolia, 46630 robinhood-testnet, 5003 mantle-sepolia, 763373 ink-sepolia, 1952 xlayer-testnet.",
+            "DEPLOYMENT PLANE — the canonical deployment matrix (v0.2.0 cutover, extended as chains join). Byte-identical addresses on every chain via universal proxy -> SkiaFactory -> CREATE2. EIP-155 ids: 11155111 ethereum-sepolia, 84532 base-sepolia, 421614 arbitrum-sepolia, 46630 robinhood-testnet, 5003 mantle-sepolia, 763373 ink-sepolia, 1952 xlayer-testnet, 1301 unichain-sepolia.",
           items: {
             type: "object",
             properties: {
@@ -641,15 +644,15 @@ export const TOOLS: ToolManifest[] = [
     name: "skia_check_order",
     title: "Preflight a signed order against the settlement contract (dryRun)",
     description:
-      "Contract-level preflight BEFORE any broadcast — backed by the @skia-money/sdk dryRun helper; the bridge until the on-chain check() view ships (CV-1 forward contract). Pure eth_call: moves nothing, costs nothing. Runs, in order: (1) STRUCTURAL checks — expiry vs clock, sender/entry-point shape (swap needs a bound sender; swapAnySender needs sender = 0x0), SELF_SWAP, zero tokens/amounts, fee cap (1000 bps), signature length; (2) DIGEST SELF-CHECK — the NESTED OrderERC20 encodeType digest computed locally vs the deployed hashOrderCore (0x322e6d1a) and hashOrder (0x8c51e6d0) getters, plus a local ecrecover of the maker signature — this is the signing-trap detector (hashing the deployed typehash VALUE over flat fields reverts UNAUTHORIZED and looks like an authorization failure); (3) NONCE check — nonceUsed(taker, nonce) against the CALLER-keyed bitmap; (4) SIMULATION — eth_call of swap()/swapAnySender() with the revert string decoded and mapped through the published taxonomy (NONCE_ALREADY_USED, EXPIRY_PASSED, SELF_SWAP, INVALID_SENDER, …; UNAUTHORIZED carries the full 3-way self-diagnosis: bad signature / wrong msg.sender / missing authorization link — diagnose in that order). Takes the DEPLOYMENT-plane chainId (one of the eight canonical testnets) because it validates against the settlement CONTRACT, not the quote plane. Use for hand-built, third-party, or self-settled orders; for orders produced by skia_get_quote this is still worth one call before a big amount. Read-only.",
+      "Contract-level preflight BEFORE any broadcast — backed by the @skia-money/sdk dryRun helper; the bridge until the on-chain check() view ships (CV-1 forward contract). Pure eth_call: moves nothing, costs nothing. Runs, in order: (1) STRUCTURAL checks — expiry vs clock, sender/entry-point shape (swap needs a bound sender; swapAnySender needs sender = 0x0), SELF_SWAP, zero tokens/amounts, fee cap (1000 bps), signature length; (2) DIGEST SELF-CHECK — the NESTED OrderERC20 encodeType digest computed locally vs the deployed hashOrderCore (0x322e6d1a) and hashOrder (0x8c51e6d0) getters, plus a local ecrecover of the maker signature — this is the signing-trap detector (hashing the deployed typehash VALUE over flat fields reverts UNAUTHORIZED and looks like an authorization failure); (3) NONCE check — nonceUsed(taker, nonce) against the CALLER-keyed bitmap; (4) SIMULATION — eth_call of swap()/swapAnySender() with the revert string decoded and mapped through the published taxonomy (NONCE_ALREADY_USED, EXPIRY_PASSED, SELF_SWAP, INVALID_SENDER, …; UNAUTHORIZED carries the full 3-way self-diagnosis: bad signature / wrong msg.sender / missing authorization link — diagnose in that order). Takes the DEPLOYMENT-plane chainId (one of the nine canonical testnets) because it validates against the settlement CONTRACT, not the quote plane. Use for hand-built, third-party, or self-settled orders; for orders produced by skia_get_quote this is still worth one call before a big amount. Read-only.",
     inputSchema: {
       type: "object",
       properties: {
         settlementChainId: {
           type: "integer",
-          enum: [11155111, 84532, 421614, 46630, 5003, 763373, 1952],
+          enum: [11155111, 84532, 421614, 46630, 5003, 763373, 1952, 1301],
           description:
-            "EIP-155 id of the canonical TESTNET the order settles on (DEPLOYMENT plane — the EIP-712 domain id inside the signature): 11155111 ethereum-sepolia, 84532 base-sepolia, 421614 arbitrum-sepolia, 46630 robinhood-testnet, 5003 mantle-sepolia, 763373 ink-sepolia, 1952 xlayer-testnet.",
+            "EIP-155 id of the canonical TESTNET the order settles on (DEPLOYMENT plane — the EIP-712 domain id inside the signature): 11155111 ethereum-sepolia, 84532 base-sepolia, 421614 arbitrum-sepolia, 46630 robinhood-testnet, 5003 mantle-sepolia, 763373 ink-sepolia, 1952 xlayer-testnet, 1301 unichain-sepolia.",
         },
         signedOrder: {
           type: "object",
@@ -777,7 +780,7 @@ export const TOOLS: ToolManifest[] = [
           description: "App-chain label or EIP-155 number (same namespace as every other tool). Dormant chains return an empty result with a friendly note — reads never gate, never throw.",
           anyOf: [
             {
-              enum: ["ethereum", "arbitrum", "base", "robinhood", "mantle", "ink", "xlayer", "taiko", "bsc", "polygon"],
+              enum: ["ethereum", "arbitrum", "base", "robinhood", "mantle", "ink", "xlayer", "unichain", "taiko", "bsc", "polygon"],
             },
             {
               type: "integer",
@@ -788,6 +791,7 @@ export const TOOLS: ToolManifest[] = [
                 5000,
                 57073,
                 196,
+                130,
                 46630,
                 167000,
                 56,
@@ -799,6 +803,7 @@ export const TOOLS: ToolManifest[] = [
                 5003,
                 763373,
                 1952,
+                1301,
               ],
             },
           ],
@@ -1230,7 +1235,7 @@ export const RESOURCES = [
   {
     uri: "skia://deployment-registry",
     name: "Canonical deployment registry",
-    description: "The seven-chain testnet deployment matrix with EIP-155 ids, byte-identical CREATE2 addresses, paymaster facts and tx-hash completeness flags.",
+    description: "The canonical testnet deployment matrix with EIP-155 ids, byte-identical CREATE2 addresses, paymaster facts and tx-hash completeness flags.",
     mimeType: "application/json",
   },
   {
