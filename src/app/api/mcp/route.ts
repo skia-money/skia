@@ -63,6 +63,9 @@ const APP_CHAINS: Record<
   mantle: { eip155: 5000, status: "live" },
   ink: { eip155: 57073, status: "live" },
   xlayer: { eip155: 196, status: "live" },
+  // unichain (Poros MVP1, 2026-12-03): 9th live label — canonical set byte-verified
+  // on 1301; quotes route relayer-first with the Poros Uniswap v3 fallback lane.
+  unichain: { eip155: 130, status: "live" },
   taiko: { eip155: 167000, status: "dormant", note: "DORMANT in Phase 1 — no deployment, not tested. Do not route here." },
   bsc: { eip155: 56, status: "dormant", note: "DORMANT in Phase 1 — no deployment, not tested. Do not route here." },
   polygon: { eip155: 137, status: "dormant", note: "DORMANT in Phase 1 — no deployment, not tested. Do not route here." },
@@ -76,9 +79,10 @@ const TESTNET_CHAIN_IDS: Record<number, string> = {
   5003: "mantle",
   763373: "ink",
   1952: "xlayer",
+  1301: "unichain",
 };
 const CHAIN_LABEL_ERROR =
-  "chainId must be an app-chain label (live: ethereum | arbitrum | base | robinhood | mantle | ink | xlayer — dormant, not Phase 1: taiko | bsc | polygon) or an EIP-155 number (production ids: 1/42161/8453/5000/57073/196, robinhood testnet id 46630, dormant 167000/56/137, or the label-bearing canonical testnet ids: 11155111/421614/84532/46630/5003/763373/1952).";
+  "chainId must be an app-chain label (live: ethereum | arbitrum | base | robinhood | mantle | ink | xlayer | unichain — dormant, not Phase 1: taiko | bsc | polygon) or an EIP-155 number (production ids: 1/42161/8453/5000/57073/196/130, robinhood testnet id 46630, dormant 167000/56/137, or the label-bearing canonical testnet ids: 11155111/421614/84532/46630/5003/763373/1952/1301).";
 
 function resolveChainId(input: unknown): { label: string } | { error: string } {
   if (typeof input === "string" && input.toLowerCase() in APP_CHAINS) {
@@ -239,6 +243,9 @@ async function loadQuoteTerms(quoteId: string, taker: string | null): Promise<Qu
   } catch {
     return null;
   }
+  // POROS venue routes carry no signed maker order — they are not commitable
+  // through the commit/reveal rail. Decline honestly instead of reshaping.
+  if ((intent as { poros?: boolean }).poros === true) return null;
   const terms: QuoteTerms = {
     quoteId: row.id,
     chainId: row.chainId,
@@ -318,7 +325,15 @@ async function toolGetQuote(origin: string, args: Record<string, unknown>) {
   const quote = await api<Record<string, unknown>>(origin, `/api/quote?${qs}`, { bearer: taker as string | undefined });
 
   // v0.1.1 FIX 2: rename unsignedIntent → signedOrder in the MCP surface.
-  const { unsignedIntent, ...rest } = quote as { unsignedIntent?: Record<string, unknown> };
+  const { unsignedIntent, ...rest } = quote as {
+    unsignedIntent?: Record<string, unknown>;
+    routeSource?: string;
+  };
+  if (quote.routeSource && quote.routeSource !== "relayer") {
+    return toolError(
+      `POROS_ROUTE: this quote is a ${quote.routeSource} venue route with no Skia maker order. Execute it against the venue directly (see the quote's route block), or request a relayer-sourced quote.`
+    );
+  }
   if (!unsignedIntent) return toolError("UPSTREAM_SHAPE: quote response did not contain the signed order (unsignedIntent).");
   const info = await fetchLayerInfo(origin);
   const settlementChainId = info?.xTestnet?.settlementNetwork?.chainIdNumeric ?? null;
@@ -789,12 +804,12 @@ async function toolGetReceivable(origin: string, args: Record<string, unknown>) 
 
 const CHAIN_INPUT = {
   description:
-    "App-chain label (LIVE: ethereum|arbitrum|base|robinhood|mantle|ink|xlayer — DORMANT, not Phase 1: taiko|bsc|polygon) or EIP-155 number (production ids 1/42161/8453/5000/57073/196, robinhood testnet id 46630, dormant 167000/56/137, or the label-bearing canonical testnet ids 11155111/421614/84532/46630/5003/763373/1952).",
+    "App-chain label (LIVE: ethereum|arbitrum|base|robinhood|mantle|ink|xlayer|unichain — DORMANT, not Phase 1: taiko|bsc|polygon) or EIP-155 number (production ids 1/42161/8453/5000/57073/196/130, robinhood testnet id 46630, dormant 167000/56/137, or the label-bearing canonical testnet ids 11155111/421614/84532/46630/5003/763373/1952/1301).",
   anyOf: [
-    { enum: ["ethereum", "arbitrum", "base", "robinhood", "mantle", "ink", "xlayer", "taiko", "bsc", "polygon"] },
+    { enum: ["ethereum", "arbitrum", "base", "robinhood", "mantle", "ink", "xlayer", "unichain", "taiko", "bsc", "polygon"] },
     {
       type: "integer",
-      enum: [1, 42161, 8453, 5000, 57073, 196, 46630, 167000, 56, 137, 11155111, 421614, 84532, 5003, 763373, 1952],
+      enum: [1, 42161, 8453, 5000, 57073, 196, 130, 46630, 167000, 56, 137, 11155111, 421614, 84532, 5003, 763373, 1952, 1301],
     },
   ],
 };
