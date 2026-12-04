@@ -76,6 +76,7 @@ import robinhoodDeployments from "../../../deployments/robinhood-testnet.json";
 import mantleDeployments from "../../../deployments/mantle-sepolia.json";
 import inkDeployments from "../../../deployments/ink-sepolia.json";
 import xlayerDeployments from "../../../deployments/xlayer-testnet.json";
+import unichainDeployments from "../../../deployments/unichain-sepolia.json";
 
 /* ------------------------------------------------------------------ */
 /* Schema enums (RFC §6.1)                                             */
@@ -421,6 +422,7 @@ const DEPLOYMENT_FILES: Partial<Record<ChainId, unknown>> = {
   mantle: mantleDeployments,
   ink: inkDeployments,
   xlayer: xlayerDeployments,
+  unichain: unichainDeployments,
   // dormant chains have no deployment file and no rows by construction (§5)
 };
 
@@ -588,6 +590,7 @@ function deploymentFileName(chain: ChainId): string {
     case "mantle": return "mantle-sepolia.json";
     case "ink": return "ink-sepolia.json";
     case "xlayer": return "xlayer-testnet.json";
+    case "unichain": return "unichain-sepolia.json";
     default: return "(dormant — no deployment file by construction)";
   }
 }
