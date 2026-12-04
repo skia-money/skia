@@ -6,15 +6,18 @@
 
 /**
  * App-chain keys (CONTRACT-5 cutover, operator decision 2026-11-13):
- *   LIVE (7)     — ethereum | arbitrum | base | robinhood | mantle | ink | xlayer
- *                  each bound to a live canonical TESTNET deployment
+ *   LIVE (9)     — ethereum | arbitrum | base | robinhood | mantle | ink | xlayer |
+ *                  monad | unichain (unichain joined 2026-12-03, Poros MVP1:
+ *                  canonical set byte-verified on chain 1301) — each bound to a
+ *                  live canonical TESTNET deployment
  *                  (SKIA_BACKED_CHAIN / NETWORK_BACKED_CHAIN decides which one
  *                  the ACTIVE settlement network backs; the rest settle DB-simulated
- *                  with honest labels).
- *   DORMANT (3)  — taiko | bsc | polygon — NO deployment, NOT tested, NOT part of
- *                  Phase 1 at all (operator decision). Keys are kept on the wire for
- *                  backward compatibility only; the `status` field marks them
- *                  everywhere (layer-info, MCP, SDK) and front ends must label them.
+ *                  with honest labels, and unichain quotes additionally carry the
+ *                  Poros Uniswap v3 fallback route).
+ *   DORMANT (4)  — taiko | bsc | polygon | hyperevm — NO deployment, NOT tested,
+ *                  NOT part of Phase 1 at all (operator decision). Keys are kept on
+ *                  the wire for backward compatibility only; the `status` field marks
+ *                  them everywhere (layer-info, MCP, SDK) and front ends must label them.
  */
 export type ChainId =
   | "ethereum"
@@ -25,6 +28,7 @@ export type ChainId =
   | "ink"
   | "xlayer"
   | "monad"
+  | "unichain"
   | "taiko"
   | "bsc"
   | "polygon"
@@ -74,6 +78,12 @@ export const CHAINS: Record<ChainId, ChainMeta> = {
   // testnet 10143 both probe-verified (eth_chainId). Registry row + deployments/monad-testnet.json
   // land from the desk with real tx hashes (v0.4.6) — until then registry reads answer thin/empty.
   monad: { name: "Monad", chainIdNumeric: 143, explorer: "monad-explorer", status: "live", settlementChainIdNumeric: 10143 },
+  // unichain (Poros MVP1, 2026-12-03): 9th live chain. Canonical 7-contract set
+  // byte-verified on Unichain Sepolia (1301) against the arbitrum-sepolia
+  // reference (see deployments/unichain-sepolia.json + docs/ops/poros-fallback-
+  // change-list.md). Quotes on unichain route relayer-first with the Poros
+  // Uniswap v3 adapter as the fallback lane (routeSource on the response).
+  unichain: { name: "Unichain", chainIdNumeric: 130, explorer: "uniscan", status: "live", settlementChainIdNumeric: 1301 },
   // DORMANT — no deployment, no testing, not Phase 1 (operator decision 2026-11-13).
   taiko: { name: "Taiko", chainIdNumeric: 167000, explorer: "taikoscan", status: "dormant", settlementChainIdNumeric: null },
   bsc: { name: "BNB Chain", chainIdNumeric: 56, explorer: "bscscan", status: "dormant", settlementChainIdNumeric: null },
@@ -258,6 +268,26 @@ export interface UnsignedIntent {
   signatureType: number; // 0 = EIP-712
 }
 
+/** Poros fallback-route detail (additive, 2026-12-03). Present on QuoteResponse
+ *  only when routeSource names a non-relayer lane; token addresses are the
+ *  RESOLVED venue-side contracts so a caller never guesses which USDC answered. */
+export interface PorosRoute {
+  /** Adapter that produced the route ("uniswap-v3" = adapter #1). */
+  adapter: string;
+  /** Venue chain id the route executes on (EIP-155; 1301 for Unichain Sepolia). */
+  venueChainIdNumeric: number;
+  /** Resolved token contracts on the venue chain. */
+  tokenInAddress: string;
+  tokenOutAddress: string;
+  /** Pool the route clears through (null = venue-level route without a single pool). */
+  poolAddress: string | null;
+  /** Pool fee tier in TRUE bps (uniswap-v3: 1 | 5 | 30 | 100 — the 0.01%..1% pools), null when unknown. */
+  feeTierBps: number | null;
+  /** Where the quoted addresses came from (documentation pins, never invented). */
+  sources: string[];
+  note: string;
+}
+
 export interface QuoteResponse {
   quoteId: string;
   chainId: ChainId;
@@ -269,20 +299,35 @@ export interface QuoteResponse {
   dynamicFeeApplied: string; // envelope-derived fee, e.g. "12.35 bps" (realizes the 4–8 bps net spread against jitter)
   tier: TierName;
   expiry: string; // ISO date-time
-  unsignedIntent: UnsignedIntent; // signed order — verifiable, self-settleable
-  /** Settlement fields mirrored from the AirSwap SwapERC20 struct (address/uint256 forms) */
-  signerWallet: string; // maker = Skia relayer
+  /** Signed relayer order. NULL on Poros fallback routes: the venue route is not
+   *  a maker offer, and inventing a signature is never an option (AC-F303-01:
+   *  "no Skia maker signature produced" for fallback-sourced routes). Always
+   *  present and unchanged on relayer-sourced responses. */
+  unsignedIntent: UnsignedIntent | null; // signed order — verifiable, self-settleable
+  /** Settlement fields mirrored from the AirSwap SwapERC20 struct (address/uint256 forms).
+   *  On Poros fallback routes signerWallet is the zero address (no maker) and the
+   *  token addresses are the venue-side contracts. */
+  signerWallet: string; // maker = Skia relayer (zero address on fallback routes)
   signerToken: string; // token address of tokenOut
   signerAmount: string; // uint256 base units of tokenOut
   senderToken: string; // token address of tokenIn
   senderAmount: string; // uint256 base units of tokenIn
-  protocolFee: string; // uint256, bps
+  protocolFee: string; // uint256, bps ("0" on fallback routes)
   layer: "sovereign" | "edge";
   /** QUOTE-TIME honesty signal (R4-17, v0.4.5): will this quote settle through a
    *  REAL SwapERC20 transaction ("on-chain") or DB-simulated ("simulated")?
-   *  Same predicate as reveal (isChainBacked); front ends MUST surface it and
+   *  NULL on Poros fallback routes — the SwapERC20 rail is not the execution
+   *  path there; the route block carries the venue facts instead. Same predicate
+   *  as reveal (isChainBacked) on relayer routes; front ends MUST surface it and
    *  MUST NOT link a simulated result to an explorer. */
-  settlementMode: "on-chain" | "simulated";
+  settlementMode: "on-chain" | "simulated" | null;
+  /** POROS (additive, 2026-12-03): which lane filled the quote. "relayer" = the
+   *  Skia maker network (signed order above); anything else names the fallback
+   *  adapter and the route block carries the venue facts. Absent on legacy
+   *  responses — treat missing as "relayer" for backward compatibility. */
+  routeSource?: "relayer" | "uniswap-v3";
+  /** Present iff routeSource is a fallback adapter. */
+  route?: PorosRoute;
 }
 
 export interface QuoteError {
@@ -372,7 +417,7 @@ export interface PaymentVerificationRequest {
   paymentId: string;
   payer?: string;
   amount?: string;
-  currency?: { tokenAddress: string; symbol: string };
+  currency: { tokenAddress: string; symbol: string };
 }
 
 export interface PaymentVerification {
@@ -430,7 +475,6 @@ export interface WebhookSubscriptionRequest {
 export interface WebhookSubscriptionResponse {
   subscriptionId: string;
   createdAt: string;
-  events: string[];
   callbackUrl: string;
 }
 
