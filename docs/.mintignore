@@ -1,0 +1,15 @@
+# Working papers and internal records
+ops/
+phase2/
+workstreams/
+economics-audit.md
+onboarding-spec.md
+release-notes-*.md
+# Superseded API specs and schemas (the reference uses v0.4.7)
+mvp-spec-v0.1.0.yaml
+mvp-spec-v0.3.*.yaml
+mvp-spec-v0.4.[0-6].yaml
+mcp-schema-v0.1.*.json
+# This guide (keep brand/assets/ public)
+brand/*.md
+*.draft.md
