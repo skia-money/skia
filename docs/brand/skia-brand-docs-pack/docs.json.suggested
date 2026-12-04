@@ -1,0 +1,90 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "name": "Skia",
+  "description": "Documentation for the Skia settlement API: quote, commit and reveal swaps on testnet, an MCP server and an SDK.",
+  "colors": {
+    "primary": "#006C8F",
+    "light": "#5CD6FF",
+    "dark": "#0090C0"
+  },
+  "logo": {
+    "light": "/brand/assets/skia-logo-horizontal-on-light.svg",
+    "dark": "/brand/assets/skia-logo-horizontal.svg",
+    "href": "https://skia.money"
+  },
+  "favicon": "/brand/assets/skia-favicon.svg",
+  "appearance": {
+    "default": "dark",
+    "strict": false
+  },
+  "fonts": {
+    "heading": {
+      "family": "Inter Tight",
+      "weight": 700
+    },
+    "body": {
+      "family": "Inter"
+    }
+  },
+  "background": {
+    "color": {
+      "light": "#F5F5F0",
+      "dark": "#0A0A0B"
+    }
+  },
+  "styling": {
+    "codeblocks": "dark"
+  },
+  "icons": {
+    "library": "lucide"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get Started",
+        "pages": [
+          "introduction",
+          "quickstart",
+          "architecture"
+        ]
+      },
+      {
+        "group": "Core Concepts",
+        "pages": [
+          "concepts/invoices",
+          "concepts/settlements",
+          "concepts/sponsorships",
+          "concepts/attestations"
+        ]
+      },
+      {
+        "group": "SDK Guides",
+        "pages": [
+          "sdk/typescript",
+          "sdk/python"
+        ]
+      },
+      {
+        "group": "MCP Server",
+        "pages": [
+          "mcp-server"
+        ]
+      },
+      {
+        "group": "Examples",
+        "pages": [
+          "examples/invoice-lifecycle",
+          "examples/agent-session"
+        ]
+      },
+      {
+        "group": "API Reference",
+        "openapi": "/mvp-spec-v0.4.7.yaml",
+        "pages": [
+          "api-reference/overview"
+        ]
+      }
+    ]
+  }
+}
