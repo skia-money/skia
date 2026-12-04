@@ -13,6 +13,7 @@ import {
 import { errorResponse, getBearerAddress, unauthorized } from "@/lib/server/auth";
 import { checkRateLimit, rateLimitHeaders } from "@/lib/server/rate-limit";
 import { isChainId, resolveTokenInput } from "@/lib/server/quote-math";
+import { porosSymbolsFor } from "@/lib/server/poros/router";
 import {
   bumpTierAfterPaidQuote,
   issueQuote,
@@ -56,25 +57,45 @@ interface ParsedQuoteInput {
   expiry?: string;
 }
 
+/** Resolve a quote-plane token: the stable set first, then the Poros venue
+ *  tokens for the chain (e.g. WETH on unichain). Null = not quotable here. */
+function resolveQuoteToken(input: string, chainId: ChainId): string | null {
+  const stable = resolveTokenInput(input);
+  if (stable) return stable;
+  const upper = input.toUpperCase();
+  if (porosSymbolsFor(chainId).includes(upper)) return upper;
+  return null;
+}
+
 function validateQuoteInput(
   raw: z.infer<typeof quoteRequestSchema>
 ): { ok: true; value: ParsedQuoteInput } | { ok: false; response: NextResponse<QuoteError> } {
   const chainId = raw.chainId as ChainId;
-  const tokenIn = resolveTokenInput(raw.tokenIn);
-  const tokenOut = resolveTokenInput(raw.tokenOut);
+  const tokenIn = resolveQuoteToken(raw.tokenIn, chainId);
+  const tokenOut = resolveQuoteToken(raw.tokenOut, chainId);
   if (!tokenIn) {
     return {
       ok: false,
-      response: errorResponse(400, "UNSUPPORTED_TOKEN", `tokenIn "${raw.tokenIn}" is not in supportedTokens.`, {
-        details: { supportedTokens: [...SUPPORTED_TOKENS] },
+      response: errorResponse(400, "UNSUPPORTED_TOKEN", `tokenIn "${raw.tokenIn}" is not quotable on ${chainId}.`, {
+        details: {
+          supportedTokens: [...SUPPORTED_TOKENS],
+          ...(porosSymbolsFor(chainId).length > 0
+            ? { porosVenueTokens: porosSymbolsFor(chainId) }
+            : {}),
+        },
       }),
     };
   }
   if (!tokenOut) {
     return {
       ok: false,
-      response: errorResponse(400, "UNSUPPORTED_TOKEN", `tokenOut "${raw.tokenOut}" is not in supportedTokens.`, {
-        details: { supportedTokens: [...SUPPORTED_TOKENS] },
+      response: errorResponse(400, "UNSUPPORTED_TOKEN", `tokenOut "${raw.tokenOut}" is not quotable on ${chainId}.`, {
+        details: {
+          supportedTokens: [...SUPPORTED_TOKENS],
+          ...(porosSymbolsFor(chainId).length > 0
+            ? { porosVenueTokens: porosSymbolsFor(chainId) }
+            : {}),
+        },
       }),
     };
   }

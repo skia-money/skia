@@ -37,6 +37,9 @@ import { ChainId } from "@/lib/wallet-types";
  * The seven canonical-set chains (v0.2.0 "Pentad" cutover, 2026-11-10):
  *   ethereum-sepolia, base-sepolia, arbitrum-sepolia, robinhood-testnet,
  *   mantle-sepolia, ink-sepolia, xlayer-testnet — byte-identical addresses.
+ *   unichain-sepolia joined 2026-12-03 (Poros MVP1): canonical set byte-verified
+ *   on chain 1301 against the arbitrum-sepolia reference (parity probe, all nine
+ *   addresses IDENTICAL).
  */
 export type NetworkKey =
   | "local-anvil"
@@ -48,7 +51,8 @@ export type NetworkKey =
   | "robinhood-testnet"
   | "mantle-sepolia"
   | "ink-sepolia"
-  | "xlayer-testnet";
+  | "xlayer-testnet"
+  | "unichain-sepolia";
 
 interface DeploymentRegistry {
   network: string;
@@ -219,6 +223,8 @@ export const NETWORK_GAS_POLICY: Record<NetworkKey, NetworkGasPolicy> = {
   "mantle-sepolia": { maxPriorityWei: 1_000_000n, fallbackBaseFeeWei: 5_000_000n },
   "ink-sepolia": { maxPriorityWei: 1_000_000n, fallbackBaseFeeWei: 5_000_000n },
   "xlayer-testnet": { maxPriorityWei: 1_000_000n, fallbackBaseFeeWei: 50_000_000n },
+  // OP-stack L2; mirror the base-sepolia posture until the first live userOp.
+  "unichain-sepolia": { maxPriorityWei: 1_000_000n, fallbackBaseFeeWei: 5_000_000n },
 };
 
 /** Default app-chain backing per network (drives honest UI labels).
@@ -238,6 +244,7 @@ export const NETWORK_BACKED_CHAIN: Record<NetworkKey, ChainId | null> = {
   "mantle-sepolia": "mantle", // CONTRACT-5: label wired to the live 5003 deployment
   "ink-sepolia": "ink", // CONTRACT-5: label wired to the live 763373 deployment
   "xlayer-testnet": "xlayer", // CONTRACT-5: label wired to the live 1952 deployment
+  "unichain-sepolia": "unichain", // Poros MVP1 (2026-12-03): label wired to the live 1301 deployment
 };
 
 /** The single app chain backed by the active network (label follows the network). */
@@ -307,6 +314,14 @@ function viemChainFor(network: NetworkKey, chainIdNumeric: number, rpcUrl: strin
         id: chainIdNumeric,
         name: "X Layer Testnet",
         nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 },
+        rpcUrls: { default: { http: [rpcUrl] } },
+        testnet: true,
+      });
+    case "unichain-sepolia":
+      return defineChain({
+        id: chainIdNumeric,
+        name: "Unichain Sepolia",
+        nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
         rpcUrls: { default: { http: [rpcUrl] } },
         testnet: true,
       });

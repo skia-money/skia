@@ -79,6 +79,9 @@ const CANONICAL_SET_KEYS: { key: string; nativeSymbol: string }[] = [
   { key: "mantle-sepolia", nativeSymbol: "MNT" },
   { key: "ink-sepolia", nativeSymbol: "ETH" },
   { key: "xlayer-testnet", nativeSymbol: "OKB" },
+  // Poros MVP1 (2026-12-03): canonical set byte-verified on 1301 against the
+  // arbitrum-sepolia reference (parity probe, all nine addresses IDENTICAL).
+  { key: "unichain-sepolia", nativeSymbol: "ETH" },
 ];
 
 const DEPLOYMENTS_DIR = path.join(process.cwd(), "deployments");
