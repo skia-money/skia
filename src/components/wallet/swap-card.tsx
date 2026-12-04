@@ -258,6 +258,13 @@ export function SwapCard() {
 
   async function doCommit() {
     if (!quote || !wallet || expired) return;
+    if (quote.routeSource && quote.routeSource !== "relayer") {
+      setError({
+        code: "VENUE_ROUTE",
+        message: `This quote is a ${quote.routeSource} Poros venue route (no Skia maker order to commit). Execute it against the venue directly, or request a relayer quote.`,
+      });
+      return;
+    }
     setError(null);
     setCommitting(true);
     try {
@@ -307,6 +314,13 @@ export function SwapCard() {
 
   async function doReveal() {
     if (!quote || !commit || !wallet || expired) return;
+    if (!quote.unsignedIntent) {
+      setError({
+        code: "VENUE_ROUTE",
+        message: "Venue-route quotes carry no maker order to reveal; execute the route against the venue directly.",
+      });
+      return;
+    }
     setError(null);
     setRevealing(true);
     try {
@@ -580,10 +594,18 @@ export function SwapCard() {
             </span>
           </div>
           {quote && !expired ? (
-            <p className="mt-2 font-mono text-[11px] text-muted-foreground">
-              1 {tokenIn} ≈ {Number.isFinite(rate) ? fmtAmount(rate) : quote.rate} {tokenOut} · fee{" "}
-              {quote.dynamicFeeApplied} · tier {quote.tier}
-            </p>
+            <>
+              <p className="mt-2 font-mono text-[11px] text-muted-foreground">
+                1 {tokenIn} ≈ {Number.isFinite(rate) ? fmtAmount(rate) : quote.rate} {tokenOut} · fee{" "}
+                {quote.dynamicFeeApplied} · tier {quote.tier}
+              </p>
+              {quote.routeSource && quote.routeSource !== "relayer" && (
+                <p className="mt-1 font-mono text-[11px] text-amber-300">
+                  Poros venue route ({quote.routeSource}) · pool {quote.route?.poolAddress?.slice(0, 10)}… ·
+                  fee tier {quote.route?.feeTierBps ?? "?"} bps · no maker order to commit
+                </p>
+              )}
+            </>
           ) : (
             <p className="mt-2 font-mono text-[11px] text-muted-foreground">
               Get a quote to see the locked rate, fee and tier.
