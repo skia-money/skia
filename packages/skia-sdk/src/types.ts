@@ -23,7 +23,10 @@
  *  CONTRACT-5 cutover (2026-11-13): 7 LIVE keys bound to canonical testnet
  *  deployments + 3 DORMANT keys (taiko/bsc/polygon) — no deployment, not
  *  tested, NOT part of Phase 1 (operator decision). Kept on the wire for
- *  backward compatibility; `status` marks them everywhere. */
+ *  backward compatibility; `status` marks them everywhere.
+ *  unichain joins the mirror 2026-12-03 (Poros MVP1; server wire v0.4.7 also
+ *  carries monad/hyperevm, still out of this mirror — see
+ *  docs/ops/sdk-hardening-drift.md). */
 export type SkiaChainId =
   | "ethereum"
   | "arbitrum"
@@ -32,6 +35,7 @@ export type SkiaChainId =
   | "mantle"
   | "ink"
   | "xlayer"
+  | "unichain"
   | "taiko"
   | "bsc"
   | "polygon";
@@ -67,6 +71,8 @@ export const SKIA_CHAINS: Record<SkiaChainId, SkiaChainMeta> = {
   mantle: { name: "Mantle", chainIdNumeric: 5000, explorer: "mantlescan", status: "live", settlementChainIdNumeric: 5003 },
   ink: { name: "Ink", chainIdNumeric: 57073, explorer: "inkscan", status: "live", settlementChainIdNumeric: 763373 },
   xlayer: { name: "X Layer", chainIdNumeric: 196, explorer: "oklink", status: "live", settlementChainIdNumeric: 1952 },
+  // unichain (Poros MVP1, 2026-12-03): canonical set byte-verified on 1301.
+  unichain: { name: "Unichain", chainIdNumeric: 130, explorer: "uniscan", status: "live", settlementChainIdNumeric: 1301 },
   // DORMANT — no deployment, no testing, not Phase 1 (operator decision 2026-11-13).
   taiko: { name: "Taiko", chainIdNumeric: 167000, explorer: "taikoscan", status: "dormant", settlementChainIdNumeric: null },
   bsc: { name: "BNB Chain", chainIdNumeric: 56, explorer: "bscscan", status: "dormant", settlementChainIdNumeric: null },
@@ -572,4 +578,7 @@ export const SKIA_CANONICAL_NETWORKS: readonly CanonicalNetwork[] = [
   { deploymentKey: "mantle-sepolia", chainIdNumeric: 5003, appChainKey: "mantle" },
   { deploymentKey: "ink-sepolia", chainIdNumeric: 763373, appChainKey: "ink" },
   { deploymentKey: "xlayer-testnet", chainIdNumeric: 1952, appChainKey: "xlayer" },
+  // Poros MVP1 (2026-12-03): canonical set byte-verified on 1301 against the
+  // arbitrum-sepolia reference.
+  { deploymentKey: "unichain-sepolia", chainIdNumeric: 1301, appChainKey: "unichain" },
 ] as const;
