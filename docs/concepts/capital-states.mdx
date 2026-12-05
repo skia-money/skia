@@ -1,0 +1,151 @@
+capital-states.mdx
+---
+title: Capital states
+description: What an asset IS before an agent settles against it — exposure, capital state, backing, yield, control, reach and mechanics. Facts, not advice; reads never gate; quotes remain the only executable numbers.
+---
+
+# Capital states
+
+An agent about to receive an asset needs to answer one question first: **what is
+this thing I'm holding?** Is it idle fiat, a yield-accruing vault share, a staked
+position with a multi-day exit queue, a wrapped claim on a custodian? The
+**capital-state registry** answers that with attested facts, so the agent can
+evaluate the asset against whatever intent it was given — pay now, hold for
+yield, exit before a deadline — without trusting a counterparty's description.
+
+The registry is **facts, not advice**. It tells an agent what a thing is, who
+controls it, how it exits, and what it costs to know — never what to do. There
+is no recommendation endpoint and there never will be one. Advisory content
+lives only in a dated `opinion` object that is never an input to quote
+construction and never returned on quote/commit/reveal paths. **Quotes remain
+the only executable numbers.**
+
+## Capital state and exposure
+
+Two independent axes. `capitalState` is how capital is deployed; `exposure` is
+what the asset tracks. Classification is derived from the pair, never stored.
+
+| `capitalState` | Meaning |
+| --- | --- |
+| `IDLE` | held as-is; no yield, no lock (e.g. USDC, DAI) |
+| `YIELD_ACCRUING` | appreciating or rebasing against a yield source (e.g. a 4626 vault share) |
+| `STAKED` | delegated to a validator/protocol; exit may carry a queue delay |
+| `WRAPPED` | a claim on an underlying held by a custodian or bridge |
+
+`COLLATERALIZED` is deliberately **not** a capital state — collateralization is
+a *position* (where the asset sits), not a property of the asset itself.
+
+`exposure` is `USD | EUR | BTC | ETH | OTHER` (extensible). `OTHER` rows are
+keyed by a required `referenceAsset` — a tokenized equity is not USD/BTC/ETH
+exposure, and there is no anonymous `OTHER`.
+
+## The six attested properties
+
+Every asset row carries six properties, keyed by `(chainId, symbol)` — never
+symbol alone. The per-chain row resolves the mock-vs-real collision by
+construction: `backing.model: "skia-mock"` plus `contractAddress` say exactly
+what stands behind the symbol on that chain.
+
+| Property | Answers |
+| --- | --- |
+| **Exposure** | what it tracks (`exposure` × `capitalState`) |
+| **Backing** | what stands behind it; the citable counterparty (`backing.model`, `underlyingSymbol`, `counterparty`) |
+| **Yield** | where return comes from; integer `rateBps` (never a float) + `asOf` |
+| **Control** | who can freeze, pause, upgrade, restrict transfers — citable authorities, not adjectives |
+| **Reach** | where it is accepted; collateral venues, payment-rail notes |
+| **Mechanics** | what the settlement engine MUST know: `decimals`, `rebasing`, `transferFeeBps`, `hooked`, `permitSupported` |
+
+**Mechanics is a hard settlement filter, not metadata.** A rebasing asset breaks
+exact-amount commit/reveal (the balance moves between quote and settle); a
+transfer-fee token breaks the exact balance-delta math. The router refuses-or-
+wraps anything with `rebasing: true` or `transferFeeBps > 0`.
+
+## Deployment honesty tiers
+
+Assets are marked, never removed. A deprecated row persists with `deprecatedAt`.
+
+| Tier | Meaning |
+| --- | --- |
+| `canonical` | deployed in the canonical testnet registry (MockUSDC / MockDAI today) |
+| `accepted-undeployed` | symbol passes quote validation; no contract; simulated surface only |
+| `external-live` | third-party contract live on this chain, facts attested |
+| `external-proposed` | pipeline; awaiting contracts + attestation |
+
+The sparseness of an `accepted-undeployed` row **is the fact** — it prevents an
+undeployed symbol from looking like a deployed asset.
+
+## Routes and phase gating
+
+A route moves capital between states. It carries `executor`
+(`contract-direct | skia-desk | external-venue`), `class`
+(`SWAP | ACCRUE | LIQUIDATE | STAKE | UNSTAKE | WRAP | UNWRAP`), `priceSource`,
+`costModel`, time-anchored `latencySeconds`, `reversible` + `reverseRouteId`,
+`exitQueueDelaySeconds`, and a computed `executableNow`.
+
+Execution is phase-gated; **declaring is not executing**. In Phase 1 the only
+executable route class is `SWAP` between idle, same-exposure assets. Everything
+else is visible in the registry and refuses on execution with
+`501 PHASE_GATED` (`details: { routeClass, earliestPhase }`), or `TIER_GATED`
+where an activation tier (F0–F4) gates a row whose class phase is open.
+
+**Registry reads never gate.** Reading facts about a gated route is always
+allowed — visibility without executability is the point. Gating applies only to
+execution paths: the registry read returns `200` with `executableNow: false`;
+a quote for a gated route class returns `501`.
+
+## Freshness and attestation
+
+The registry reuses the layer-info signed-builder-message mechanism — no new
+trust root.
+
+- `payloadHash` = keccak256 over the **RFC 8785 (JCS)** canonical JSON of
+  `assets[]` + `routes[]`, minus read-computed fields. Verifiable regardless of
+  signer. ETag = `payloadHash`.
+- `validUntil` is **required, TTL ≤ 24h**; clients fail closed on an expired
+  attestation.
+- Per-group freshness: `volatile` (yield) ≤ 1h, `governance` ≤ 30d,
+  `code-pinned` bound to a contract-upgrade attestation. An SLO breach degrades
+  the group to null with a `staleDetail` entry — honest emptiness over stale data.
+- `registryVersion` is semver; additive members bump patch/minor.
+
+<Note>
+**Current posture (keyless dev).** The live registry serves `signer: null` and
+`signature: null` until the signing-key decision (RA-4) lands. The `payloadHash`
+is verifiable (RFC 8785) regardless; the attestation is not yet signed. This is
+declared, not hidden.
+</Note>
+
+## Legal class and jurisdiction
+
+`legalClass` (`native | stablecoin | tokenized-debt-security | tokenized-equity
+| lp-receipt | derivative-receipt`) carries `legalClassSource`
+(`verified | asserted`) and hash-pinned citations. A `verified` row without a
+stored citation is an invariant violation. `jurisdictionRestrictions` **encodes**
+issuer offering restrictions as data; it does **not enforce** them — enforcement
+is a distribution-layer concern, and the field is never a compliance promise.
+
+## Wire surfaces
+
+| Surface | Shape |
+| --- | --- |
+| REST | `GET /api/registry` — read-only, attested envelope, same public posture as layer-info |
+| MCP | `skia_registry` — read-only tool (`chainId?`, `symbol?`, `exposure?`, `capitalState?`, `includeGated?`, `includeDeprecated?`) |
+| SDK | `getSupportedAssets(query)` + schema types |
+
+Registry v0.2.0 is live across nine testnets; current asset and route counts are
+on the live view at [skia.money](https://skia.money).
+
+## What the registry is not
+
+- **Not advice.** Facts in, decisions out. No recommendation endpoint.
+- **Not a gate on reads.** Reads never gate; only execution is phase/tier-gated.
+- **Not a signer (yet).** Keyless dev posture; `signer: null` until RA-4.
+- **Not a compliance promise.** Jurisdiction is encoded, not enforced.
+- **Not settlement mode.** What an asset *is* lives here; what *happened*
+  (`onChain`, `settlementMode`, `txHash`) lives in the reveal response.
+
+## Where to next
+
+- The working paper: [Capital State Registry RFC v0.1](https://github.com/skia-money/skia/blob/main/docs/phase2/capital-state-registry-rfc-v0.1.md) (schema, reconciliation decisions, RA-1..RA-7, capability-graph amendment).
+- How payments settle: [Settlements](/concepts/settlements).
+- The attestation mechanism: [Attestations](/concepts/attestations).
