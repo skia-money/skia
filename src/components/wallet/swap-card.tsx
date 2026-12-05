@@ -304,7 +304,7 @@ export function SwapCard() {
       });
       commitSetAtRef.current = Date.now();
       setCommit(c);
-      toast.success("Order committed", { description: "Hidden from the mempool until reveal" });
+      toast.success("Order committed", { description: "Commitment recorded; binds the intent under an expiry" });
     } catch (err) {
       handleError(err);
     } finally {
@@ -387,10 +387,10 @@ export function SwapCard() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2">
-              <ArrowLeftRight aria-hidden className="size-4 text-emerald-400" />
+              <ArrowLeftRight aria-hidden className="size-4 text-ice" />
               Swap
             </CardTitle>
-            <CardDescription>Sovereign & Edge quotes with MEV-safe commit → reveal settlement</CardDescription>
+            <CardDescription>Sovereign & Edge quotes with commit → reveal settlement</CardDescription>
           </div>
           <Select value={swapChain} onValueChange={(v) => setSwapChain(v as ChainId)}>
             <SelectTrigger aria-label="Select chain" className="h-11 w-[190px]">
@@ -422,8 +422,8 @@ export function SwapCard() {
                 variant="outline"
                 className={
                   settlement.reachable
-                    ? "border-emerald-500/40 bg-emerald-500/10 px-1.5 font-mono text-[9px] uppercase text-emerald-400"
-                    : "border-amber-500/40 bg-amber-500/10 px-1.5 font-mono text-[9px] uppercase text-amber-400"
+                    ? "border-ice/40 bg-ice/10 px-1.5 font-mono text-[9px] uppercase text-ice"
+                    : "border-pending/40 bg-pending/10 px-1.5 font-mono text-[9px] uppercase text-pending"
                 }
               >
                 {settlement.reachable ? "on-chain settlement" : "chain offline"}
@@ -431,23 +431,23 @@ export function SwapCard() {
               {wallet?.walletType === "smart" && (
                 <Badge
                   variant="outline"
-                  className="border-violet-500/40 bg-violet-500/10 px-1.5 font-mono text-[9px] uppercase text-violet-300"
+                  className="border-ice/40 bg-ice/10 px-1.5 font-mono text-[9px] uppercase text-ice"
                 >
-                  gasless · erc-4337
+                  sponsored · erc-4337
                 </Badge>
               )}
               <span className="font-mono">
-                settles on {settlement.key} (chainId {settlement.chainIdNumeric}) — txHashes are verifiable
+                settles on {settlement.key} (chainId {settlement.chainIdNumeric}); txHashes are verifiable
               </span>
             </>
           ) : (
-            <span>simulated chain — balances and settlement are DB-tracked</span>
+            <span>simulated chain: balances and settlement are DB-tracked</span>
           )}
         </p>
       </CardHeader>
 
       <CardContent className="space-y-4 px-4 sm:px-6">
-        {/* Layer toggle: violet = Sovereign (free), amber = Edge (x402) */}
+        {/* Layer toggle: Ice = Sovereign (free), pending amber = Edge (x402) */}
         <div role="group" aria-label="Quote layer" className="grid w-full grid-cols-2 gap-2">
           <Button
             type="button"
@@ -457,7 +457,7 @@ export function SwapCard() {
             className={cn(
               "h-10 gap-2",
               layer === "sovereign"
-                ? "border-violet-500/60 bg-violet-500/15 text-violet-300 hover:bg-violet-500/25 hover:text-violet-200"
+                ? "border-ice/60 bg-ice/15 text-ice hover:bg-ice/25 hover:text-ice"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -472,7 +472,7 @@ export function SwapCard() {
             className={cn(
               "h-10 gap-2",
               layer === "edge"
-                ? "border-amber-500/60 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 hover:text-amber-200"
+                ? "border-pending/60 bg-pending/15 text-pending hover:bg-pending/25 hover:text-pending"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >
@@ -532,7 +532,7 @@ export function SwapCard() {
             <span
               className={cn(
                 "text-muted-foreground",
-                insufficient && "font-medium text-amber-400",
+                insufficient && "font-medium text-pending",
               )}
               aria-live="polite"
             >
@@ -540,7 +540,7 @@ export function SwapCard() {
                 ? `Insufficient ${tokenIn} balance on ${CHAINS[swapChain].name}`
                 : balanceEntry
                   ? `Available: ${fmtAmount(balanceEntry.amount)} ${tokenIn}`
-                  : `No ${tokenIn} on ${CHAINS[swapChain].name} yet — try the faucet`}
+                  : `No ${tokenIn} on ${CHAINS[swapChain].name} yet; try the faucet`}
             </span>
             <Button
               type="button"
@@ -561,7 +561,7 @@ export function SwapCard() {
             type="button"
             onClick={flipDirection}
             aria-label="Swap buy and sell tokens"
-            className="relative z-10 -my-5 flex size-10 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:border-emerald-500/50 hover:text-emerald-400"
+            className="relative z-10 -my-5 flex size-10 items-center justify-center rounded-xl border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:border-ice/50 hover:text-ice"
           >
             <motion.span
               animate={{ rotate: flipCount * 180 }}
@@ -577,7 +577,7 @@ export function SwapCard() {
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">You buy (estimated)</span>
             {x402Paid && (
-              <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-300">
+              <span className="rounded-full border border-pending/40 bg-pending/10 px-2 py-0.5 font-mono text-[10px] text-pending">
                 402 → paid → 200
               </span>
             )}
@@ -600,7 +600,7 @@ export function SwapCard() {
                 {quote.dynamicFeeApplied} · tier {quote.tier}
               </p>
               {quote.routeSource && quote.routeSource !== "relayer" && (
-                <p className="mt-1 font-mono text-[11px] text-amber-300">
+                <p className="mt-1 font-mono text-[11px] text-pending">
                   Poros venue route ({quote.routeSource}) · pool {quote.route?.poolAddress?.slice(0, 10)}… ·
                   fee tier {quote.route?.feeTierBps ?? "?"} bps · no maker order to commit
                 </p>
@@ -616,7 +616,7 @@ export function SwapCard() {
         {expired && (
           <Alert variant="destructive">
             <AlertTriangle aria-hidden className="size-4" />
-            <AlertTitle>Quote expired — request a new one</AlertTitle>
+            <AlertTitle>Quote expired: request a new one</AlertTitle>
             <AlertDescription>The locked rate is no longer valid.</AlertDescription>
           </Alert>
         )}
@@ -634,7 +634,7 @@ export function SwapCard() {
           <Button
             onClick={() => void getQuote()}
             disabled={!canQuote}
-            className="h-12 w-full gap-2 bg-emerald-500 font-semibold text-emerald-950 hover:bg-emerald-400"
+            className="h-12 w-full gap-2 bg-ice font-semibold text-void hover:bg-ice/85"
           >
             {quoting ? (
               <Loader2 aria-hidden className="size-4 animate-spin" />
@@ -659,7 +659,7 @@ export function SwapCard() {
               <Progress
                 aria-label="Quote time remaining"
                 value={quotePct}
-                className="h-1.5 flex-1 bg-emerald-500/15 [&>div]:bg-emerald-500"
+                className="h-1.5 flex-1 bg-ice/15 [&>div]:bg-ice"
               />
             </div>
             <ExecutionStepper

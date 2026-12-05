@@ -58,7 +58,7 @@ export function ActivityCard() {
         <div className="flex items-center justify-between gap-2">
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2">
-              <ArrowRightLeft aria-hidden className="size-4 text-emerald-400" />
+              <ArrowRightLeft aria-hidden className="size-4 text-ice" />
               Activity
             </CardTitle>
             <CardDescription>Settlements and API layer metadata</CardDescription>
@@ -95,7 +95,7 @@ export function ActivityCard() {
             ) : trades.length === 0 ? (
               <div className="flex flex-col items-center gap-2 py-10 text-center text-muted-foreground">
                 <ArrowRightLeft aria-hidden className="size-6 opacity-50" />
-                <p className="text-sm">No settlements yet — execute your first swap.</p>
+                <p className="text-sm">No settlements yet; execute your first swap.</p>
               </div>
             ) : (
               <ul className="max-h-96 space-y-2 overflow-y-auto pr-1">
@@ -107,8 +107,8 @@ export function ActivityCard() {
                     <div className="flex items-center justify-between gap-2 text-sm">
                       <span className="flex min-w-0 flex-wrap items-center gap-1.5 font-mono">
                         {fmtAmount(t.soldAmount)} {t.soldToken}
-                        <ArrowRight aria-hidden className="size-3.5 shrink-0 text-emerald-400" />
-                        <span className="text-emerald-400">
+                        <ArrowRight aria-hidden className="size-3.5 shrink-0 text-ice" />
+                        <span className="text-ice">
                           {fmtAmount(t.boughtAmount)} {t.boughtToken}
                         </span>
                       </span>
@@ -122,7 +122,7 @@ export function ActivityCard() {
                           variant="outline"
                           className={
                             t.onChain
-                              ? "border-emerald-500/40 bg-emerald-500/10 px-1.5 font-mono text-[9px] uppercase text-emerald-400"
+                              ? "border-ice/40 bg-ice/10 px-1.5 font-mono text-[9px] uppercase text-ice"
                               : "border-border/60 px-1.5 font-mono text-[9px] uppercase text-muted-foreground"
                           }
                         >
@@ -135,7 +135,7 @@ export function ActivityCard() {
                           target="_blank"
                           rel="noopener noreferrer"
                           aria-label="View transaction on the block explorer"
-                          className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 px-1.5 py-0.5 font-mono text-[11px] text-emerald-400 transition-colors hover:bg-emerald-500/10"
+                          className="inline-flex items-center gap-1 rounded-md border border-ice/40 px-1.5 py-0.5 font-mono text-[11px] text-ice transition-colors hover:bg-ice/10"
                         >
                           {truncateMid(t.txHash, 12, 8)}
                           <ExternalLink aria-hidden className="size-3" />
@@ -163,7 +163,7 @@ export function ActivityCard() {
               </div>
             ) : !layerInfo || layerError ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
-                Layer info unavailable right now — it will appear once the API is reachable.
+                Layer info unavailable right now; it will appear once the API is reachable.
               </p>
             ) : (
               <>
@@ -203,9 +203,9 @@ export function ActivityCard() {
                     <div key={l.name} className="rounded-lg border border-border/40 p-3 text-xs">
                       <div className="flex items-center gap-1.5 font-medium">
                         {l["x-deployment-layer"] === "sovereign" ? (
-                          <EyeOff aria-hidden className="size-3.5 text-violet-300" />
+                          <EyeOff aria-hidden className="size-3.5 text-ice" />
                         ) : (
-                          <Zap aria-hidden className="size-3.5 text-amber-300" />
+                          <Zap aria-hidden className="size-3.5 text-pending" />
                         )}
                         {l.name}
                       </div>
@@ -263,17 +263,17 @@ function Field({ label, value }: { label: string; value: string }) {
 function TestnetDeployment({ info }: { info: NonNullable<LayerInfo["xTestnet"]> }) {
   const { settlementNetwork, contracts } = info;
   return (
-    <div className="rounded-lg border border-amber-500/25 bg-amber-500/5 p-3">
-      <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-amber-300">
+    <div className="rounded-lg border border-pending/25 bg-pending/5 p-3">
+      <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-pending">
         <TriangleAlert aria-hidden className="size-3.5" />
         Testnet deployment
-        <Badge variant="outline" className="ml-auto gap-1 border-amber-500/30 font-mono text-[10px] text-amber-200">
+        <Badge variant="outline" className="ml-auto gap-1 border-pending/30 font-mono text-[10px] text-pending">
           {settlementNetwork.key}
           <span aria-hidden>·</span>chainId {settlementNetwork.chainIdNumeric}
         </Badge>
       </h3>
 
-      <p className="mt-2 text-xs leading-relaxed text-amber-200/90">{info.custodyWarning}</p>
+      <p className="mt-2 text-xs leading-relaxed text-pending/90">{info.custodyWarning}</p>
 
       <dl className="mt-2 space-y-1 text-xs text-muted-foreground">
         <div className="flex justify-between gap-3">
@@ -284,12 +284,12 @@ function TestnetDeployment({ info }: { info: NonNullable<LayerInfo["xTestnet"]> 
                 href={settlementNetwork.explorer}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="break-all font-mono text-[11px] text-emerald-400 underline-offset-2 hover:underline"
+                className="break-all font-mono text-[11px] text-ice underline-offset-2 hover:underline"
               >
                 {settlementNetwork.explorer}
               </a>
             ) : (
-              <span className="font-mono text-[11px]">null — verify txHash via RPC</span>
+              <span className="font-mono text-[11px]">null; verify txHash via RPC</span>
             )}
           </dd>
         </div>
@@ -308,9 +308,9 @@ function TestnetDeployment({ info }: { info: NonNullable<LayerInfo["xTestnet"]> 
       </div>
 
       {info.operationalWallets && (
-        <div className="mt-3 rounded-md border border-amber-500/20 p-2">
-          <p className="text-[10px] font-medium uppercase tracking-wide text-amber-200/80">
-            Operational wallets — five-role topology
+        <div className="mt-3 rounded-md border border-pending/20 p-2">
+          <p className="text-[10px] font-medium uppercase tracking-wide text-pending/80">
+            Operational wallets: five-role topology
           </p>
           <div className="mt-1.5 space-y-1">
             {(
@@ -337,9 +337,9 @@ function TestnetDeployment({ info }: { info: NonNullable<LayerInfo["xTestnet"]> 
       )}
 
       {info.deterministicDeployment && (
-        <div className="mt-3 rounded-md border border-amber-500/20 p-2">
-          <p className="text-[10px] font-medium uppercase tracking-wide text-amber-200/80">
-            Deterministic deployment — same addresses on every chain
+        <div className="mt-3 rounded-md border border-pending/20 p-2">
+          <p className="text-[10px] font-medium uppercase tracking-wide text-pending/80">
+            Deterministic deployment: same addresses on every chain
           </p>
           <div className="mt-1.5 space-y-1">
             {(
@@ -367,7 +367,7 @@ function TestnetDeployment({ info }: { info: NonNullable<LayerInfo["xTestnet"]> 
       )}
 
       <Collapsible>
-        <CollapsibleTrigger className="group mt-2 flex w-full items-center justify-between rounded-md border border-amber-500/20 px-2 py-1.5 text-xs font-medium text-amber-200 transition-colors hover:bg-amber-500/10">
+        <CollapsibleTrigger className="group mt-2 flex w-full items-center justify-between rounded-md border border-pending/20 px-2 py-1.5 text-xs font-medium text-pending transition-colors hover:bg-pending/10">
           What is real vs simulated
           <ChevronDown
             aria-hidden
@@ -377,7 +377,7 @@ function TestnetDeployment({ info }: { info: NonNullable<LayerInfo["xTestnet"]> 
         <CollapsibleContent>
           <div className="mt-2 space-y-2 text-xs">
             <div>
-              <p className="mb-1 font-medium text-emerald-400">Real on-chain</p>
+              <p className="mb-1 font-medium text-ice">Real on-chain</p>
               <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
                 {info.real.map((r) => (
                   <li key={r}>{r}</li>
@@ -385,7 +385,7 @@ function TestnetDeployment({ info }: { info: NonNullable<LayerInfo["xTestnet"]> 
               </ul>
             </div>
             <div>
-              <p className="mb-1 font-medium text-amber-300">Simulated (testnet scope)</p>
+              <p className="mb-1 font-medium text-pending">Simulated (testnet scope)</p>
               <ul className="list-disc space-y-1 pl-4 text-muted-foreground">
                 {info.simulated.map((s) => (
                   <li key={s}>{s}</li>
@@ -411,11 +411,11 @@ function CanonicalSet({ info }: { info: NonNullable<LayerInfo["xTestnet"]>["cano
   if (!info) return null;
   const { canonicalAddresses, chains } = info;
   return (
-    <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-3">
-      <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-emerald-300">
+    <div className="rounded-lg border border-ice/25 bg-ice/5 p-3">
+      <h3 className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-ice">
         <Globe aria-hidden className="size-3.5" />
-        Canonical set — 7 chains, one address set
-        <Badge variant="outline" className="ml-auto border-emerald-500/30 font-mono text-[10px] text-emerald-200">
+        Canonical set: 7 chains, one address set
+        <Badge variant="outline" className="ml-auto border-ice/30 font-mono text-[10px] text-ice">
           v0.2.0
         </Badge>
       </h3>
@@ -443,7 +443,7 @@ function CanonicalSet({ info }: { info: NonNullable<LayerInfo["xTestnet"]>["cano
         {chains.map((c) => (
           <div
             key={c.key}
-            className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-md border border-emerald-500/20 px-2 py-1.5 text-xs"
+            className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-md border border-ice/20 px-2 py-1.5 text-xs"
           >
             <span className="flex min-w-0 flex-wrap items-center gap-1.5">
               <span className="font-mono text-[11px] text-foreground">{c.key}</span>
@@ -456,8 +456,8 @@ function CanonicalSet({ info }: { info: NonNullable<LayerInfo["xTestnet"]>["cano
               {!c.registryTxHashesCaptured && (
                 <Badge
                   variant="outline"
-                  className="border-amber-500/30 px-1.5 font-mono text-[9px] text-amber-300"
-                  title="Some creation tx hashes not captured in the registry (L2 hasCode race) — contracts verified live by code presence"
+                  className="border-pending/30 px-1.5 font-mono text-[9px] text-pending"
+                  title="Some creation tx hashes not captured in the registry (L2 hasCode race); contracts verified live by code presence"
                 >
                   tx-hash gap
                 </Badge>
@@ -475,7 +475,7 @@ function CanonicalSet({ info }: { info: NonNullable<LayerInfo["xTestnet"]>["cano
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label={`Open the ${c.key} block explorer`}
-                  className="inline-flex items-center gap-1 font-mono text-[10px] text-emerald-400 underline-offset-2 hover:underline"
+                  className="inline-flex items-center gap-1 font-mono text-[10px] text-ice underline-offset-2 hover:underline"
                 >
                   explorer
                   <ExternalLink aria-hidden className="size-3" />
@@ -489,7 +489,7 @@ function CanonicalSet({ info }: { info: NonNullable<LayerInfo["xTestnet"]>["cano
       </div>
 
       <p className="mt-2 text-[10px] leading-relaxed text-muted-foreground">
-        Derived live from <span className="font-mono">deployments/*.json</span> — the registries are the
+        Derived live from <span className="font-mono">deployments/*.json</span>; the registries are the
         address source of truth; release notes: <span className="font-mono">docs/release-notes-v0.2.0.md</span>.
       </p>
     </div>
