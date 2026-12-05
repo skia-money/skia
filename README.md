@@ -10,7 +10,7 @@ Skia is a protocol for agent-to-agent and agent-to-human settlement, combining a
 
 ## Current Status
 
-Skia is deployed on multiple public testnets using a deterministic CREATE2 deployment pattern.
+Skia is deployed on nine public testnets using a deterministic CREATE2 deployment pattern.
 
 The same contract address is used across supported test networks:
 
@@ -41,6 +41,9 @@ https://www.okx.com/web3/explorer/xlayer-test/address/0x88672995b2d8D42ae06DE01F
 
 ### Monad Testnet
 https://testnet.monadvision.com/address/0x88672995b2d8D42ae06DE01F68eDD8c09ce0Db42
+
+### Unichain Sepolia
+https://sepolia.uniscan.xyz/address/0x88672995b2d8D42ae06DE01F68eDD8c09ce0Db42
 
 ## Repository Structure
 
