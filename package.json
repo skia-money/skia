@@ -1,122 +1,160 @@
 {
-  "name": "nextjs_tailwind_shadcn_ts",
-  "version": "0.2.1",
-  "private": true,
+  "name": "@skia-money/sdk",
+  "version": "1.0.0",
+  "description": "Multi-chain agent-facing settlement: free quotes + commit/reveal settlement with equivocation-binding via AirSwap SwapERC20, on twelve app-chain keys — EIGHT live (ethereum, arbitrum, base, robinhood, mantle, ink, xlayer, monad — each backed by a deterministic canonical TESTNET deployment; monad's was REPRODUCED 2026-11-19 from the recovered salts/initcodes by a wallet that never held the original deployer key; its registry row lands with the desk's tx hashes in v0.4.6) and FOUR dormant (taiko, bsc, polygon, hyperevm — wire-accepted for backward compatibility; hyperevm is STAGED with its deployment pre-verified in simulation; all dormant keys are refused client-side by the SDK). Tokens are TWO-TIER: seven accepted symbols, of which exactly two (USDC, DAI → MockUSDC, MockDAI) are canonically deployed and settlement-real. Smart wallets settle as ERC-4337 UserOperations sponsored by SkiaPaymaster; the EOA path remains the escape hatch. The read-only Capital State Registry (`GET /api/registry`, schema v0.2.0 — the capability-graph declaration extension per the 2026-11-23 dossier, RFC v0.1.0 + RA-1..RA-7 + CG rules R-CG1..R-CG5) is LIVE since v0.4.4: public attested reads (ETag = payloadHash), reads NEVER gate — phase gating AND activation-tier gating live on execution paths only, and non-SWAP route classes plus dormant F0/F1 capability rows still carry executableNow:false until their gates open. LAUNCH SEQUENCE (operator decision 2026-11-19, updated v0.4.5): X Layer (settle-verified x3 multi-asset) -> Ink (one funding wave from its verification run) -> Robinhood (SETTLE-VERIFIED — 1 TSLA <-> 1 AMZN + a sponsored 4337 userOp) -> Monad (deployed + rehearsal battery green 2026-11-19; gas-priced out of the cheap tier — own schedule, 27,300 transfers, PVG charged in full never refunded), then Arbitrum/Base; Mantle stays CONDITIONAL on non-fee grounds (its measured fee posture — 50 gwei flat, ~0.0073 MNT per approve+swap, ~$0.0028/settle — already justifies it by our own corrected numbers; the deferral is attention budget and flow prioritization, and PROMOTION is an open operator decision); Ethereum last. HyperEVM is staged behind them (0.1 gwei, pre-furnished, deployment pre-verified in simulation; one operator faucet claim from firing). v0.4.0 \"Tetrad\": settlement is receipt-verified END-TO-END through the live API on FOUR sepolia-family lanes (mantle, base, ethereum, arbitrum) — see info.x-testnet.settleVerification. v0.4.1: the API base URL is https://api.skia.money (operator-owned Cloudflare zone skia.money) — the api.talos.xyz base carried by earlier specs was erroneous and is retired. v0.4.2 (external round-3 triage, docs-intel — wire unchanged): LAYER GUARANTEES stated plainly — the on-chain contract has NO commit step, so commit/reveal (equivocation-binding, NOT mempool shielding) is an API-layer property: the protocol's MEV posture is exactly as strong as the API's availability and honesty, and direct swap() settlers get atomic settlement without it. The AUTHORIZATION MODEL is a first-class feature: open wallet-keyed delegation (authorizeSigner for session keys and custodians, authorizeSender for relayers and agents; swapAnySender needs no link) — non-relayer makers can settle directly; the API is an accelerator, not a gatekeeper. See the SwapERC20 note in info.x-testnet.contracts for the UNAUTHORIZED-overload disclosure, the check() preflight forward contract, and docs/settlement-interface-reference.md for the EIP-712 types + ABI.  CONFIDENTIALITY HONESTY (R4-10): the commit body carries ALL NINE preimage fields in plaintext — commit/reveal binds an intent to a taker under an expiry window (equivocation-binding); it does NOT hide order details and is NOT an MEV-shielding mechanism. The withheld pieces are the makerSignature, the AirSwap order nonce, and protocolFee.  ### Invoice surface (v0.4.7 — the round-12 forward contract, SERVED by round-13) v0.4.7 specs the Invoice capability (docs/ops/invoice-thesis-intake-2026-11-29.md: Kimi dossier x Gemini review, adopted with corrections — the lock layer, cut before any code). An invoice is NOT an Order: it is an OFF-CHAIN, signature-acknowledged obligation (InvoiceClaim, EIP-712) that RESOLVES into existing Orders and settles through the UNCHANGED swap() rail; the append-only event ledger is the only new trust assumption, and every state-changing act is a signature + an event. TWO CLOCKS: an Order's expiry is 10-minute settlement liveness; a claim's dueAt is claim maturity — a unix-seconds timestamp, never a block number. The settlement mapping is 1->N: an invoice maps to a LIST of payment attempts (the same idempotency key returns the SAME attempt — a retry never burns a second nonce; a fresh nonce per attempt is never reused). Status is a PURE FOLD over the event list, never stored: payments reduce principal only; credit notes reduce principal only; the late fee is a non-compounding read-time accrual on outstanding − disputed — fees never consume payments in Phase 1, and on-chain late-fee enforcement is NEVER in the current contract set. The ISSUANCE GATE is application-layer policy that CONSUMES registry-encoded jurisdiction restrictions (the registry ENCODES and does NOT ENFORCE — the v0.2.0 posture is unchanged): absent -> allow + flag; stale -> treat as absent; transport failure -> allow + flag — degradation is loud, and no non-restricted issuance is ever misfired against. DEFAULT is an ASSERTED issuer signal after grace, not cryptographic proof of non-payment (the debtor may have paid on a rail outside the issuer's view). SERVED (round-13, (A)): the forward contract was honored — specced 2026-11-29 before any code, SERVED 2026-11-30 by work-order steps 2-5; the /v1 paths answer real traffic (the 501 PHASE_GATED posture survives ONLY for templateId swap-sponsored), and production ship rides the X Layer mainnet release as planned. Phase 2 (SECURED escrow via SkiaAccount, on-chain hash anchoring, negotiation transcripts, receivable transfer) waits on exactly one external gate: a sponsored 4337 settle receipted end-to-end through a PUBLIC bundler (ERC-7562) — direct-RPC does not satisfy it.  ### Wire-stability rules (do not regress) - No renames of live fields. `unsignedIntent` stays the wire name (the SDK   type is honestly `MakerIntent` — the object carries the maker signature). - Deprecate, never remove: retired fields are flagged, with a removal   target, not deleted. - `info.x-testnet` is a GENERATED block (`bun run spec:sync-testnet`) —   never hand-edit it. - `info.x-error-codes` is a GENERATED block from the server error registry   (`bun run spec:sync-error-codes`; CI drift check `bun run spec:check-drift`)   — never hand-edit it (qwen round-4 addition 2: generation prevents the   next invented code permanently). - Forward contracts (`PHASE_GATED`, `settlementMode`, `/api/registry`, the   v0.4.7 `/v1` invoice surface) are specced before the features activate, so   agents code against them once.  ### Deliberately KEPT from v1.6.3 despite \"minimize\" pressure - Idempotency-Key on /api/commit and /api/reveal (the two state-creating   steps; a retried reveal without a key can double-settle against the same   commitment and lose funds). - 410 COMMIT_EXPIRED (commits expire by design; agents must handle it). - Minimal Error schema with retryable flag (agents need it to decide   between retrying and aborting). - Full 9-field CommitRequest (commitmentHash must have a well-defined   preimage the server can recompute from the paired reveal; this was the   v1.6.3 fix — do not regress it). - QuoteResponse echoes the request and carries the exact uint256   settlement fields so agents can build CommitRequest without keeping   request state.",
+  "source": "./src/index.ts",
+  "type": "commonjs",
+  "main": "./dist/cjs/index.js",
+  "module": "./dist/esm/index.mjs",
+  "browser": {
+    "fs": false,
+    "os": false,
+    "path": false,
+    "stream": false,
+    "crypto": false
+  },
+  "types": "./dist/cjs/index.d.ts",
+  "packageManager": "pnpm@10.33.0",
   "scripts": {
-    "dev": "next dev -p 3000 2>&1 | tee dev.log",
-    "build": "next build && cp -r .next/static .next/standalone/.next/ && cp -r public .next/standalone/",
-    "start": "NODE_ENV=production bun .next/standalone/server.js 2>&1 | tee server.log",
-    "lint": "eslint .",
-    "db:push": "prisma db push --accept-data-loss",
-    "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:reset": "prisma migrate reset",
-    "contracts:compile": "cd contracts && forge build",
-    "contracts:deploy": "bun scripts/deploy-contracts.ts",
-    "contracts:verify": "bun scripts/verify-deployment.ts",
-    "contracts:verify-crosschain": "bun scripts/verify-crosschain.ts",
-    "spec:sync-testnet": "bun scripts/sync-x-testnet.ts",
-    "spec:sync-error-codes": "bun scripts/sync-x-error-codes.ts",
-    "spec:check-drift": "bun scripts/sync-x-error-codes.ts -- --check",
-    "spec:check-prose": "bun scripts/check-spec-prose.ts",
-    "wallets:fund": "bun scripts/fund-operational-wallets.ts",
-    "wallets:sweep": "bun scripts/sweep-to-treasury.ts",
-    "contracts:fund-paymaster": "bun scripts/fund-paymaster.ts",
-    "contracts:verify-entrypoint": "bun scripts/verify-entrypoint.ts",
-    "contracts:scaffold": "bun scripts/scaffold-registry.ts",
-    "registry:first-test": "bun scripts/registry-first-test.ts",
-    "registry:attestation-vectors": "bun scripts/registry-attestation-vectors.ts",
-    "invoice:fold-property": "bun scripts/invoice-fold-property-test.ts",
-    "invoice:intent-property": "DATABASE_URL=file:/tmp/skia-intent-property.db bun scripts/invoice-intent-property-test.ts",
-    "invoice:issuance-gate": "DATABASE_URL=file:/tmp/skia-issuance-gate.db bun scripts/issuance-gate-property-test.ts",
-    "invoice:f1-battery": "bun scripts/f1-battery.ts",
-    "ops:funding-probe": "bun scripts/funding-probe.ts",
-    "ops:sponsor-budget": "bun scripts/sponsor-budget.ts",
-    "ops:chaos": "bun tool-results/chaos-suite.ts",
-    "conformance": "bun tool-results/conformance.ts",
-    "lint:tld": "bun scripts/lint-tld.ts"
+    "test": "vitest",
+    "build": "pnpm build:cjs && pnpm build:esm",
+    "build:cjs": "tsc --project ./tsconfig.cjs.json",
+    "build:esm": "tsc --project ./tsconfig.esm.json && node scripts/rename-to-esm-files.js dist/esm",
+    "format": "biome format --write --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+    "format:check": "biome format --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+    "lint": "biome lint --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+    "lint:fix": "biome lint --fix --unsafe --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+    "check": "biome check --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+    "check:fix": "biome check --fix --unsafe --skip-parse-errors --no-errors-on-unmatched --max-diagnostics=none",
+    "prepublishOnly": "chmod +x ./scripts/prepublish.sh && ./scripts/prepublish.sh && npm run build",
+    "test-example": "cd examples && tsc --noEmit"
   },
-  "dependencies": {
-    "@dnd-kit/core": "^6.3.1",
-    "@dnd-kit/sortable": "^10.0.0",
-    "@dnd-kit/utilities": "^3.2.2",
-    "@ethereumjs/common": "^10.1.3",
-    "@ethereumjs/evm": "^10.1.3",
-    "@hookform/resolvers": "^5.1.1",
-    "@mdxeditor/editor": "^3.39.1",
-    "@prisma/client": "^6.11.1",
-    "@radix-ui/react-accordion": "^1.2.11",
-    "@radix-ui/react-alert-dialog": "^1.1.14",
-    "@radix-ui/react-aspect-ratio": "^1.1.7",
-    "@radix-ui/react-avatar": "^1.1.10",
-    "@radix-ui/react-checkbox": "^1.3.2",
-    "@radix-ui/react-collapsible": "^1.1.11",
-    "@radix-ui/react-context-menu": "^2.2.15",
-    "@radix-ui/react-dialog": "^1.1.14",
-    "@radix-ui/react-dropdown-menu": "^2.1.15",
-    "@radix-ui/react-hover-card": "^1.1.14",
-    "@radix-ui/react-label": "^2.1.7",
-    "@radix-ui/react-menubar": "^1.1.15",
-    "@radix-ui/react-navigation-menu": "^1.2.13",
-    "@radix-ui/react-popover": "^1.1.14",
-    "@radix-ui/react-progress": "^1.1.7",
-    "@radix-ui/react-radio-group": "^1.3.7",
-    "@radix-ui/react-scroll-area": "^1.2.9",
-    "@radix-ui/react-select": "^2.2.5",
-    "@radix-ui/react-separator": "^1.1.7",
-    "@radix-ui/react-slider": "^1.3.5",
-    "@radix-ui/react-slot": "^1.2.3",
-    "@radix-ui/react-switch": "^1.2.5",
-    "@radix-ui/react-tabs": "^1.1.12",
-    "@radix-ui/react-toast": "^1.2.14",
-    "@radix-ui/react-toggle": "^1.1.9",
-    "@radix-ui/react-toggle-group": "^1.1.10",
-    "@radix-ui/react-tooltip": "^1.2.7",
-    "@reactuses/core": "^6.0.5",
-    "@tanstack/react-query": "^5.82.0",
-    "@tanstack/react-table": "^8.21.3",
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
-    "cmdk": "^1.1.1",
-    "date-fns": "^4.1.0",
-    "embla-carousel-react": "^8.6.0",
-    "framer-motion": "^12.23.2",
-    "input-otp": "^1.4.2",
-    "lucide-react": "^0.525.0",
-    "next": "^16.1.1",
-    "next-auth": "^4.24.11",
-    "next-intl": "^4.3.4",
-    "next-themes": "^0.4.6",
-    "prisma": "^6.11.1",
-    "react": "^19.0.0",
-    "react-day-picker": "^9.8.0",
-    "react-dom": "^19.0.0",
-    "react-hook-form": "^7.60.0",
-    "react-markdown": "^10.1.0",
-    "react-resizable-panels": "^3.0.3",
-    "react-syntax-highlighter": "^15.6.1",
-    "recharts": "^2.15.4",
-    "sharp": "^0.34.3",
-    "sonner": "^2.0.6",
-    "tailwind-merge": "^3.3.1",
-    "tailwindcss-animate": "^1.0.7",
-    "uuid": "^11.1.0",
-    "vaul": "^1.1.2",
-    "viem": "^2.57.7",
-    "z-ai-web-dev-sdk": "^0.0.18",
-    "zod": "^4.0.2",
-    "zustand": "^5.0.6"
-  },
+  "keywords": [
+    "typescript",
+    "sdk",
+    "api",
+    "client"
+  ],
+  "files": [
+    "dist",
+    "reference.md",
+    "README.md",
+    "LICENSE"
+  ],
+  "author": "Skia",
   "devDependencies": {
-    "@tailwindcss/postcss": "^4",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "bun-types": "^1.3.4",
-    "eslint": "^9",
-    "eslint-config-next": "^16.1.1",
-    "tailwindcss": "^4",
-    "tw-animate-css": "^1.3.5",
-    "typescript": "^5",
-    "yaml": "^2.9.1"
+    "typescript": "~5.9.3",
+    "@types/node": "^22.14.0",
+    "vitest": "^3.2.4",
+    "@biomejs/biome": "2.4.10",
+    "webpack": "^5.105.4",
+    "ts-loader": "^9.5.4"
+  },
+  "dependencies": {},
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/esm/index.d.mts",
+        "default": "./dist/esm/index.mjs"
+      },
+      "require": {
+        "types": "./dist/cjs/index.d.ts",
+        "default": "./dist/cjs/index.js"
+      },
+      "default": "./dist/cjs/index.js"
+    },
+    "./package.json": "./package.json",
+    "./coreSettlement": {
+      "import": {
+        "types": "./dist/esm/api/resources/coreSettlement/exports.d.mts",
+        "default": "./dist/esm/api/resources/coreSettlement/exports.mjs"
+      },
+      "require": {
+        "types": "./dist/cjs/api/resources/coreSettlement/exports.d.ts",
+        "default": "./dist/cjs/api/resources/coreSettlement/exports.js"
+      },
+      "default": "./dist/cjs/api/resources/coreSettlement/exports.js"
+    },
+    "./discovery": {
+      "import": {
+        "types": "./dist/esm/api/resources/discovery/exports.d.mts",
+        "default": "./dist/esm/api/resources/discovery/exports.mjs"
+      },
+      "require": {
+        "types": "./dist/cjs/api/resources/discovery/exports.d.ts",
+        "default": "./dist/cjs/api/resources/discovery/exports.js"
+      },
+      "default": "./dist/cjs/api/resources/discovery/exports.js"
+    },
+    "./invoice": {
+      "import": {
+        "types": "./dist/esm/api/resources/invoice/exports.d.mts",
+        "default": "./dist/esm/api/resources/invoice/exports.mjs"
+      },
+      "require": {
+        "types": "./dist/cjs/api/resources/invoice/exports.d.ts",
+        "default": "./dist/cjs/api/resources/invoice/exports.js"
+      },
+      "default": "./dist/cjs/api/resources/invoice/exports.js"
+    },
+    "./monetization": {
+      "import": {
+        "types": "./dist/esm/api/resources/monetization/exports.d.mts",
+        "default": "./dist/esm/api/resources/monetization/exports.mjs"
+      },
+      "require": {
+        "types": "./dist/cjs/api/resources/monetization/exports.d.ts",
+        "default": "./dist/cjs/api/resources/monetization/exports.js"
+      },
+      "default": "./dist/cjs/api/resources/monetization/exports.js"
+    },
+    "./registry": {
+      "import": {
+        "types": "./dist/esm/api/resources/registry/exports.d.mts",
+        "default": "./dist/esm/api/resources/registry/exports.mjs"
+      },
+      "require": {
+        "types": "./dist/cjs/api/resources/registry/exports.d.ts",
+        "default": "./dist/cjs/api/resources/registry/exports.js"
+      },
+      "default": "./dist/cjs/api/resources/registry/exports.js"
+    },
+    "./smartWallets": {
+      "import": {
+        "types": "./dist/esm/api/resources/smartWallets/exports.d.mts",
+        "default": "./dist/esm/api/resources/smartWallets/exports.mjs"
+      },
+      "require": {
+        "types": "./dist/cjs/api/resources/smartWallets/exports.d.ts",
+        "default": "./dist/cjs/api/resources/smartWallets/exports.js"
+      },
+      "default": "./dist/cjs/api/resources/smartWallets/exports.js"
+    },
+    "./wallets": {
+      "import": {
+        "types": "./dist/esm/api/resources/wallets/exports.d.mts",
+        "default": "./dist/esm/api/resources/wallets/exports.mjs"
+      },
+      "require": {
+        "types": "./dist/cjs/api/resources/wallets/exports.d.ts",
+        "default": "./dist/cjs/api/resources/wallets/exports.js"
+      },
+      "default": "./dist/cjs/api/resources/wallets/exports.js"
+    },
+    "./webhooks": {
+      "import": {
+        "types": "./dist/esm/api/resources/webhooks/exports.d.mts",
+        "default": "./dist/esm/api/resources/webhooks/exports.mjs"
+      },
+      "require": {
+        "types": "./dist/cjs/api/resources/webhooks/exports.d.ts",
+        "default": "./dist/cjs/api/resources/webhooks/exports.js"
+      },
+      "default": "./dist/cjs/api/resources/webhooks/exports.js"
+    }
   }
 }
