@@ -97,19 +97,22 @@ interface SignedOrder extends OrderTemplate {
 
 const TERMINAL_STATUSES = new Set(["RECEIPTED", "FAILED", "EXPIRED"]);
 
+/* Brand state tones (docs/brand/BRAND_GUIDE.md): pending amber while the
+   invoice is in flight, Ice when settled, failed red, neutral zinc when
+   rejected, voided or expired. The text label always carries the state. */
 const STATUS_TONE: Record<string, string> = {
-  ISSUED: "bg-sky-500/15 text-sky-400 border-sky-500/30",
-  ACKNOWLEDGED: "bg-teal-500/15 text-teal-400 border-teal-500/30",
-  PARTIALLY_PAID: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  SETTLED: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
+  ISSUED: "bg-pending/15 text-pending border-pending/30",
+  ACKNOWLEDGED: "bg-pending/15 text-pending border-pending/30",
+  PARTIALLY_PAID: "bg-pending/15 text-pending border-pending/30",
+  SETTLED: "bg-ice/15 text-ice border-ice/30",
   REJECTED: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
   VOIDED: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
-  DEFAULTED: "bg-red-500/15 text-red-400 border-red-500/30",
-  INTENT_CREATED: "bg-sky-500/15 text-sky-400 border-sky-500/30",
-  ORDER_SIGNED: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
-  SUBMITTED: "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  RECEIPTED: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-  FAILED: "bg-red-500/15 text-red-400 border-red-500/30",
+  DEFAULTED: "bg-failed/15 text-failed border-failed/30",
+  INTENT_CREATED: "bg-pending/15 text-pending border-pending/30",
+  ORDER_SIGNED: "bg-pending/15 text-pending border-pending/30",
+  SUBMITTED: "bg-pending/15 text-pending border-pending/30",
+  RECEIPTED: "bg-ice/15 text-ice border-ice/30",
+  FAILED: "bg-failed/15 text-failed border-failed/30",
   EXPIRED: "bg-zinc-500/15 text-zinc-400 border-zinc-500/30",
 };
 
@@ -198,7 +201,7 @@ export function InvoiceDeskCard() {
         method: "POST",
         body: JSON.stringify({ debtor: wallet.address, currency, humanAmount: amount }),
       });
-      toast.success(`Invoice issued — ${res.invoiceId}`, { description: "desk-signed InvoiceClaim (D-INV-1); the ledger appended ISSUE" });
+      toast.success(`Invoice issued: ${res.invoiceId}`, { description: "desk-signed InvoiceClaim (D-INV-1); the ledger appended ISSUE" });
       setSelectedId(res.invoiceId);
       await loadBook();
       await loadDetail(res.invoiceId);
@@ -218,7 +221,7 @@ export function InvoiceDeskCard() {
       );
       setSignedOrder(null);
       setCommitId(null);
-      toast.success(`Intent created — attempt #${res.attempt.attemptSeq}`, {
+      toast.success(`Intent created: attempt #${res.attempt.attemptSeq}`, {
         description: `fresh nonce ${res.attempt.nonce.slice(0, 12)}… · 10-minute Order template (expiry ${new Date(res.expiresAt * 1000).toLocaleTimeString()})`,
       });
       await loadDetail(invoiceId);
@@ -239,7 +242,7 @@ export function InvoiceDeskCard() {
       );
       setSignedOrder(res.order);
       toast.success("Order signed (custodial demo)", {
-        description: `debtor signature bound — orderDigest ${truncateMid(res.orderDigest, 10, 8)}`,
+        description: `debtor signature bound; orderDigest ${truncateMid(res.orderDigest, 10, 8)}`,
       });
       await loadDetail(invoiceId);
     } catch (error) {
@@ -283,7 +286,7 @@ export function InvoiceDeskCard() {
         }),
       });
       setCommitId(res.commitId);
-      toast.success("Commit accepted", { description: `commitId ${truncateMid(res.commitId, 8, 6)} — attempt SUBMITTED (the lanes bound via attemptId)` });
+      toast.success("Commit accepted", { description: `commitId ${truncateMid(res.commitId, 8, 6)}; attempt SUBMITTED (the lanes bound via attemptId)` });
       await loadDetail(invoiceId);
     } catch (error) {
       toast.error("Commit failed", { description: toErrorMessage(error) });
@@ -305,7 +308,7 @@ export function InvoiceDeskCard() {
         method: "POST",
         body: JSON.stringify({ commitId, attemptId, order: signedOrder }),
       });
-      toast.success("Swap receipted — attempt RECEIPTED", {
+      toast.success("Swap receipted: attempt RECEIPTED", {
         description: `tx ${truncateMid(res.txHash, 10, 8)} · PAYMENT event ${res.paymentEventId} · invoice ${res.invoiceStatusAfter}`,
       });
       setSignedOrder(null);
@@ -323,13 +326,13 @@ export function InvoiceDeskCard() {
   if (!wallet) return null;
 
   return (
-    <Card className="border-emerald-500/20 bg-zinc-950/60">
+    <Card className="border-ice/20 bg-zinc-950/60">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base">
-            <ReceiptText className="h-4 w-4 text-emerald-400" aria-hidden />
-            Invoice Desk — Payment Intents
-            <Badge variant="outline" className="border-emerald-500/30 bg-emerald-500/10 text-emerald-400">
+            <ReceiptText className="h-4 w-4 text-ice" aria-hidden />
+            Invoice desk: payment intents
+            <Badge variant="outline" className="border-ice/30 bg-ice/10 text-ice">
               step 3
             </Badge>
           </CardTitle>
@@ -395,7 +398,7 @@ export function InvoiceDeskCard() {
                   className={cn(
                     "flex w-full items-center justify-between rounded-lg border px-3 py-2 text-left transition-colors",
                     selectedId === r.invoiceId
-                      ? "border-emerald-500/40 bg-emerald-500/5"
+                      ? "border-ice/40 bg-ice/5"
                       : "border-zinc-800 bg-zinc-900/40 hover:border-zinc-700",
                   )}
                 >
@@ -405,7 +408,7 @@ export function InvoiceDeskCard() {
                       {r.status}
                     </Badge>
                     {r.overdue ? (
-                      <Badge variant="outline" className="border-red-500/30 bg-red-500/10 text-[10px] text-red-400">
+                      <Badge variant="outline" className="border-failed/30 bg-failed/10 text-[10px] text-failed">
                         overdue
                       </Badge>
                     ) : null}
@@ -416,7 +419,7 @@ export function InvoiceDeskCard() {
                 </button>
               ))}
               {book && book.receivables.length === 0 ? (
-                <p className="py-3 text-center text-xs text-zinc-600">No invoices yet — issue one above.</p>
+                <p className="py-3 text-center text-xs text-zinc-600">No invoices yet; issue one above.</p>
               ) : null}
             </div>
           </div>
@@ -427,7 +430,7 @@ export function InvoiceDeskCard() {
           <div className="space-y-3 rounded-lg border border-zinc-800 bg-zinc-900/30 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-2 text-sm font-medium text-zinc-200">
-                <ShieldCheck className="h-4 w-4 text-emerald-400" aria-hidden />
+                <ShieldCheck className="h-4 w-4 text-ice" aria-hidden />
                 {truncateMid(detail.receivable.invoiceId, 10, 8)}
                 <Badge variant="outline" className={cn("text-[10px]", STATUS_TONE[detail.receivable.status])}>
                   {detail.receivable.status}
@@ -465,7 +468,7 @@ export function InvoiceDeskCard() {
                           </span>
                         </span>
                         {isLive ? (
-                          <span className="flex items-center gap-1 text-xs text-amber-400">
+                          <span className="flex items-center gap-1 text-xs text-pending">
                             <Timer className="h-3.5 w-3.5" aria-hidden />
                             {countdown(a.expiresAt, nowMs)}
                           </span>
@@ -491,7 +494,7 @@ export function InvoiceDeskCard() {
                         <span className="rounded border border-zinc-800 bg-zinc-900 px-1.5 py-0.5">chain {a.chainId}</span>
                         <ArrowRight className="h-3 w-3 text-zinc-700" aria-hidden />
                         {a.txHash ? (
-                          <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-1.5 py-0.5 text-emerald-400">
+                          <span className="rounded border border-ice/30 bg-ice/10 px-1.5 py-0.5 text-ice">
                             tx {truncateMid(a.txHash, 8, 6)}
                           </span>
                         ) : (
@@ -532,7 +535,7 @@ export function InvoiceDeskCard() {
             {detail.attempts.length > 0 && !liveAttempt ? (
               <div className="flex items-center justify-between pt-1">
                 <span className="text-xs text-zinc-600">
-                  No live attempt — the next one takes the next attemptSeq and a FRESH nonce (R-2).
+                  No live attempt; the next one takes the next attemptSeq and a FRESH nonce (R-2).
                 </span>
                 <Button size="sm" variant="secondary" className="h-8" disabled={busy === "new"} onClick={() => void requestIntent(detail.receivable.invoiceId)}>
                   {busy === "new" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
