@@ -40,26 +40,26 @@ export function X402Dialog({
 }: X402DialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md border-amber-500/30">
+      <DialogContent className="max-w-md border-pending/30">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 pr-6">
             <span
               aria-hidden
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10"
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-pending/30 bg-pending/10"
             >
-              <Zap className="size-4 text-amber-300" />
+              <Zap className="size-4 text-pending" />
             </span>
             x402 Payment Required
             <Badge
               variant="outline"
-              className="ml-auto border-amber-500/40 bg-amber-500/10 font-mono text-[10px] text-amber-300"
+              className="ml-auto border-pending/40 bg-pending/10 font-mono text-[10px] text-pending"
             >
               HTTP 402
             </Badge>
           </DialogTitle>
           <DialogDescription>
             The Cleartext Edge layer paywalled this quote. Approve a simulated ERC-20 payment to
-            unlock the paid quote — then the request is retried automatically.
+            unlock the paid quote; the request is then retried automatically.
           </DialogDescription>
         </DialogHeader>
 
@@ -68,7 +68,7 @@ export function X402Dialog({
             <div className="rounded-xl border border-border/60 bg-muted/20 p-4">
               <div className="flex items-baseline justify-between gap-2">
                 <span className="text-xs text-muted-foreground">Amount</span>
-                <span className="font-mono text-xl font-semibold tabular-nums text-amber-300">
+                <span className="font-mono text-xl font-semibold tabular-nums text-pending">
                   {fromBaseUnits(payment.amount, payment.asset?.decimals ?? 6)}{" "}
                   {payment.asset?.symbol ?? "USDC"}
                 </span>
@@ -102,7 +102,7 @@ export function X402Dialog({
             ) : null}
           </div>
         ) : (
-          <div className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/5 p-3 text-xs text-amber-200">
+          <div className="flex items-start gap-2 rounded-lg border border-pending/30 bg-pending/5 p-3 text-xs text-pending">
             <AlertTriangle aria-hidden className="mt-0.5 size-3.5 shrink-0" />
             <span className="break-all font-mono">
               {rawHeader ?? "Payment request payload unavailable."}
@@ -114,7 +114,7 @@ export function X402Dialog({
           <Button
             onClick={onConfirm}
             disabled={busy || !payment}
-            className="h-11 w-full gap-2 bg-amber-400 font-semibold text-amber-950 hover:bg-amber-300"
+            className="h-11 w-full gap-2 bg-pending font-semibold text-void hover:bg-pending"
           >
             {busy && <Loader2 aria-hidden className="size-4 animate-spin" />}
             {retrying ? "Fetching paid quote…" : busy ? "Verifying payment…" : "Sign & Pay (simulated)"}

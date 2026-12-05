@@ -138,7 +138,7 @@ export function WebhooksCard() {
                 size="sm"
                 onClick={() => void createSub()}
                 disabled={creating}
-                className="h-9 gap-1.5 bg-emerald-500 font-medium text-emerald-950 hover:bg-emerald-400"
+                className="h-9 gap-1.5 bg-ice font-medium text-void hover:bg-ice/85"
               >
                 {creating ? (
                   <Loader2 aria-hidden className="size-3.5 animate-spin" />

@@ -85,7 +85,7 @@ export function PortfolioCard() {
             onClick={() => void runFaucet()}
             disabled={fauceting}
             aria-label="Request test funds from the faucet"
-            className="h-9 gap-1.5 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/10 hover:text-emerald-300"
+            className="h-9 gap-1.5 border-ice/30 text-ice hover:bg-ice/10 hover:text-ice"
           >
             {fauceting ? (
               <Loader2 aria-hidden className="size-3.5 animate-spin" />
@@ -102,13 +102,13 @@ export function PortfolioCard() {
           initial={{ opacity: 0.35, y: -3 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.35 }}
-          className="font-mono text-3xl font-semibold tabular-nums text-emerald-400"
+          className="font-mono text-3xl font-semibold tabular-nums text-ice"
         >
           {fmtUsd(wallet?.totalUsd)}
         </motion.p>
 
         {groups.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No balances yet — hit the faucet to get test funds.</p>
+          <p className="text-sm text-muted-foreground">No balances yet; hit the faucet to get test funds.</p>
         ) : (
           groups.map(([chain, entries]) => {
             const total = entries.reduce((acc, e) => acc + Number.parseFloat(e.usdValue || "0"), 0);
@@ -126,8 +126,8 @@ export function PortfolioCard() {
                         variant="outline"
                         className={
                           networkReachable
-                            ? "border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0 font-mono text-[9px] uppercase text-emerald-400"
-                            : "border-amber-500/40 bg-amber-500/10 px-1.5 py-0 font-mono text-[9px] uppercase text-amber-400"
+                            ? "border-ice/40 bg-ice/10 px-1.5 py-0 font-mono text-[9px] uppercase text-ice"
+                            : "border-pending/40 bg-pending/10 px-1.5 py-0 font-mono text-[9px] uppercase text-pending"
                         }
                       >
                         {networkReachable ? "on-chain" : "chain offline"}
@@ -142,7 +142,7 @@ export function PortfolioCard() {
                       <span className="flex min-w-0 items-center gap-1.5 font-mono font-medium">
                         {e.token}
                         {isBacked && e.source === "on-chain" && (
-                          <Link2 aria-hidden className="size-3 shrink-0 text-emerald-500/70" />
+                          <Link2 aria-hidden className="size-3 shrink-0 text-ice/70" />
                         )}
                       </span>
                       <span className="flex items-baseline gap-2 text-xs">

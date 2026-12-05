@@ -22,7 +22,7 @@ export function LeaderboardCard() {
       <CardHeader className="px-4 pb-0 sm:px-6">
         <div className="space-y-1">
           <CardTitle className="flex items-center gap-2 text-base">
-            <Trophy aria-hidden className="size-4 text-amber-300" />
+            <Trophy aria-hidden className="size-4 text-pending" />
             Leaderboard
           </CardTitle>
           <CardDescription>
@@ -46,14 +46,14 @@ export function LeaderboardCard() {
                 key={`${a.rank}-${a.agentId}`}
                 className={cn(
                   "flex items-center gap-3 rounded-lg border px-3 py-2 text-sm",
-                  a.isYou ? "border-emerald-500/40 bg-emerald-500/10" : "border-border/40",
+                  a.isYou ? "border-ice/40 bg-ice/10" : "border-border/40",
                 )}
               >
                 <span className="w-7 shrink-0 font-mono text-xs text-muted-foreground">#{a.rank}</span>
                 <span className="min-w-0 flex-1 truncate font-mono text-xs">
                   {truncateAddr(a.agentId)}
                   {a.isYou && (
-                    <span className="ml-1.5 rounded bg-emerald-500/20 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+                    <span className="ml-1.5 rounded bg-ice/20 px-1.5 py-0.5 text-[10px] font-medium text-ice">
                       You
                     </span>
                   )}

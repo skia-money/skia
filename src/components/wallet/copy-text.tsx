@@ -43,7 +43,7 @@ export function CopyText({ value, display, children, className, title }: CopyTex
     >
       {children ?? <span className="font-mono">{display ?? truncateAddr(value)}</span>}
       {copied ? (
-        <Check className="size-3 shrink-0 text-emerald-400" aria-hidden />
+        <Check className="size-3 shrink-0 text-ice" aria-hidden />
       ) : (
         <Copy
           className="size-3 shrink-0 text-muted-foreground opacity-50 transition-opacity group-hover:opacity-100"

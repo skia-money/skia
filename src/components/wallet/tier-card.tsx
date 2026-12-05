@@ -28,7 +28,7 @@ export function TierCard() {
         <div className="flex items-center justify-between gap-2">
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Crown aria-hidden className="size-4 text-amber-300" />
+              <Crown aria-hidden className="size-4 text-pending" />
               Agent Tier
             </CardTitle>
             <CardDescription>Volume-based tiering</CardDescription>
@@ -51,7 +51,7 @@ export function TierCard() {
               <TierBadge tier={tier.currentTier} className="px-2.5 py-1 text-sm" />
               <div className="flex items-center gap-4 text-xs text-muted-foreground">
                 <span>
-                  paid quotes 24h:{" "}
+                  paid quotes 24h: {" "}
                   <span className="font-mono tabular-nums text-foreground">{tier.paidQuotes24h}</span>
                 </span>
                 <span>
@@ -63,14 +63,14 @@ export function TierCard() {
               <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span className="flex items-center gap-1.5">
                   <TrendingUp aria-hidden className="size-3.5" />
-                  {next ? `${fmtAmount(next.threshold, 0)} USD → ${next.tier}` : "Top tier reached — Gold"}
+                  {next ? `${fmtAmount(next.threshold, 0)} USD → ${next.tier}` : "Top tier reached: Gold"}
                 </span>
                 <span className="font-mono tabular-nums">{next ? `${Math.round(tier.progressPct)}%` : "100%"}</span>
               </div>
               <Progress
                 aria-label="Progress to next tier"
                 value={next ? tier.progressPct : 100}
-                className="h-1.5 bg-amber-500/15 [&>div]:bg-amber-400"
+                className="h-1.5 bg-pending/15 [&>div]:bg-pending"
               />
             </div>
             <p className="text-[11px] text-muted-foreground">Rebates feature-flagged · planned v1.8.0</p>
