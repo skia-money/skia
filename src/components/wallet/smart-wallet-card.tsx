@@ -133,14 +133,14 @@ export function SmartWalletCard() {
   const sp = status?.sponsorship;
 
   return (
-    <Card className="border-violet-500/25 bg-card/70">
+    <Card className="border-ice/25 bg-card/70">
       <CardHeader className="pb-3">
         <CardTitle className="flex items-center justify-between gap-2 text-sm">
           <span className="flex items-center gap-2">
-            <Bot aria-hidden className="size-4 text-violet-300" />
+            <Bot aria-hidden className="size-4 text-ice" />
             Smart Wallet
           </span>
-          <Badge variant="outline" className="border-violet-500/40 bg-violet-500/10 text-violet-300">
+          <Badge variant="outline" className="border-ice/40 bg-ice/10 text-ice">
             ERC-4337
           </Badge>
         </CardTitle>
@@ -154,11 +154,11 @@ export function SmartWalletCard() {
                 <Wallet2 aria-hidden className="size-3.5 text-muted-foreground" />
                 SkiaAccount
                 {sa?.deployed ? (
-                  <Badge variant="outline" className="border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0 text-[10px] text-emerald-300">
+                  <Badge variant="outline" className="border-ice/40 bg-ice/10 px-1.5 py-0 text-[10px] text-ice">
                     DEPLOYED
                   </Badge>
                 ) : (
-                  <Badge variant="outline" className="border-amber-500/40 bg-amber-500/10 px-1.5 py-0 text-[10px] text-amber-300">
+                  <Badge variant="outline" className="border-pending/40 bg-pending/10 px-1.5 py-0 text-[10px] text-pending">
                     COUNTERFACTUAL
                   </Badge>
                 )}
@@ -178,7 +178,7 @@ export function SmartWalletCard() {
                 size="sm"
                 disabled={deploying}
                 onClick={() => void deploy()}
-                className="gap-1.5 border border-violet-500/40 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25"
+                className="gap-1.5 border border-ice/40 bg-ice/15 text-ice hover:bg-ice/25"
               >
                 {deploying ? <Loader2 aria-hidden className="size-3.5 animate-spin" /> : <Rocket aria-hidden className="size-3.5" />}
                 Deploy
@@ -187,12 +187,12 @@ export function SmartWalletCard() {
           </div>
         </div>
 
-        {/* Gasless note */}
-        <div className="flex items-start gap-2.5 rounded-lg border border-violet-500/25 bg-violet-500/5 p-3">
-          <Zap aria-hidden className="mt-0.5 size-4 shrink-0 text-violet-300" />
-          <p className="text-xs leading-relaxed text-violet-200/90">
-            <span className="font-semibold">Gasless settlement.</span> Every operation — deploy,
-            approve + swap, session policy — is ONE UserOperation through the canonical EntryPoint
+        {/* Sponsorship note */}
+        <div className="flex items-start gap-2.5 rounded-lg border border-ice/25 bg-ice/5 p-3">
+          <Zap aria-hidden className="mt-0.5 size-4 shrink-0 text-ice" />
+          <p className="text-xs leading-relaxed text-ice/90">
+            <span className="font-semibold">Sponsored settlement.</span> Every operation (deploy,
+            approve + swap, session policy) is one UserOperation through the canonical EntryPoint
             v0.7, paid by SkiaPaymaster. The owner key remains a full EOA escape hatch.
           </p>
         </div>
@@ -212,7 +212,7 @@ export function SmartWalletCard() {
         <div className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <p className="flex items-center gap-2 text-xs font-semibold">
-              <KeyRound aria-hidden className="size-3.5 text-violet-300" />
+              <KeyRound aria-hidden className="size-3.5 text-ice" />
               Agent session keys
             </p>
             <Button
@@ -228,14 +228,14 @@ export function SmartWalletCard() {
           </div>
           <p className="text-[11px] leading-relaxed text-muted-foreground">
             Trade-only policy (approve + swap + swapAnySender on the deployed set), 24h expiry, 0.001
-            ETH daily native cap — enforced in SkiaAccount.validateUserOp at the EntryPoint. Agents
+            ETH daily native cap checked in SkiaAccount.validateUserOp at the EntryPoint. Agents
             can never move tokens or ETH directly.
           </p>
 
           {issued && (
-            <div className="rounded-lg border border-violet-500/30 bg-violet-500/5 p-3">
-              <p className="text-[11px] font-medium text-violet-200">
-                Key issued — <span className="font-mono">{truncateAddr(issued.address)}</span> · expires{" "}
+            <div className="rounded-lg border border-ice/30 bg-ice/5 p-3">
+              <p className="text-[11px] font-medium text-ice">
+                Key issued; <span className="font-mono">{truncateAddr(issued.address)}</span> · expires{" "}
                 {new Date(issued.expiry).toLocaleTimeString()}
               </p>
               {revealed ? (
@@ -251,7 +251,7 @@ export function SmartWalletCard() {
                 <button
                   type="button"
                   onClick={() => setRevealed(true)}
-                  className="mt-1.5 text-[11px] font-semibold text-violet-300 underline-offset-2 hover:underline"
+                  className="mt-1.5 text-[11px] font-semibold text-ice underline-offset-2 hover:underline"
                 >
                   Reveal agent private key (testnet custodial)
                 </button>
@@ -270,7 +270,7 @@ export function SmartWalletCard() {
                         <p className="font-mono text-[11px]">{truncateAddr(k.address)}</p>
                         <p className="text-[10px] text-muted-foreground">
                           {expired ? (
-                            <span className="text-amber-300">expired</span>
+                            <span className="text-pending">expired</span>
                           ) : (
                             <>
                               expires {new Date(k.expiry).toLocaleString()} · cap {k.dailyLimit} ETH
@@ -283,7 +283,7 @@ export function SmartWalletCard() {
                         variant="ghost"
                         disabled={revokingId === k.id}
                         onClick={() => void revokeKey(k.id)}
-                        className="h-7 gap-1 px-2 text-[11px] text-red-300 hover:bg-red-500/10 hover:text-red-200"
+                        className="h-7 gap-1 px-2 text-[11px] text-failed hover:bg-failed/10 hover:text-failed"
                         aria-label={`Revoke session key ${truncateAddr(k.address)}`}
                       >
                         {revokingId === k.id ? (

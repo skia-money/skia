@@ -25,11 +25,11 @@ import { cn } from "@/lib/utils";
 
 const ENDPOINTS: { method: "GET" | "POST"; path: string; op: string; note: string }[] = [
   { method: "POST", path: "/v1/invoices", op: "issueInvoice", note: "issuer-signed InvoiceClaim (D-INV-1) -> claimHash · R-4 gate runs here (422 on overlap / no declaration)" },
-  { method: "POST", path: "/v1/invoices/{id}/ack", op: "acknowledgeInvoice", note: "debtor countersignature — ack|reject, one endpoint" },
+  { method: "POST", path: "/v1/invoices/{id}/ack", op: "acknowledgeInvoice", note: "debtor countersignature: ack|reject, one endpoint" },
   { method: "POST", path: "/v1/invoices/{id}/dispute", op: "disputeInvoice", note: "partial disputes; SUPERSEDES, never sums" },
   { method: "POST", path: "/v1/invoices/{id}/credit-notes", op: "issueCreditNote", note: "the ONLY second EIP-712 type (CreditNotice)" },
   { method: "POST", path: "/v1/invoices/{id}/payments", op: "createPaymentIntent", note: "10-min Order template + fresh nonce (R-2)" },
-  { method: "GET", path: "/v1/invoices/{id}/receivable", op: "getInvoiceReceivable", note: "pure fold view — status never stored" },
+  { method: "GET", path: "/v1/invoices/{id}/receivable", op: "getInvoiceReceivable", note: "pure fold view: status never stored" },
   { method: "GET", path: "/v1/receivables", op: "listReceivables", note: "two-sided book; lexicographic cursor" },
 ];
 
@@ -50,8 +50,8 @@ interface McpCall {
 }
 
 const METHOD_TONE: Record<string, string> = {
-  GET: "border-sky-500/30 bg-sky-500/10 text-sky-400",
-  POST: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
+  GET: "border-ice/30 bg-ice/10 text-ice",
+  POST: "border-ice/30 bg-ice/10 text-ice",
 };
 
 /* ----------------------------------------------------------- component */
@@ -133,7 +133,7 @@ export function InvoiceApiCard() {
   async function runGetReceivable() {
     if (!wallet) return;
     if (!latestInvoiceId) {
-      setCalls((c) => [{ label: "get_receivable", ok: false, detail: "no invoice on the ledger yet — issue one from the desk above first", body: null, at: new Date().toLocaleTimeString() }, ...c].slice(0, 6));
+      setCalls((c) => [{ label: "get_receivable", ok: false, detail: "no invoice on the ledger yet; issue one from the desk above first", body: null, at: new Date().toLocaleTimeString() }, ...c].slice(0, 6));
       return;
     }
     await rpc(
@@ -144,13 +144,13 @@ export function InvoiceApiCard() {
   }
 
   return (
-    <Card className="border-sky-500/20 bg-zinc-950/60">
+    <Card className="border-ice/20 bg-zinc-950/60">
       <CardHeader className="pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="flex items-center gap-2 text-base">
-            <Plug className="h-4 w-4 text-sky-400" aria-hidden />
-            REST + MCP — Invoice Surface
-            <Badge variant="outline" className="border-sky-500/30 bg-sky-500/10 text-sky-400">
+            <Plug className="h-4 w-4 text-ice" aria-hidden />
+            REST + MCP: invoice surface
+            <Badge variant="outline" className="border-ice/30 bg-ice/10 text-ice">
               step 4
             </Badge>
           </CardTitle>
@@ -162,7 +162,7 @@ export function InvoiceApiCard() {
         </div>
         <p className="text-xs text-zinc-500">
           The v0.4.7 forward contract, SERVED: seven /v1 endpoints over the event ledger + payment-intent substrate, and five
-          MCP tools proxying them with bearer forwarding — one substrate, no forked settlement logic.
+          MCP tools proxying them with bearer forwarding: one substrate, no forked settlement logic.
         </p>
       </CardHeader>
       <CardContent className="space-y-4">
@@ -171,7 +171,7 @@ export function InvoiceApiCard() {
           <section aria-label="REST endpoints" className="rounded-lg border border-zinc-800/80 bg-zinc-900/40">
             <div className="flex items-center gap-2 border-b border-zinc-800/80 px-3 py-2">
               <FileText className="h-3.5 w-3.5 text-zinc-500" aria-hidden />
-              <h3 className="text-xs font-medium text-zinc-300">7 REST endpoints — /v1 namespace</h3>
+              <h3 className="text-xs font-medium text-zinc-300">7 REST endpoints: /v1 namespace</h3>
             </div>
             <div className="max-h-56 overflow-y-auto" style={{ scrollbarWidth: "thin" }}>
               <ul className="divide-y divide-zinc-800/60">
@@ -184,7 +184,7 @@ export function InvoiceApiCard() {
                       <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-zinc-300">{e.path}</code>
                     </div>
                     <p className="mt-1 text-[10px] leading-4 text-zinc-500">
-                      <span className="font-mono text-zinc-400">{e.op}</span> — {e.note}
+                      <span className="font-mono text-zinc-400">{e.op}</span>: {e.note}
                     </p>
                   </li>
                 ))}
@@ -196,13 +196,13 @@ export function InvoiceApiCard() {
           <section aria-label="MCP tools" className="rounded-lg border border-zinc-800/80 bg-zinc-900/40">
             <div className="flex items-center gap-2 border-b border-zinc-800/80 px-3 py-2">
               <ServerCog className="h-3.5 w-3.5 text-zinc-500" aria-hidden />
-              <h3 className="text-xs font-medium text-zinc-300">5 MCP tools — /api/mcp (JSON-RPC)</h3>
+              <h3 className="text-xs font-medium text-zinc-300">5 MCP tools: /api/mcp (JSON-RPC)</h3>
             </div>
             <ul className="divide-y divide-zinc-800/60">
               {TOOLS.map((t) => (
                 <li key={t.name} className="px-3 py-2">
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline" className={cn("px-1.5 py-0 font-mono text-[10px]", t.write ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-400" : "border-sky-500/30 bg-sky-500/10 text-sky-400")}>
+                    <Badge variant="outline" className={cn("px-1.5 py-0 font-mono text-[10px]", t.write ? "border-ice/30 bg-ice/10 text-ice" : "border-ice/30 bg-ice/10 text-ice")}>
                       {t.write ? "write" : "read"}
                     </Badge>
                     <code className="font-mono text-[11px] text-zinc-300">{t.name}</code>
@@ -219,14 +219,14 @@ export function InvoiceApiCard() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Braces className="h-3.5 w-3.5 text-zinc-500" aria-hidden />
-              <h3 className="text-xs font-medium text-zinc-300">Live MCP console — JSON-RPC to /api/mcp</h3>
+              <h3 className="text-xs font-medium text-zinc-300">Live MCP console: JSON-RPC to /api/mcp</h3>
             </div>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" className="h-8 border-zinc-700 text-xs text-zinc-300 hover:bg-zinc-800" onClick={() => void runToolsList()} disabled={busy !== null}>
                 {busy === "tools/list" ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : null}
                 initialize + tools/list
               </Button>
-              <Button size="sm" variant="outline" className="h-8 border-sky-500/40 text-xs text-sky-300 hover:bg-sky-500/10" onClick={() => void runGetReceivable()} disabled={busy !== null || !wallet}>
+              <Button size="sm" variant="outline" className="h-8 border-ice/40 text-xs text-ice hover:bg-ice/10" onClick={() => void runGetReceivable()} disabled={busy !== null || !wallet}>
                 {busy !== null && busy.startsWith("tools/call") ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden /> : null}
                 tools/call · get_receivable
               </Button>
@@ -240,9 +240,9 @@ export function InvoiceApiCard() {
           ) : (
             <div className="mt-2 space-y-2">
               {calls.map((c, i) => (
-                <div key={`${c.at}-${i}`} className={cn("rounded-md border px-2.5 py-2", c.ok ? "border-emerald-500/20 bg-emerald-500/5" : "border-red-500/20 bg-red-500/5")}>
+                <div key={`${c.at}-${i}`} className={cn("rounded-md border px-2.5 py-2", c.ok ? "border-ice/20 bg-ice/5" : "border-failed/20 bg-failed/5")}>
                   <div className="flex items-center justify-between gap-2">
-                    <span className={cn("font-mono text-[10px]", c.ok ? "text-emerald-400" : "text-red-400")}>
+                    <span className={cn("font-mono text-[10px]", c.ok ? "text-ice" : "text-failed")}>
                       {c.ok ? "ok" : "error"} · {c.label}
                     </span>
                     <span className="font-mono text-[10px] text-zinc-600">{c.at}</span>
@@ -258,7 +258,7 @@ export function InvoiceApiCard() {
         </div>
 
         <p className="text-[11px] leading-4 text-zinc-600">
-          Write-path tools (issue / acknowledge / pay / dispute) require EIP-712 signatures from the acting party — the MCP
+          Write-path tools (issue / acknowledge / pay / dispute) require EIP-712 signatures from the acting party; the MCP
           layer forwards them to /v1 with bearer auth and never forks settlement logic. Settlement itself rides the EXISTING
           /api/commit → /api/reveal lanes (attemptId-bound), which is why the desk card above remains the golden path.
         </p>
