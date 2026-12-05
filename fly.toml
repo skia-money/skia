@@ -7,6 +7,23 @@ primary_region = "ewr"
   # SQLite file lives inside the container; `prisma db push` in the CMD
   # recreates the schema on boot. Ephemeral by design for the demo window.
   DATABASE_URL = "file:/app/prod.db"
+  # ACTIVE settlement network — the Poros MVP1 deployment on Unichain
+  # Sepolia (chainId 1301; registry deployments/unichain-sepolia.json,
+  # joined the canonical set 2026-12-03). Without this pin getNetwork()
+  # (src/lib/server/chain/network.ts) defaults to "local-anvil", whose
+  # dev-only registry is not in the repo at all — so every runtime
+  # registry read ENOENTs on the live edge: POST /api/wallets answers
+  # an empty 500 and POST /api/wallets/smart 503s
+  # SMART_WALLET_CREATE_FAILED (.../standalone/deployments/local-anvil.json).
+  SKIA_EVM_NETWORK = "unichain-sepolia"
+  # Cap the custodial gas grant. gasGrantWei() (chain/provisioning.ts)
+  # reads SKIA_USER_GAS_GRANT_ETH first; without it the cheap-lane list
+  # (arbitrum-sepolia, robinhood-testnet) does not match
+  # unichain-sepolia, so the fallback hands a FULL 1 ETH from the
+  # SPONSOR lane to every new custodial wallet. 0.05 ETH keeps
+  # onboarding generous while bounding the blast radius of a flood of
+  # judge-agent wallets during the Dec 10 window.
+  SKIA_USER_GAS_GRANT_ETH = "0.05"
 
 [http_service]
   internal_port = 3000
