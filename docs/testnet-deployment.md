@@ -187,7 +187,7 @@ registry records the prior addresses in `history[]`, and the old deployer is
 provably cut off — `factory.adminCall` from `0x08d8` REVERTS `UNAUTHORIZED`
 on the new universe (live eth_call proof).
 
-| contract | NEW universal address (identical on ALL EIGHT live chains) |
+| contract | NEW universal address (identical on ALL NINE live chains) |
 | --- | --- |
 | SkiaFactory | `0x88672995b2d8D42ae06DE01F68eDD8c09ce0Db42` (owner `0xc8B9…dA1F`) |
 | SwapERC20 | `0xe5Ee89fA4b3Ea79937a69609EC93Cd3b83E24bAc` (feeWallet `0x8463…558c`) |
@@ -210,13 +210,18 @@ deployer's final act on Ink was funding its successor):
 | ink-sepolia | 763373 | **LIVE** (NEW port — Kraken L2; RPC `rpc-gel-sepolia.inkonchain.com`, explorer `explorer-sepolia.inkonchain.com`) |
 | xlayer-testnet | 1952 | **LIVE** (NEW port — OKX L2; NOTE chainId is 1952 `0x7a0`, the legacy 195 pin is dead; RPC `testrpc.xlayer.tech/terigon`) |
 | monad-testnet | 10143 | **LIVE** (NEW port, 2026-11-19 — deployment REPRODUCED from the recovered salts/initcodes via Arachnid proxy + `SkiaFactory.deploy(bytes32,bytes)` selector `0xcdcb760a`, executed by w0 `0x6B50…bE35` — a non-original wallet, proving key-independence; all seven contracts byte-identical at the program addresses; ≈9.2M gas ≈ 0.94 MON; full rehearsal battery green; runs its own gas schedule — 27,300 transfers, ~+48% storage) |
+| unichain-sepolia | 1301 | **LIVE** (NEW port, 2026-12-03 — Poros MVP1: canonical set byte-verified on chain 1301 against the arbitrum-sepolia reference via eth_getCode parity probe — all nine addresses IDENTICAL, SwapERC20 runtime exactly 7,019 bytes; registry `deployments/unichain-sepolia.json` records runtime keccak pins; creation tx hashes desk-side/null per the superseded-pin convention) |
 
 Proof per chain: `bun scripts/verify-crosschain.ts --network <chain>` → **15/15
 PASS × 7** (raw-tx proxy math, CREATE2 recomputation vs live code, chainId
 independence, EIP-712 domain separation). Monad parity: CREATE2 recompute +
 byte-identical runtime code on all seven contracts + full rehearsal battery
 (4337 UserOp included) — full record in
-`docs/ops/monad-deployment-and-hyperevm-staging-2026-11-19.md`.
+`docs/ops/monad-deployment-and-hyperevm-staging-2026-11-19.md`. Unichain
+parity: eth_getCode runtime comparison of all nine canonical addresses on
+chain 1301 against the arbitrum-sepolia reference — byte-identical, pins in
+`deployments/unichain-sepolia.json` (`parityProbe` block) and the wire record
+in `docs/ops/poros-fallback-change-list.md`.
 
 **STAGED (9th, awaiting funding): HyperEVM (chain 998)** — pre-furnished with
 canonical EntryPoint v0.7 + all three CREATE2 proxies; 0.1 gwei; deployment
