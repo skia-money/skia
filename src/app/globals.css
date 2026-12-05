@@ -3,11 +3,32 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * Skia brand tokens, per docs/brand/BRAND_GUIDE.md (v1.2).
+ * Dark first (Void), Ice accent, Inter Tight display + Inter body +
+ * JetBrains Mono code. Brand utilities (bg-ice, text-pending, bg-void,
+ * text-failed, ...) are generated from the literal colors below.
+ */
 @theme inline {
+  /* Brand palette literals */
+  --color-void: #0a0a0b;
+  --color-bone: #f5f5f0;
+  --color-carbon: #141416;
+  --color-ash: #a0a0a0;
+  --color-ice: #5cd6ff;
+  --color-ice-deep: #0090c0;
+  --color-ice-text: #006c8f;
+  --color-pending: #ffb800;
+  --color-failed: #ff3b5c;
+  --color-rule: #2a2a30;
+
+  /* Brand type stack */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-inter-tight), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -43,73 +64,79 @@
   --radius-xl: calc(var(--radius) + 4px);
 }
 
+/* Light theme: Bone background, Carbon text, deep-Ice accent for
+   graphics, #006C8F accent for text (contrast-safe on Bone). */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --radius: 0.5rem;
+  --background: #f5f5f0;
+  --foreground: #141416;
+  --card: #ecece5;
+  --card-foreground: #141416;
+  --popover: #ecece5;
+  --popover-foreground: #141416;
+  --primary: #141416;
+  --primary-foreground: #f5f5f0;
+  --secondary: #e5e5de;
+  --secondary-foreground: #141416;
+  --muted: #e9e9e2;
+  --muted-foreground: #55555c;
+  --accent: #e5e5de;
+  --accent-foreground: #141416;
+  --destructive: #ff3b5c;
+  --destructive-foreground: #f5f5f0;
+  --border: #cfcfc6;
+  --input: #cfcfc6;
+  --ring: #0090c0;
+  --chart-1: #0090c0;
+  --chart-2: #55555c;
+  --chart-3: #9a6b00;
+  --chart-4: #ff3b5c;
+  --chart-5: #7a7a80;
+  --sidebar: #ecece5;
+  --sidebar-foreground: #141416;
+  --sidebar-primary: #141416;
+  --sidebar-primary-foreground: #f5f5f0;
+  --sidebar-accent: #e5e5de;
+  --sidebar-accent-foreground: #141416;
+  --sidebar-border: #cfcfc6;
+  --sidebar-ring: #0090c0;
 }
 
+/* Dark theme (default): Void background, Carbon surfaces, Bone text,
+   Ash muted text, Ice accent with Void on accent. */
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  --background: #0a0a0b;
+  --foreground: #f5f5f0;
+  --card: #141416;
+  --card-foreground: #f5f5f0;
+  --popover: #141416;
+  --popover-foreground: #f5f5f0;
+  --primary: #5cd6ff;
+  --primary-foreground: #0a0a0b;
+  --secondary: #1c1c20;
+  --secondary-foreground: #f5f5f0;
+  --muted: #1a1a1e;
+  --muted-foreground: #a0a0a0;
+  --accent: #1a1a1e;
+  --accent-foreground: #f5f5f0;
+  --destructive: #ff3b5c;
+  --destructive-foreground: #0a0a0b;
+  --border: #2a2a30;
+  --input: #2a2a30;
+  --ring: #5cd6ff;
+  --chart-1: #5cd6ff;
+  --chart-2: #a0a0a0;
+  --chart-3: #ffb800;
+  --chart-4: #ff3b5c;
+  --chart-5: #7a7a80;
+  --sidebar: #141416;
+  --sidebar-foreground: #f5f5f0;
+  --sidebar-primary: #5cd6ff;
+  --sidebar-primary-foreground: #0a0a0b;
+  --sidebar-accent: #1a1a1e;
+  --sidebar-accent-foreground: #f5f5f0;
+  --sidebar-border: #2a2a30;
+  --sidebar-ring: #5cd6ff;
 }
 
 @layer base {
@@ -119,16 +146,24 @@
   body {
     @apply bg-background text-foreground;
   }
+  /* Display face for headings: Inter Tight until Neue Haas Grotesk is
+     licensed. -0.01em tracking and balanced lines per the brand guide. */
+  h1,
+  h2 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+    text-wrap: balance;
+  }
 }
 
 /* ============================================================ */
-/* Sovereign Wallet (Task 2-b) — custom scrollbars & animations  */
+/* Custom scrollbars (thin, neutral)                             */
 /* ============================================================ */
 
-/* Thin dark scrollbars for long lists (activity, leaderboard, …) */
+/* Thin scrollbars for long lists (activity, leaderboard, …) */
 * {
   scrollbar-width: thin;
-  scrollbar-color: oklch(0.45 0 0 / 0.55) transparent;
+  scrollbar-color: #55555c transparent;
 }
 ::-webkit-scrollbar {
   width: 6px;
@@ -139,40 +174,48 @@
 }
 ::-webkit-scrollbar-thumb {
   border-radius: 9999px;
-  background: oklch(0.45 0 0 / 0.55);
+  background: #55555c;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: oklch(0.55 0 0 / 0.75);
+  background: #7a7a80;
 }
 
-/* Pulsing ring for the active execution-stepper step (violet = Sovereign) */
+/* Pulsing ring for the active execution-stepper step (Ice accent) */
 @keyframes sw-pulse-ring {
   0% {
-    box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.35);
+    box-shadow: 0 0 0 0 rgba(92, 214, 255, 0.35);
   }
   70% {
-    box-shadow: 0 0 0 9px rgba(139, 92, 246, 0);
+    box-shadow: 0 0 0 9px rgba(92, 214, 255, 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(139, 92, 246, 0);
+    box-shadow: 0 0 0 0 rgba(92, 214, 255, 0);
   }
 }
 .sw-pulse {
   animation: sw-pulse-ring 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-/* Pulsing ring, amber variant (Edge / x402) */
+/* Pulsing ring, amber variant (Edge / x402 pending lane) */
 @keyframes sw-pulse-ring-amber {
   0% {
-    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.35);
+    box-shadow: 0 0 0 0 rgba(255, 184, 0, 0.35);
   }
   70% {
-    box-shadow: 0 0 0 9px rgba(251, 191, 36, 0);
+    box-shadow: 0 0 0 9px rgba(255, 184, 0, 0);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0);
+    box-shadow: 0 0 0 0 rgba(255, 184, 0, 0);
   }
 }
 .sw-pulse-amber {
   animation: sw-pulse-ring-amber 1.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* Respect reduced motion for the pulse rings */
+@media (prefers-reduced-motion: reduce) {
+  .sw-pulse,
+  .sw-pulse-amber {
+    animation: none;
+  }
 }
