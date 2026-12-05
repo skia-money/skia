@@ -73,8 +73,10 @@ Reference on this site is generated directly from it. Wire changes are
   typed for wire completeness but not yet verified end-to-end.
 - **Simulated lanes** answer with honest labels: a swap can settle
   DB-simulated with `txHash: null` when the chain has no active deployment.
-- **One active settlement chain** at a time in Phase 1 (X Layer at ship for
-  the invoice service) — there is no per-request cross-chain routing.
+- **One active settlement chain** at a time in Phase 1 (currently Unichain
+  Sepolia — chain 1301 — for the live demo lane; the same CREATE2 set is
+  byte-identical across all nine live testnets) — there is no per-request
+  cross-chain routing.
 - **The surface's only 501** is the `swap-sponsored` payment template
   (RESERVED Phase 2, behind a public-bundler receipt gate).
 
