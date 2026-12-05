@@ -42,7 +42,7 @@ interface ExecutionStepperProps {
   onReset: () => void;
 }
 
-/** 3-step MEV-safe execution: Quote locked → Commit → Reveal & Settle. */
+/** 3-step execution: Quote locked, then Commit, then Reveal and Settle. */
 export function ExecutionStepper({
   quote,
   x402Paid,
@@ -83,18 +83,18 @@ export function ExecutionStepper({
               {i > 0 && (
                 <li
                   aria-hidden
-                  className={cn("mt-4 h-px flex-1", step.n < currentStep ? "bg-emerald-500/50" : "bg-border")}
+                  className={cn("mt-4 h-px flex-1", step.n < currentStep ? "bg-ice/50" : "bg-border")}
                 />
               )}
               <li className="flex w-20 flex-col items-center gap-1.5 text-center" aria-current={active ? "step" : undefined}>
                 <span
                   className={cn(
                     "flex size-9 items-center justify-center rounded-full border transition-colors",
-                    done && "border-emerald-500/50 bg-emerald-500/15 text-emerald-400",
+                    done && "border-ice/50 bg-ice/15 text-ice",
                     active &&
                       (sovereign
-                        ? "border-violet-500/60 bg-violet-500/10 text-violet-300 sw-pulse"
-                        : "border-amber-500/60 bg-amber-500/10 text-amber-300 sw-pulse-amber"),
+                        ? "border-ice/60 bg-ice/10 text-ice sw-pulse"
+                        : "border-pending/60 bg-pending/10 text-pending sw-pulse-amber"),
                     !done && !active && "border-border text-muted-foreground",
                   )}
                 >
@@ -126,7 +126,7 @@ export function ExecutionStepper({
                 {x402Paid && (
                   <Badge
                     variant="outline"
-                    className="border-amber-500/40 bg-amber-500/10 font-mono text-[10px] text-amber-300"
+                    className="border-pending/40 bg-pending/10 font-mono text-[10px] text-pending"
                   >
                     402 → paid → 200
                   </Badge>
@@ -139,14 +139,14 @@ export function ExecutionStepper({
               <Button
                 onClick={onCommit}
                 disabled={committing}
-                className="h-11 w-full gap-2 bg-emerald-500 font-semibold text-emerald-950 hover:bg-emerald-400"
+                className="h-11 w-full gap-2 bg-ice font-semibold text-void hover:bg-ice/85"
               >
                 {committing ? (
                   <Loader2 aria-hidden className="size-4 animate-spin" />
                 ) : (
                   <Lock aria-hidden className="size-4" />
                 )}
-                {committing ? "Committing…" : "Commit order (hide from mempool)"}
+                {committing ? "Committing…" : "Commit order (commitment recorded)"}
               </Button>
             </div>
           )}
@@ -174,18 +174,18 @@ export function ExecutionStepper({
                 <Progress
                   aria-label="Reveal window remaining"
                   value={revealPct}
-                  className="h-1.5 bg-amber-500/15 [&>div]:bg-amber-400"
+                  className="h-1.5 bg-pending/15 [&>div]:bg-pending"
                 />
               </div>
-              <p className="flex items-start gap-1.5 rounded-lg border border-violet-500/30 bg-violet-500/5 p-2.5 text-xs leading-relaxed text-violet-300">
+              <p className="flex items-start gap-1.5 rounded-lg border border-ice/30 bg-ice/5 p-2.5 text-xs leading-relaxed text-ice">
                 <EyeOff aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-                Order details hidden from mempool — MEV-safe. Only the commitment hash is public until reveal.
+                Order details stay out of view until reveal: the server records a commitment that binds the intent to a taker under an expiry.
               </p>
               {revealSecsLeft > 0 ? (
                 <Button
                   onClick={onReveal}
                   disabled={revealing}
-                  className="h-11 w-full gap-2 bg-emerald-500 font-semibold text-emerald-950 hover:bg-emerald-400"
+                  className="h-11 w-full gap-2 bg-ice font-semibold text-void hover:bg-ice/85"
                 >
                   {revealing ? (
                     <Loader2 aria-hidden className="size-4 animate-spin" />
@@ -198,7 +198,7 @@ export function ExecutionStepper({
                 <Alert variant="destructive">
                   <AlertTriangle aria-hidden className="size-4" />
                   <AlertTitle>Reveal window closed</AlertTitle>
-                  <AlertDescription>The commitment expired — start a new swap.</AlertDescription>
+                  <AlertDescription>The commitment expired; start a new swap.</AlertDescription>
                 </Alert>
               )}
             </div>
@@ -209,14 +209,14 @@ export function ExecutionStepper({
               initial={{ scale: 0.95, opacity: 0 }}
               animate={{ scale: 1, opacity: 1 }}
               transition={{ type: "spring", stiffness: 280, damping: 18 }}
-              className="flex flex-col items-center gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-5 text-center"
+              className="flex flex-col items-center gap-3 rounded-xl border border-ice/30 bg-ice/5 p-5 text-center"
             >
-              <CheckCircle2 aria-hidden className="size-10 text-emerald-400" />
-              <p className="text-sm font-semibold text-emerald-300">Settled — trade executed</p>
+              <CheckCircle2 aria-hidden className="size-10 text-ice" />
+              <p className="text-sm font-semibold text-ice">Settled: trade executed</p>
               <p className="font-mono text-xs text-muted-foreground">
                 {fmtAmount(reveal.settlement.soldAmount)} {reveal.settlement.soldToken}
-                <ArrowRight aria-hidden className="mx-1 inline size-3 text-emerald-400" />
-                <span className="text-emerald-400">
+                <ArrowRight aria-hidden className="mx-1 inline size-3 text-ice" />
+                <span className="text-ice">
                   {fmtAmount(reveal.settlement.boughtAmount)} {reveal.settlement.boughtToken}
                 </span>
               </p>
@@ -225,7 +225,7 @@ export function ExecutionStepper({
                   variant="outline"
                   className={
                     reveal.onChain
-                      ? "border-emerald-500/40 bg-emerald-500/10 font-mono text-[10px] text-emerald-400"
+                      ? "border-ice/40 bg-ice/10 font-mono text-[10px] text-ice"
                       : "border-border/60 bg-muted/40 font-mono text-[10px] text-muted-foreground"
                   }
                 >
@@ -245,7 +245,7 @@ export function ExecutionStepper({
                   target="_blank"
                   rel="noopener noreferrer"
                   aria-label="View transaction on the block explorer"
-                  className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/40 px-2.5 py-1.5 font-mono text-xs text-emerald-400 transition-colors hover:bg-emerald-500/10"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-ice/40 px-2.5 py-1.5 font-mono text-xs text-ice transition-colors hover:bg-ice/10"
                 >
                   {truncateMid(reveal.txHash, 12, 8)}
                   <ExternalLink aria-hidden className="size-3" />
@@ -262,8 +262,8 @@ export function ExecutionStepper({
               </Button>
               <span className="text-[11px] text-muted-foreground">
                 {reveal.onChain
-                  ? "Settled by a real SwapERC20 transaction — balances refreshed from the chain."
-                  : "Simulated settlement — this stepper resets automatically."}
+                  ? "Settled by a real SwapERC20 transaction; balances refreshed from the chain."
+                  : "Simulated settlement: this stepper resets automatically."}
               </span>
             </motion.div>
           )}

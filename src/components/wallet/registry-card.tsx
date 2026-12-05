@@ -24,12 +24,12 @@ import { CopyText } from "./copy-text";
 
 /** Capability-graph axes (schema v0.2.0) — badge tones for the new fields. */
 const LEGAL_CLASS_TONE: Record<string, string> = {
-  "tokenized-debt-security": "bg-amber-500/15 text-amber-300",
-  "tokenized-equity": "bg-amber-500/15 text-amber-300",
-  "lp-receipt": "bg-sky-500/15 text-sky-300",
-  "stablecoin": "bg-emerald-500/15 text-emerald-300",
+  "tokenized-debt-security": "bg-pending/15 text-pending",
+  "tokenized-equity": "bg-pending/15 text-pending",
+  "lp-receipt": "bg-ice/15 text-ice",
+  "stablecoin": "bg-ice/15 text-ice",
   "native": "bg-muted text-muted-foreground",
-  "derivative-receipt": "bg-rose-500/15 text-rose-300",
+  "derivative-receipt": "bg-failed/15 text-failed",
 };
 
 /**
@@ -42,15 +42,15 @@ const CHAIN_KEYS = Object.keys(CHAINS) as ChainId[];
 
 const CAPITAL_STATE_TONE: Record<RegistryAsset["capitalState"], string> = {
   IDLE: "bg-muted text-muted-foreground",
-  YIELD_ACCRUING: "bg-emerald-500/15 text-emerald-300",
-  STAKED: "bg-amber-500/15 text-amber-300",
-  WRAPPED: "bg-sky-500/15 text-sky-300",
+  YIELD_ACCRUING: "bg-ice/15 text-ice",
+  STAKED: "bg-pending/15 text-pending",
+  WRAPPED: "bg-ice/15 text-ice",
 };
 
 const DEPLOYMENT_TONE: Record<RegistryAsset["deployment"], string> = {
-  canonical: "bg-emerald-500/15 text-emerald-300",
-  "accepted-undeployed": "bg-amber-500/15 text-amber-300",
-  "external-live": "bg-sky-500/15 text-sky-300",
+  canonical: "bg-ice/15 text-ice",
+  "accepted-undeployed": "bg-pending/15 text-pending",
+  "external-live": "bg-ice/15 text-ice",
   "external-proposed": "bg-muted text-muted-foreground",
 };
 
@@ -125,7 +125,7 @@ export function RegistryCard() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <CardTitle className="flex items-center gap-2 text-base">
-              <Database aria-hidden className="size-4 text-emerald-300" />
+              <Database aria-hidden className="size-4 text-ice" />
               Capital State Registry
               <Badge variant="outline" className="font-mono text-[10px]">
                 {data?.attestation.registryVersion ?? "v0.2.0"}
@@ -135,14 +135,14 @@ export function RegistryCard() {
                   stale · {data.staleDetail.length} group{data.staleDetail.length === 1 ? "" : "s"} degraded
                 </Badge>
               ) : (
-                <Badge className="bg-emerald-500/15 text-emerald-300 text-[10px]">
+                <Badge className="bg-ice/15 text-ice text-[10px]">
                   <ShieldCheck aria-hidden className="size-3" />
                   fresh
                 </Badge>
               )}
             </CardTitle>
             <CardDescription>
-              Facts, not advice — reads never gate. {assets.length} assets · {routes.length} routes ({executableRoutes} executable now) · {liveChains} chains
+              Facts, not advice; reads never gate. {assets.length} assets · {routes.length} routes ({executableRoutes} executable now) · {liveChains} chains
             </CardDescription>
           </div>
           <div className="flex items-center gap-2">
@@ -210,7 +210,7 @@ export function RegistryCard() {
           />
           {CHAINS[filters.chainId as ChainId]?.status === "dormant" ? (
             <span className="text-[11px] text-muted-foreground">
-              Dormant chain — empty result is the friendly read (never an error).
+              Dormant chain: empty result is the friendly read (never an error).
             </span>
           ) : null}
         </div>
@@ -257,7 +257,7 @@ export function RegistryCard() {
                     {assets.length === 0 ? (
                       <tr>
                         <td colSpan={8} className="px-3 py-6 text-center text-muted-foreground">
-                          No assets match the filter — honest emptiness is the answer, not an error.
+                          No assets match the filter; honest emptiness is the answer, not an error.
                         </td>
                       </tr>
                     ) : (
@@ -334,7 +334,7 @@ export function RegistryCard() {
                           <td className="hidden px-3 py-1.5 text-muted-foreground sm:table-cell">{r.executor}</td>
                           <td className="px-3 py-1.5">
                             {r.executableNow ? (
-                              <Badge className="bg-emerald-500/15 text-emerald-300 text-[10px]">now</Badge>
+                              <Badge className="bg-ice/15 text-ice text-[10px]">now</Badge>
                             ) : r.activationTier ? (
                               <Badge variant="outline" className="text-[10px] text-muted-foreground">
                                 <Layers aria-hidden className="mr-1 size-2.5" />
