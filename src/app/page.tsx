@@ -30,10 +30,6 @@ export default function Home() {
 
   return (
     <div className="relative flex min-h-screen flex-col">
-      <div
-        aria-hidden
-        className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(16,185,129,0.07),transparent)]"
-      />
       <Toaster theme="dark" position="bottom-right" richColors closeButton />
       <Header />
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 lg:px-6 lg:py-8">

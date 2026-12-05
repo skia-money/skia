@@ -11,27 +11,27 @@ import { useWalletStore } from "./use-wallet";
 const bullets = [
   {
     icon: EyeOff,
-    tone: "border-violet-500/30 bg-violet-500/10 text-violet-300",
-    title: "Sovereign Tor Core — free quotes",
-    body: "Quote discovery over the Tor hidden service (v1.1.x). No payment, no tracking — monetized only at the settlement spread.",
+    tone: "border-ice/30 bg-ice/10 text-ice",
+    title: "Sovereign Tor Core: free quotes",
+    body: "Quote discovery over the Tor hidden service (v1.1.x). No payment, no tracking; monetized only at the settlement spread.",
   },
   {
     icon: Zap,
-    tone: "border-amber-500/30 bg-amber-500/10 text-amber-300",
-    title: "Cleartext Edge — x402 paid quotes",
+    tone: "border-pending/30 bg-pending/10 text-pending",
+    title: "Cleartext Edge: x402 paid quotes",
     body: "Premium SLA quotes behind an HTTP 402 paywall (v1.6.3). Pay 0.0001 USDC per quote with the x402 agent protocol.",
   },
   {
     icon: ShieldCheck,
-    tone: "border-emerald-500/30 bg-emerald-500/10 text-emerald-400",
-    title: "MEV-safe commit → reveal",
-    body: "Orders are committed as hidden hashes and revealed only at settlement — sandwich bots never see your trade.",
+    tone: "border-ice/30 bg-ice/10 text-ice",
+    title: "Commit, then reveal",
+    body: "The server records a commitment that binds an intent to a taker under an expiry; the order is revealed at settlement.",
   },
   {
     icon: Link2,
-    tone: "border-sky-500/30 bg-sky-500/10 text-sky-300",
+    tone: "border-ice/30 bg-ice/10 text-ice",
     title: "Real on-chain settlement (Arbitrum)",
-    body: "Arbitrum balances live on a real EVM: quotes are signed SwapERC20 orders and reveals execute the actual swap — verify every txHash.",
+    body: "Arbitrum balances live on a real EVM: quotes are signed SwapERC20 orders and reveals execute the actual swap; verify every txHash.",
   },
 ];
 
@@ -51,16 +51,16 @@ export function Onboarding() {
     >
       <Card className="border-border/60 bg-card/70 py-6 sm:py-8">
         <div className="flex flex-col items-center gap-6 px-4 text-center sm:px-8">
-          <div className="flex size-16 items-center justify-center rounded-2xl border border-emerald-500/30 bg-emerald-500/15 shadow-[0_0_48px_-10px_rgba(16,185,129,0.45)]">
-            <ShieldCheck aria-hidden className="size-8 text-emerald-400" />
+          <div className="flex size-16 items-center justify-center rounded-2xl border border-ice/30 bg-ice/15 shadow-[0_0_48px_-10px_rgba(92,214,255,0.45)]">
+            <ShieldCheck aria-hidden className="size-8 text-ice" />
           </div>
           <div className="space-y-2">
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
               Welcome to Skia
             </h1>
             <p className="text-sm leading-relaxed text-muted-foreground">
-              A sovereign wallet and swap terminal powered by the Skia Agentic Quote API — free
-              liquidity discovery with MEV-safe, exit-capable settlement.
+              A wallet and swap terminal powered by the Skia settlement API: free liquidity
+              discovery, commit then reveal settlement, and orders signed by the relayer.
             </p>
           </div>
           <ul className="flex w-full flex-col gap-3 text-left">
@@ -90,7 +90,7 @@ export function Onboarding() {
               size="lg"
               disabled={creating || creatingSmart}
               onClick={() => void createWallet()}
-              className="h-12 gap-2 bg-emerald-500 text-base font-semibold text-emerald-950 hover:bg-emerald-400"
+              className="h-12 gap-2 bg-ice text-base font-semibold text-void hover:bg-ice/85"
             >
               {creating ? (
                 <Loader2 aria-hidden className="size-5 animate-spin" />
@@ -103,7 +103,7 @@ export function Onboarding() {
               size="lg"
               disabled={creating || creatingSmart}
               onClick={() => void createSmartWallet()}
-              className="h-12 gap-2 border border-violet-500/40 bg-violet-500/15 text-base font-semibold text-violet-200 hover:bg-violet-500/25"
+              className="h-12 gap-2 border border-ice/40 bg-ice/15 text-base font-semibold text-ice hover:bg-ice/25"
             >
               {creatingSmart ? (
                 <Loader2 aria-hidden className="size-5 animate-spin" />
@@ -114,29 +114,29 @@ export function Onboarding() {
             </Button>
           </div>
           <p className="-mt-3 text-xs leading-relaxed text-muted-foreground">
-            <span className="font-semibold text-violet-300">Smart wallet (ERC-4337)</span>: gasless
-            settlement — SkiaPaymaster pays every operation, session keys delegate AI agents with
-            spending caps, and the account deploys lazily with the first trade. The owner key stays
-            a full EOA escape hatch either way.
+            <span className="font-semibold text-ice">Smart wallet (ERC-4337)</span>: sponsored
+            settlement (the SkiaPaymaster pays every operation), session keys delegate AI agents
+            with spending caps, and the account deploys lazily with the first trade. The owner key
+            stays a full EOA escape hatch either way.
           </p>
           <div
             role="note"
             aria-label="Testnet custodial warning"
-            className="flex w-full items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-left"
+            className="flex w-full items-start gap-3 rounded-xl border border-pending/40 bg-pending/10 p-3.5 text-left"
           >
-            <ShieldAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-amber-400" />
+            <ShieldAlert aria-hidden className="mt-0.5 size-5 shrink-0 text-pending" />
             <span className="space-y-0.5">
-              <span className="block text-sm font-semibold text-amber-300">
-                TESTNET CUSTODIAL — the server holds your key
+              <span className="block text-sm font-semibold text-pending">
+                Testnet custodial: the server holds your key
               </span>
-              <span className="block text-xs leading-relaxed text-amber-200/80">
+              <span className="block text-xs leading-relaxed text-pending/80">
                 Your testnet keypair is generated server-side and stored in the app database so
                 settlements can be signed for you. Dev storage only: never hold real value here.
               </span>
             </span>
           </div>
           <p className="font-mono text-[11px] text-muted-foreground">
-            Testnet environment — Arbitrum funds are real on-chain test tokens; other chains are simulated.
+            Testnet environment: Arbitrum funds are real on-chain test tokens; other chains are simulated.
           </p>
         </div>
       </Card>

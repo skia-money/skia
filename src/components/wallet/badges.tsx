@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 import { CHAINS } from "@/lib/wallet-types";
 import type { ChainId } from "@/lib/wallet-types";
 
-/** Violet for Sovereign/Tor, amber for Edge/x402 — the palette rule of this app. */
+/** Ice for Sovereign/Tor, pending amber for Edge/x402 — the Skia brand palette rule. */
 export function LayerBadge({
   layer,
   compact = false,
@@ -17,7 +17,7 @@ export function LayerBadge({
     return (
       <Badge
         variant="outline"
-        className={cn("border-violet-500/40 bg-violet-500/10 text-violet-300", className)}
+        className={cn("border-ice/40 bg-ice/10 text-ice", className)}
       >
         {compact ? "Sovereign" : "Sovereign · free"}
       </Badge>
@@ -26,7 +26,7 @@ export function LayerBadge({
   return (
     <Badge
       variant="outline"
-      className={cn("border-amber-500/40 bg-amber-500/10 text-amber-300", className)}
+      className={cn("border-pending/40 bg-pending/10 text-pending", className)}
     >
       {compact ? "Edge" : "Edge · x402 paid"}
     </Badge>
@@ -49,10 +49,11 @@ export function ChainBadge({ chain, className }: { chain: ChainId; className?: s
   );
 }
 
+/* Flat brand tones for tiers: no gradients, ruled badge shapes. */
 const tierStyles: Record<string, string> = {
-  Gold: "border-amber-400/50 bg-gradient-to-r from-amber-500/25 to-yellow-300/10 text-amber-300",
-  Silver: "border-zinc-300/40 bg-zinc-200/10 text-zinc-200",
-  Bronze: "border-amber-700/50 bg-amber-700/15 text-amber-500",
+  Gold: "border-pending/50 bg-pending/15 text-pending",
+  Silver: "border-ash/40 bg-ash/10 text-ash",
+  Bronze: "border-pending/30 bg-pending/10 text-pending/80",
   None: "border-border/60 bg-muted/30 text-muted-foreground",
 };
 
