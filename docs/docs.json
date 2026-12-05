@@ -50,14 +50,15 @@
         ]
       },
       {
-        "group": "Core Concepts",
-        "pages": [
-          "concepts/invoices",
-          "concepts/settlements",
-          "concepts/sponsorships",
-          "concepts/attestations"
-        ]
-      },
+  "group": "Core Concepts",
+  "pages": [
+    "concepts/invoices",
+    "concepts/settlements",
+    "concepts/sponsorships",
+    "concepts/attestations",
+    "concepts/capital-states"
+  ]
+},
       {
         "group": "SDK Guides",
         "pages": [
