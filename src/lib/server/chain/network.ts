@@ -76,7 +76,7 @@ interface DeploymentRegistry {
   /** ERC-4337 account stack (Step 3): canonical EP + forked factory/paymaster. */
   erc4337?: Erc4337Registry;
   /** Desk-side sponsorship budget policy (hardening Task 23; documentation of
-n   *  the live defaults in src/lib/server/sponsor-budget.ts). */
+   *  the live defaults in src/lib/server/sponsor-budget.ts). */
   sponsorBudget?: SponsorBudgetPolicy;
   notes: string;
 }
