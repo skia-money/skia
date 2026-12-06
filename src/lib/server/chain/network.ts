@@ -21,6 +21,8 @@
  *   SKIA_EVM_NETWORK      active network key (default "local-anvil")
  *   SKIA_EVM_RPC_<KEY>    RPC override, e.g. SKIA_EVM_RPC_ARBITRUM_SEPOLIA
  *   SKIA_BACKED_CHAIN     app chain backed by the active network (default "arbitrum")
+ *   SKIA_DEPLOYMENTS_DIR  registry dir override (default "<cwd>/deployments";
+ *                         see NETWORKS_DIR below for the containerized-edge note)
  *   SKIA_DEPLOYER_KEY | SKIA_RELAYER_KEY | SKIA_TREASURY_KEY | SKIA_SPONSOR_KEY
  *                         four-role operational keys (Task 17 topology)
  */
@@ -74,7 +76,7 @@ interface DeploymentRegistry {
   /** ERC-4337 account stack (Step 3): canonical EP + forked factory/paymaster. */
   erc4337?: Erc4337Registry;
   /** Desk-side sponsorship budget policy (hardening Task 23; documentation of
-   *  the live defaults in src/lib/server/sponsor-budget.ts). */
+n   *  the live defaults in src/lib/server/sponsor-budget.ts). */
   sponsorBudget?: SponsorBudgetPolicy;
   notes: string;
 }
@@ -184,7 +186,22 @@ export interface NetworkConfig {
   deployedAt: string;
 }
 
-const NETWORKS_DIR = path.join(process.cwd(), "deployments");
+/**
+ * Deployment-registry directory (read once at module scope — boot-safe, no fs
+ * access until getNetwork() lazily builds the config).
+ *
+ * Default <cwd>/deployments matches scripts/deploy-contracts.ts. The Next
+ * standalone server chdirs to .next/standalone at boot, so on the containerized
+ * edge (Dockerfile CMD) the default resolves to .next/standalone/deployments —
+ * which is exactly where Gate 1 part 2 (Project Poros F-1) now copies the
+ * canonical-set registries. SKIA_DEPLOYMENTS_DIR is the config-only escape
+ * hatch if that layout ever changes again (different start command, slim
+ * runtime stage, standalone path change): the registry location becomes a
+ * fly.toml env line instead of a code edit during the judging window.
+ */
+const NETWORKS_DIR = process.env.SKIA_DEPLOYMENTS_DIR
+  ? path.resolve(process.env.SKIA_DEPLOYMENTS_DIR)
+  : path.join(process.cwd(), "deployments");
 
 /**
  * Per-network gas policy for the 4337 stack (userOp gasFees word).
