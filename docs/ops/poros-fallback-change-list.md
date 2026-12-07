@@ -1,6 +1,6 @@
 # Poros fallback router — wire change list (round-14 pending)
 
-Date: 2026-12-03. Owner: z.ai build, operator approval pending. Status: implemented in code, pending spec round.
+Date: 2026-12-03 (§7 update: 2026-12-04). Owner: z.ai build, operator approval pending. Status: implemented in code, pending spec round.
 
 This is the in-band record for the Poros fallback router (PRD F-303) and the
 Unichain Sepolia wiring (PRD F-302). Per house rules these are ADDITIVE wire
@@ -122,3 +122,64 @@ s1-unichain-v3-quote-probe.mjs, s1-codehash-pins.mjs.
 - null semantics for unsignedIntent/settlementMode on fallback responses.
 - NO_ROUTE error code in the registry + generated x-error-codes block.
 - `unichain` chain label in the spec's chain tables (1301, uniscan explorer).
+
+## 7. Lane-honest failure semantics + block-anchored probe evidence (2026-12-04)
+
+SetPay/Uniswap feedback round (relay via Nasi) confirmed two defects in the
+adapter and both are fixed at the source (commits 5283fec, 88f88c4, b8b9734):
+
+**Defect 1 — transport failures read as verified absences.** Both adapter
+catch blocks skipped the tier on ANY error: an RPC hiccup silently removed a
+fee tier from the best-pool comparison, and an all-tiers transport outage
+surfaced as NO_ROUTE — the same confusion the upstream reviewers flagged,
+reproduced in our own router.
+
+Fix — three-state lane semantics, enforced by the adapter contract
+(route-adapter.ts) and end to end:
+
+- `AdapterRoute` — a verified route. Carries the NEW evidence fields:
+  `blockNumber` (anchor), `probes[]` (per-tier evidence pack), `degraded`.
+- `null` — VERIFIED no route: every probed tier answered on-chain
+  (no_pool / zero_liquidity / verified QuoterV2 revert / amountOut 0).
+- `UpstreamUnreachableError` — result UNKNOWN: transport/state fault after
+  one same-origin retry. Propagated by `findPorosRoute` (never laundered to
+  null); unexpected adapter faults are WRAPPED into it too. quote-service.ts
+  maps it to the new `UPSTREAM_UNREACHABLE` (503, retryable) for
+  fallback-only symbols; relayer-supported pairs fall through to the primary
+  lane (whose quotes are honest on their own — nothing fabricated). The
+  inventory-fallback path keeps the honest RELAYER_INVENTORY answer when the
+  venue lane is unknown. Verified negatives still excluded from the
+  comparison are recorded in `probes` with fee tier + block (the SetPay
+  "record fee tier + block number" ask).
+
+Wire delta (additive only): the `route` block gains OPTIONAL `blockNumber`
+(number), `degraded` (boolean), `probes[]` (rows of
+stage/feeTierBps/pool/outcome/detail, outcome ∈ liquid | no_pool |
+zero_liquidity | quoted | zero_quote | reverted | unreachable). All probe
+reads are PINNED to the anchor block (latest-2 at quote start — fresh for the
+90s quote TTL, and it avoids the header-not-found race on load-balanced
+RPCs), so re-running the probes at `blockNumber` reproduces the evidence.
+Freshness-first (no cache matrix) is unchanged — the anchor is a
+reproducibility pin, not a cache.
+
+**Defect 2 — no block anchor on the decision.** Fixed by the pinning above:
+the route block, the stored row payload (`poros: true` in the
+unsignedIntent column) and the wire evidence all carry the same
+`blockNumber`.
+
+New/registered error rows (error-registry.ts, transport group, both live):
+
+- `NO_ROUTE` (503, retryable) — VERIFIED absence on both lanes (probes
+  completed). Registered now: it was emitted since 2026-12-03 but missing
+  from the registry (the CLAIM-1 gap flagged for the next spec round — closed
+  with this change).
+- `UPSTREAM_UNREACHABLE` (503, retryable) — venue result UNKNOWN; the message
+  names the failing stage. Distinct from CHAIN_UNAVAILABLE (settlement-chain
+  RPC) and from NO_ROUTE (verified absence on completed probes).
+
+Spec round TODO (v0.4.8) delta: the registry rows above are in code — the
+generated `x-error-codes` block still needs the sync run
+(scripts/sync-x-error-codes.ts), and the QuoteResponse schema needs the route
+block's new optional fields (`blockNumber`, `degraded`, `probes`). SDK/MCP
+surfaces need no change for this round (the MCP error shape is code-string
+typed; additive route fields pass through).

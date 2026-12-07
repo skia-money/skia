@@ -52,7 +52,7 @@ export interface ChainMeta {
    *  robinhood still carries its TESTNET id (46630) here because the settlement
    *  + alias lane remains testnet pre-mainnet-integration (R4-26); flipping the
    *  emitted value to 4663 is a queued, operator-owned payload correction.
- *  Use WalletSummary.settlementNetwork.chainIdNumeric as the SSOT. */
+   *  Use WalletSummary.settlementNetwork.chainIdNumeric as the SSOT. */
   chainIdNumeric: number;
   explorer: string;
   /** "live" = a canonical testnet deployment exists (8 chains since v0.4.5 —
@@ -87,7 +87,7 @@ export const CHAINS: Record<ChainId, ChainMeta> = {
   // DORMANT — no deployment, no testing, not Phase 1 (operator decision 2026-11-13).
   taiko: { name: "Taiko", chainIdNumeric: 167000, explorer: "taikoscan", status: "dormant", settlementChainIdNumeric: null },
   bsc: { name: "BNB Chain", chainIdNumeric: 56, explorer: "bscscan", status: "dormant", settlementChainIdNumeric: null },
-  polygon: { name: "Polygon", chainIdNumeric: 137, explorer: "polyscan", status: "dormant", settlementChainIdNumeric: null },
+  polygon: { name: "Polygon", chainIdNumeric: 137, explorer: "polygonscan", status: "dormant", settlementChainIdNumeric: null },
   // hyperevm (v0.4.5): STAGED, not deployed — dormant by registry semantics. Mainnet id 999
   // probe-verified (rpc.hyperliquid.xyz/evm); testnet 998 desk-verified, pre-furnished
   // (EntryPoint v0.7 + all three CREATE2 proxies); deployment pre-verified in simulation.
