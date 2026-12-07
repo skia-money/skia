@@ -27,6 +27,7 @@ import {
   porosCoversChain,
   porosTokenDecimals,
 } from "@/lib/server/poros/router";
+import { UpstreamUnreachableError } from "@/lib/server/poros/route-adapter";
 import type { Quote } from "@prisma/client";
 
 export interface QuoteIssueParams {
@@ -53,11 +54,40 @@ export async function issueQuote(params: QuoteIssueParams): Promise<{
   // venue route — labeled (routeSource), inventory-checked BEFORE any signature
   // (never sign blind), and carrying no invented prices: every number is a live
   // venue read. A venue route replaces the desk envelope math entirely.
+  //
+  // Lane-honest failure semantics (2026-12-04, SetPay/Uniswap feedback round):
+  // an unreachable venue lane is an UNKNOWN result, never a verified absence.
+  // UpstreamUnreachableError NEVER launders into NO_ROUTE.
   if (porosCoversChain(params.chainId)) {
-    const poros = await issuePorosQuote(params);
+    let poros: Awaited<ReturnType<typeof issuePorosQuote>> = null;
+    try {
+      poros = await issuePorosQuote(params);
+    } catch (err) {
+      if (!(err instanceof UpstreamUnreachableError)) throw err;
+      if (isSupportedToken(params.tokenIn) && isSupportedToken(params.tokenOut)) {
+        // A relayer lane EXISTS for this pair: an unreachable fallback lane
+        // degrades to the primary lane, whose quotes are honest on their own
+        // (routeSource stays absent = relayer). Nothing fabricated either way.
+        console.error(
+          `[poros] venue lane unreachable for ${params.tokenIn} -> ${params.tokenOut} on ${params.chainId}; falling through to the relayer lane: ${err.detail}`
+        );
+      } else {
+        // Fallback-only symbols (e.g. WETH pairs on unichain) have NO other
+        // lane: the honest answer is "UNKNOWN, retry" — never NO_ROUTE, which
+        // a transport timeout must never read as (SetPay rule).
+        throw new ChainError(
+          503,
+          "UPSTREAM_UNREACHABLE",
+          `Venue lane unreachable while quoting ${params.tokenIn} -> ${params.tokenOut} on ${params.chainId} (${err.stage}): ${err.detail}. The route result is UNKNOWN, not a verified no-route; retry with backoff.`,
+          true
+        );
+      }
+    }
     if (poros) return poros;
     if (!isSupportedToken(params.tokenIn) || !isSupportedToken(params.tokenOut)) {
-      // A fallback-lane symbol (e.g. WETH) has no relayer lane to fall through to.
+      // A fallback-lane symbol (e.g. WETH) has no relayer lane to fall through
+      // to, and reaching here means the venue probes COMPLETED with no route —
+      // a VERIFIED absence on both lanes.
       throw new ChainError(
         503,
         "NO_ROUTE",
@@ -111,8 +141,19 @@ export async function issueQuote(params: QuoteIssueParams): Promise<{
         err.code === "RELAYER_INVENTORY" &&
         porosCoversChain(params.chainId)
       ) {
-        const poros = await issuePorosQuote(params);
-        if (poros) return poros;
+        try {
+          const poros = await issuePorosQuote(params);
+          if (poros) return poros;
+        } catch (porosErr) {
+          // An unreachable venue fallback does NOT change the honest
+          // RELAYER_INVENTORY answer (503, retryable): the maker lane is
+          // short and the venue lane is UNKNOWN — the caller retries;
+          // neither result is fabricated (2026-12-04 lane-honest semantics).
+          if (!(porosErr instanceof UpstreamUnreachableError)) throw porosErr;
+          console.error(
+            `[poros] venue lane unreachable during inventory fallback on ${params.chainId}: ${porosErr.detail}`
+          );
+        }
       }
       throw err;
     }
@@ -267,6 +308,11 @@ async function issuePorosQuote(params: QuoteIssueParams): Promise<{
     tokenOutAddress: route.tokenOutAddress,
     amountInRaw: amountInRaw.toString(),
     amountOutRaw: route.amountOutRaw.toString(),
+    // Block-anchored probe evidence (2026-12-04): the anchor block + per-tier
+    // probe outcomes make the fallback decision reproducible and auditable.
+    blockNumber: route.blockNumber,
+    degraded: route.degraded,
+    probes: route.probes,
   };
   const row = await db.quote.create({
     data: {
@@ -324,7 +370,14 @@ async function issuePorosQuote(params: QuoteIssueParams): Promise<{
       poolAddress: route.poolAddress,
       feeTierBps: route.feeTierBps,
       sources: route.sources,
-      note: "Executable venue route from the Poros fallback router (relayer lane could not fill). No Skia maker order exists for this quote; execute against the venue directly. The route block names the exact venue-side contracts that answered.",
+      // Evidence pack (2026-12-04): every probe read was PINNED to this
+      // block, so re-running the probes at it reproduces the evidence.
+      // degraded=true means the best-pool comparison was incomplete (a tier
+      // was unreachable).
+      blockNumber: route.blockNumber,
+      degraded: route.degraded,
+      probes: route.probes,
+      note: "Executable venue route from the Poros fallback router (relayer lane could not fill). No Skia maker order exists for this quote; execute against the venue directly. The route block names the exact venue-side contracts that answered, the anchor block every probe read was pinned to, and the per-tier probe evidence (degraded=true: at least one tier was unreachable — the comparison was incomplete).",
     },
   };
 

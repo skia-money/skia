@@ -52,7 +52,7 @@ export interface ChainMeta {
    *  robinhood still carries its TESTNET id (46630) here because the settlement
    *  + alias lane remains testnet pre-mainnet-integration (R4-26); flipping the
    *  emitted value to 4663 is a queued, operator-owned payload correction.
-   *  Use WalletSummary.settlementNetwork.chainIdNumeric as the SSOT. */
+ *  Use WalletSummary.settlementNetwork.chainIdNumeric as the SSOT. */
   chainIdNumeric: number;
   explorer: string;
   /** "live" = a canonical testnet deployment exists (8 chains since v0.4.5 —
@@ -87,7 +87,7 @@ export const CHAINS: Record<ChainId, ChainMeta> = {
   // DORMANT — no deployment, no testing, not Phase 1 (operator decision 2026-11-13).
   taiko: { name: "Taiko", chainIdNumeric: 167000, explorer: "taikoscan", status: "dormant", settlementChainIdNumeric: null },
   bsc: { name: "BNB Chain", chainIdNumeric: 56, explorer: "bscscan", status: "dormant", settlementChainIdNumeric: null },
-  polygon: { name: "Polygon", chainIdNumeric: 137, explorer: "polygonscan", status: "dormant", settlementChainIdNumeric: null },
+  polygon: { name: "Polygon", chainIdNumeric: 137, explorer: "polyscan", status: "dormant", settlementChainIdNumeric: null },
   // hyperevm (v0.4.5): STAGED, not deployed — dormant by registry semantics. Mainnet id 999
   // probe-verified (rpc.hyperliquid.xyz/evm); testnet 998 desk-verified, pre-furnished
   // (EntryPoint v0.7 + all three CREATE2 proxies); deployment pre-verified in simulation.
@@ -268,9 +268,34 @@ export interface UnsignedIntent {
   signatureType: number; // 0 = EIP-712
 }
 
-/** Poros fallback-route detail (additive, 2026-12-03). Present on QuoteResponse
- *  only when routeSource names a non-relayer lane; token addresses are the
- *  RESOLVED venue-side contracts so a caller never guesses which USDC answered. */
+/** One probe row of the route-decision evidence pack (additive, 2026-12-04).
+ *  Every tier the adapter checks lands here with its outcome AT the anchor
+ *  block, so the fallback decision is reproducible and auditable. */
+export interface PorosRouteProbe {
+  /** Which read the row records: pool discovery or the venue quote call. */
+  stage: "discovery" | "quote";
+  /** Fee tier probed, TRUE bps. */
+  feeTierBps: number;
+  /** Pool probed (null when discovery could not resolve one). */
+  pool: string | null;
+  /** Verified outcome at the anchor block — or "unreachable" when the probe
+   *  failed for transport/state reasons and the answer is UNKNOWN. */
+  outcome:
+    | "liquid"
+    | "no_pool"
+    | "zero_liquidity"
+    | "quoted"
+    | "zero_quote"
+    | "reverted"
+    | "unreachable";
+  /** Short reason string for non-clear outcomes (revert data / transport error). */
+  detail?: string;
+}
+
+/** Poros fallback-route detail (additive, 2026-12-03; evidence fields 2026-12-04).
+ *  Present on QuoteResponse only when routeSource names a non-relayer lane;
+ *  token addresses are the RESOLVED venue-side contracts so a caller never
+ *  guesses which USDC answered. */
 export interface PorosRoute {
   /** Adapter that produced the route ("uniswap-v3" = adapter #1). */
   adapter: string;
@@ -285,6 +310,15 @@ export interface PorosRoute {
   feeTierBps: number | null;
   /** Where the quoted addresses came from (documentation pins, never invented). */
   sources: string[];
+  /** Anchor block (2026-12-04): every probe read was PINNED to it — re-probing
+   *  at this block must reproduce the evidence. Absent on pre-2026-12-04 rows. */
+  blockNumber?: number;
+  /** true (2026-12-04) = at least one tier probe was "unreachable"
+   *  (transport-class): the best-pool comparison was INCOMPLETE even though a
+   *  route was found. Absent/false = every probe completed. */
+  degraded?: boolean;
+  /** Per-tier probe evidence — the fallback-decision evidence pack. */
+  probes?: PorosRouteProbe[];
   note: string;
 }
 
