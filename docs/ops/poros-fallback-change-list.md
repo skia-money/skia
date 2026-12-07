@@ -125,20 +125,28 @@ s1-unichain-v3-quote-probe.mjs, s1-codehash-pins.mjs.
 
 ## 7. SetPay exchange follow-up (2026-12-04): lane-honest failure semantics + block-anchored probe evidence
 
-Uniswap relayed a response to FEEDBACK.md from SetPay (via Nasi). Their three
-classes for quote-path ambiguity — (1) coverage/config, (2) liquidity,
-(3) transport — plus two concrete asks: pin the block the probe ran at, and
-never treat a transport timeout as "no route" (double-execution risk once
-execution exists; reconcile nonce/receipt + idempotency key before a second
-attempt). Their question: does Poros re-probe coverage per quote, or cache
-the matrix with a TTL? Answer (and now the recorded truth): **per-quote, no
-cache** — every `quote()` re-runs getPool across the four tiers, liquidity
-per pool, QuoterV2 per candidate at ONE pinned block; the only memoization
-is the viem client per venue chain. A stale "pool is fine" would be a lie in
-the response.
+SetPay (Uniswap team) responded to FEEDBACK.md; the exchange was relayed in
+by Nasi (Skia team). Their three classes for quote-path ambiguity —
+(1) coverage/config, (2) liquidity, (3) transport — plus two concrete asks:
+pin the block the probe ran at, and never treat a transport timeout as
+"no route" (double-execution risk once execution exists; reconcile
+nonce/receipt + idempotency key before a second attempt). Their question:
+does Poros re-probe coverage per quote, or cache the matrix with a TTL?
+Answer (and now the recorded truth): **per-quote, no cache** — every
+`quote()` re-runs getPool across the four tiers, liquidity per pool, QuoterV2
+per candidate at ONE pinned block; the only memoization is the viem client
+per venue chain. A stale "pool is fine" would be a lie in the response.
 
 Both defects the exchange surfaced were present in our own router and are
-fixed at the source (commits 5283fec, 88f88c4, b8b9734):
+fixed at the source (commits 5283fec, 88f88c4, b8b9734).
+
+Qwen's independent triage (written before this round landed) prescribed
+exactly three fixes — split the error classes (UPSTREAM_UNREACHABLE vs
+NO_ROUTE), pin the block, record per-tier outcomes — and all three landed in
+this round; verdict: already-shipped. One deliberate refinement: a degraded
+route still SHIPS (degraded: true + the excluded tier named in probes[])
+rather than being suppressed — honest-but-partial beats a fabricated failure.
+The reply now lives in FEEDBACK.md (Response to SetPay, 2026-12-07).
 
 **Defect 1 — transport failures read as verified absences.** Both adapter
 catch blocks skipped the tier on ANY error: an RPC hiccup silently removed a
