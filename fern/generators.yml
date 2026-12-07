@@ -1,0 +1,22 @@
+# SDKs are generated from the committed SSOT spec (docs/mvp-spec-v0.4.7.yaml)
+# — pointed at in place, never copied: no duplicate source of truth.
+# Never generate in pull-request CI; run `fern generate --local --group sdk`
+# desk-side (mirrors the pimabill/billing convention).
+api:
+  specs:
+    - openapi: ../docs/mvp-spec-v0.4.7.yaml
+
+default-group: sdk
+
+groups:
+  sdk:
+    generators:
+      # PROVISIONAL PIN — resolved for the eval, not yet generate-verified.
+      # TypeScript SDK mirrors the handwritten packages/skia-sdk for comparison.
+      - name: fernapi/fern-typescript-sdk
+        version: 3.48.2
+        output:
+          location: local-file-system
+          path: ../sdks/fern-typescript
+        config:
+          namespaceExport: SkiaAPI
