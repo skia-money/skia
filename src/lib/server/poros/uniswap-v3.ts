@@ -3,11 +3,31 @@
  * proven live on Unichain Sepolia, 2026-12-03).
  *
  * How a quote is produced (read-only, eth_call only):
+ *   0. client.getBlockNumber() — the ANCHOR: every later read is PINNED to
+ *      (latest - 2) at quote start, so re-running the probes at that block
+ *      must reproduce the evidence (reproducible fallback decision,
+ *      2026-12-04). The 2-block lag keeps the anchor readable on load-balanced
+ *      RPCs (no header-not-found race) while staying fresh for the 90s TTL;
  *   1. factory.getPool(tokenIn, tokenOut, fee) across the configured tiers;
  *   2. skip pools with zero liquidity;
  *   3. QuoterV2.quoteExactInputSingle per surviving pool — the venue's OWN
  *      exact quote, price impact included;
  *   4. best amountOut wins; the response names the pool + fee tier.
+ *
+ * Honest failure semantics (2026-12-04, SetPay/Uniswap feedback round) —
+ * three outcomes, never two:
+ *   - AdapterRoute: every returned number is a live venue read at the anchor
+ *     block, and `probes[]` carries the per-tier evidence. When a transport
+ *     fault left any tier UNKNOWN but a route was still found, the route is
+ *     returned with `degraded: true` — the comparison is honest-but-partial,
+ *     never silently incomplete.
+ *   - null: VERIFIED no route — every probed tier answered on-chain
+ *     (no_pool / zero_liquidity / verified revert / amountOut 0).
+ *   - UpstreamUnreachableError: the venue upstream (RPC) failed and the
+ *     result is UNKNOWN. A transport timeout NEVER launders into a verified
+ *     negative, and an unreachable tier is NEVER silently dropped from the
+ *     best-pool comparison (the exact defect the upstream reviewers flagged,
+ *     fixed at the source).
  *
  * Every address below is pinned to a documented source (the Uniswap docs
  * repository); nothing is invented. Contract "fee" units are hundredths of a
@@ -15,10 +35,12 @@
  */
 import { createPublicClient, defineChain, http, parseAbi, type Chain, type PublicClient } from "viem";
 import {
-  AdapterChainConfig,
-  AdapterRoute,
-  AdapterToken,
-  RouteAdapter,
+  type AdapterChainConfig,
+  type AdapterRoute,
+  type AdapterRouteProbe,
+  type AdapterToken,
+  type RouteAdapter,
+  UpstreamUnreachableError,
 } from "@/lib/server/poros/route-adapter";
 import type { ChainId } from "@/lib/wallet-types";
 
@@ -31,6 +53,50 @@ const QUOTER_ABI = parseAbi([
 /** Uniswap v3 contract fee units (hundredths of a bip) → true bps. */
 function feeUnitToBps(feeUnits: number): number {
   return feeUnits / 100;
+}
+
+/**
+ * Verified on-chain revert? Walks the viem error cause chain for the revert
+ * markers (ContractFunctionRevertedError / ExecutionRevertedError). EVERYTHING
+ * else — timeouts, HTTP 5xx, connection faults, decode errors — is UNKNOWN:
+ * unknown must never read as a verified negative (the SetPay transport-vs-
+ * liquidity rule).
+ */
+function isVerifiedRevert(err: unknown): boolean {
+  let cur: unknown = err;
+  for (let depth = 0; cur && depth < 8; depth++) {
+    const e = cur as { name?: string; cause?: unknown };
+    if (
+      e.name === "ContractFunctionRevertedError" ||
+      e.name === "ExecutionRevertedError" ||
+      e.name === "RevertedError"
+    ) {
+      return true;
+    }
+    cur = e.cause;
+  }
+  return false;
+}
+
+/** Short single-line reason for probe evidence (error name + message, capped). */
+function summarizeError(err: unknown): string {
+  const e = err as { name?: string; shortMessage?: string; message?: string };
+  const text = (e?.shortMessage ?? e?.message ?? String(err)).replace(/\s+/g, " ").trim();
+  return `${e?.name ?? "Error"}: ${text.length > 180 ? `${text.slice(0, 177)}...` : text}`;
+}
+
+/**
+ * One same-origin retry for transport-class failures (SetPay rule: retry
+ * before declaring the result unknown). A verified on-chain revert is final —
+ * retrying cannot change it.
+ */
+async function readWithRetry<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (isVerifiedRevert(err)) throw err;
+    return await fn();
+  }
 }
 
 interface UniswapChainConfig extends AdapterChainConfig {
@@ -132,59 +198,162 @@ export class UniswapV3Adapter implements RouteAdapter {
     const client = clientFor(cfg);
     const ZERO = "0x0000000000000000000000000000000000000000";
 
+    // 0. The ANCHOR block. Every read below is PINNED to it: re-running these
+    // reads at this block must answer the same things the quote answered —
+    // the evidence pack is reproducible by construction. latest-2 keeps the
+    // anchor readable on load-balanced RPCs (no header-not-found race) while
+    // staying fresh for the 90s quote TTL.
+    let anchorBlock: bigint;
+    try {
+      const latest = await readWithRetry(() => client.getBlockNumber());
+      anchorBlock = latest > 2n ? latest - 2n : latest;
+    } catch (err) {
+      throw new UpstreamUnreachableError({
+        venueChainIdNumeric: cfg.venueChainIdNumeric,
+        stage: "anchor:getBlockNumber",
+        detail: summarizeError(err),
+        cause: err,
+      });
+    }
+    const blockNumber = Number(anchorBlock);
+    const probes: AdapterRouteProbe[] = [];
+
     // 1-2. discover liquid pools across the configured tiers
     const candidates: { pool: string; feeUnits: number }[] = [];
     for (const feeUnits of cfg.feeTiers) {
+      const feeBps = feeUnitToBps(feeUnits);
+      let pool: string;
       try {
-        const pool = await client.readContract({
-          address: cfg.factory as `0x${string}`,
-          abi: FACTORY_ABI,
-          functionName: "getPool",
-          args: [tokenIn.address as `0x${string}`, tokenOut.address as `0x${string}`, feeUnits],
+        pool = await readWithRetry(() =>
+          client.readContract({
+            address: cfg.factory as `0x${string}`,
+            abi: FACTORY_ABI,
+            functionName: "getPool",
+            args: [tokenIn.address as `0x${string}`, tokenOut.address as `0x${string}`, feeUnits],
+            blockNumber: anchorBlock,
+          })
+        );
+      } catch (err) {
+        // UNKNOWN, never "pool missing": factory.getPool answers 0x0 for an
+        // absent pool, so a throw here is transport/state. The probe is
+        // recorded and the outcome decision happens once EVERY tier is probed
+        // — an unreachable tier is never silently dropped from the comparison.
+        probes.push({
+          stage: "discovery",
+          feeTierBps: feeBps,
+          pool: null,
+          outcome: "unreachable",
+          detail: summarizeError(err),
         });
-        if (pool === ZERO) continue;
-        const liquidity = await client.readContract({
-          address: pool as `0x${string}`,
-          abi: POOL_ABI,
-          functionName: "liquidity",
-        });
-        if (liquidity === 0n) continue;
-        candidates.push({ pool, feeUnits });
-      } catch {
-        // a chain RPC hiccup on one tier must not kill the quote — skip the tier
         continue;
       }
+      if (pool === ZERO) {
+        probes.push({ stage: "discovery", feeTierBps: feeBps, pool: null, outcome: "no_pool" });
+        continue;
+      }
+      let liquidity: bigint;
+      try {
+        liquidity = await readWithRetry(() =>
+          client.readContract({
+            address: pool as `0x${string}`,
+            abi: POOL_ABI,
+            functionName: "liquidity",
+            blockNumber: anchorBlock,
+          })
+        );
+      } catch (err) {
+        probes.push({
+          stage: "discovery",
+          feeTierBps: feeBps,
+          pool,
+          outcome: "unreachable",
+          detail: summarizeError(err),
+        });
+        continue;
+      }
+      if (liquidity === 0n) {
+        probes.push({ stage: "discovery", feeTierBps: feeBps, pool, outcome: "zero_liquidity" });
+        continue;
+      }
+      probes.push({ stage: "discovery", feeTierBps: feeBps, pool, outcome: "liquid" });
+      candidates.push({ pool, feeUnits });
     }
-    if (candidates.length === 0) return null;
 
     // 3-4. the venue's own exact quote per pool; best amountOut wins
     let best: { out: bigint; pool: string; feeUnits: number } | null = null;
     for (const candidate of candidates) {
+      const feeBps = feeUnitToBps(candidate.feeUnits);
       try {
-        const result = (await client.readContract({
-          address: cfg.quoterV2 as `0x${string}`,
-          abi: QUOTER_ABI,
-          functionName: "quoteExactInputSingle",
-          args: [
-            {
-              tokenIn: tokenIn.address as `0x${string}`,
-              tokenOut: tokenOut.address as `0x${string}`,
-              amountIn: input.amountInRaw,
-              fee: candidate.feeUnits,
-              sqrtPriceLimitX96: 0n,
-            },
-          ],
-        })) as readonly [bigint, bigint, number, bigint];
+        const result = (await readWithRetry(() =>
+          client.readContract({
+            address: cfg.quoterV2 as `0x${string}`,
+            abi: QUOTER_ABI,
+            functionName: "quoteExactInputSingle",
+            args: [
+              {
+                tokenIn: tokenIn.address as `0x${string}`,
+                tokenOut: tokenOut.address as `0x${string}`,
+                amountIn: input.amountInRaw,
+                fee: candidate.feeUnits,
+                sqrtPriceLimitX96: 0n,
+              },
+            ],
+            blockNumber: anchorBlock,
+          })
+        )) as readonly [bigint, bigint, number, bigint];
         const out = result[0];
-        if (out > 0n && (!best || out > best.out)) {
+        if (out === 0n) {
+          // A liquid pool that cannot fill this size — a verified
+          // liquidity-class negative, recorded with fee tier + block
+          // (the SetPay "record fee tier + block number" ask).
+          probes.push({ stage: "quote", feeTierBps: feeBps, pool: candidate.pool, outcome: "zero_quote" });
+          continue;
+        }
+        probes.push({ stage: "quote", feeTierBps: feeBps, pool: candidate.pool, outcome: "quoted" });
+        if (!best || out > best.out) {
           best = { out, pool: candidate.pool, feeUnits: candidate.feeUnits };
         }
-      } catch {
-        // thin/one-sided pool reverts the simulation — skip it honestly
+      } catch (err) {
+        if (isVerifiedRevert(err)) {
+          // Thin/one-sided pool reverts the simulation — a verified negative
+          // for THIS pool at THIS block, honestly recorded, never silent.
+          probes.push({
+            stage: "quote",
+            feeTierBps: feeBps,
+            pool: candidate.pool,
+            outcome: "reverted",
+            detail: summarizeError(err),
+          });
+        } else {
+          probes.push({
+            stage: "quote",
+            feeTierBps: feeBps,
+            pool: candidate.pool,
+            outcome: "unreachable",
+            detail: summarizeError(err),
+          });
+        }
         continue;
       }
     }
-    if (!best) return null;
+
+    // Outcome decision, made ONCE every probe is recorded:
+    //   route + no unreachable probes → clean route;
+    //   route + some unreachable      → route with degraded=true (honest-but-partial);
+    //   no route + some unreachable   → UpstreamUnreachableError (result UNKNOWN);
+    //   no route, all verified        → null (the honest NO_ROUTE answer).
+    const degraded = probes.some((p) => p.outcome === "unreachable");
+    if (!best) {
+      if (degraded) {
+        const unreachable = probes.filter((p) => p.outcome === "unreachable");
+        throw new UpstreamUnreachableError({
+          venueChainIdNumeric: cfg.venueChainIdNumeric,
+          stage: "probes",
+          detail: `${unreachable.length}/${probes.length} tier probe(s) unreachable at block ${blockNumber} (first: ${unreachable[0].detail ?? "unknown error"}); no tier produced a verified route — result UNKNOWN, not NO_ROUTE.`,
+        });
+      }
+      return null;
+    }
 
     return {
       adapter: this.name,
@@ -194,6 +363,9 @@ export class UniswapV3Adapter implements RouteAdapter {
       amountOutRaw: best.out,
       poolAddress: best.pool,
       feeTierBps: feeUnitToBps(best.feeUnits),
+      blockNumber,
+      probes,
+      degraded,
       sources: cfg.sources,
     };
   }

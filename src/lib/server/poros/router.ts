@@ -6,11 +6,18 @@
  * (mock CoW for AC-F303-03, 1inch later) is a one-line addition here — zero
  * changes to core quote logic.
  *
- * Honest failure semantics: a route that cannot be verified on-chain is NOT a
- * route. findPorosRoute returns null and the caller keeps its pre-Poros
- * behavior (relayer lane or the honest DB-simulated quote).
+ * Lane-honest failure semantics (2026-12-04): a route that cannot be verified
+ * on-chain is NOT a route — and an adapter that cannot REACH the venue is NOT
+ * a verified no-route. findPorosRoute returns null only for a verified
+ * absence; an unreachable upstream (or an unexpected adapter fault) throws
+ * UpstreamUnreachableError so the caller can answer UNKNOWN (retryable)
+ * instead of a laundered NO_ROUTE.
  */
-import type { AdapterRoute, RouteAdapter } from "@/lib/server/poros/route-adapter";
+import {
+  type AdapterRoute,
+  type RouteAdapter,
+  UpstreamUnreachableError,
+} from "@/lib/server/poros/route-adapter";
 import { UniswapV3Adapter } from "@/lib/server/poros/uniswap-v3";
 import type { ChainId } from "@/lib/wallet-types";
 
@@ -42,7 +49,15 @@ export function porosTokenDecimals(chainId: ChainId, symbol: string): number | n
   return adapter ? adapter.tokenDecimals(chainId, symbol) : null;
 }
 
-/** Resolve the best executable venue route across adapters, or null. */
+/**
+ * Resolve the best executable venue route across adapters. Three outcomes,
+ * never two:
+ *   - AdapterRoute — verified route (block-anchored probe evidence attached);
+ *   - null         — VERIFIED no route (the adapter completed its probes);
+ *   - throws UpstreamUnreachableError — result UNKNOWN. An unexpected adapter
+ *     fault is WRAPPED into it too, never laundered into null: a broken
+ *     adapter must not read as "no route exists".
+ */
 export async function findPorosRoute(input: {
   chainId: ChainId;
   tokenIn: string;
@@ -54,8 +69,20 @@ export async function findPorosRoute(input: {
   try {
     return await adapter.quote(input);
   } catch (err) {
-    // An adapter failure is an honest no-route, never a fabricated price.
+    if (err instanceof UpstreamUnreachableError) {
+      // Result UNKNOWN — propagate; never launder into NO_ROUTE.
+      console.error(
+        `[poros] adapter ${adapter.name} upstream unreachable on ${input.chainId} (${err.stage}): ${err.detail}`
+      );
+      throw err;
+    }
     console.error(`[poros] adapter ${adapter.name} failed on ${input.chainId}:`, err);
-    return null;
+    throw new UpstreamUnreachableError({
+      stage: "adapter",
+      detail: `adapter ${adapter.name} threw an unexpected fault: ${
+        err instanceof Error ? err.message : String(err)
+      } — result UNKNOWN, not a verified no-route.`,
+      cause: err,
+    });
   }
 }
