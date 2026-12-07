@@ -212,3 +212,15 @@ QuoteResponse schema needs the route block's new optional fields
 (`blockNumber`, `degraded`, `probes`). SDK/MCP surfaces need no change for
 this round (the MCP error shape is code-string typed; additive route fields
 pass through).
+
+Type-verification (2026-12-07): `tsc --noEmit` over the round window
+(c1fc55a → d60ecc4) reports an IDENTICAL error set before and after — the
+lane-honest round introduces ZERO type errors on the shipped tree. The 58
+remaining diagnostics are pre-existing drift outside the Poros lane: missing
+devDeps in deployments/proxy + examples/websocket, bun-isms (ImportMeta.dir,
+.ts-extension imports) in mini-services/mcp-server and scripts/, and 8 legacy
+src/ sites (registry-route ChainId, session-key policy arg, webhooks-card
+events, smart-account bigint x3, invoice-rest, payment-intent comparison) —
+all live outside the six files this round touched. Method note: checked out
+at 5283fec^ and at origin/main in scratch worktrees, hard-linked node_modules,
+diffed the sorted full diagnostic sets byte-for-byte.
