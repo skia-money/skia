@@ -318,9 +318,19 @@ exposure. Numeric value and config surface: set at F-304 scoping (TBD).
 1. This commit — AC-F304-a/b recorded as design intent. Chunk 1, DONE
    2026-12-07.
 2. `anchorLagBlocks` advisory on the `route` block — additive OPTIONAL
-   field computed at quote time (current head − anchor), no behavior change;
-   the executor acts on it, the server does not gate on it. Advisory
-   precursory to AC-F304-a until F-304 ships.
+   field computed at quote time: venue-head re-read at probe-sweep
+   completion minus the anchor — how far the pin had drifted by the time
+   the evidence pack was complete (the per-quote drift calibration
+   AC-F304-a's head-relative threshold will be compared against at
+   execution). No behavior change: the executor acts on it, the server
+   does not gate on it; absent when the advisory re-read failed or came
+   back non-positive (a lagging RPC node is omitted, never clamped into a
+   fabricated 0 — the route stands on its own anchor evidence). Costs one
+   additional read-only eth_call per successful venue route; relayer
+   responses byte-identical to before. Advisory precursory to AC-F304-a
+   until F-304 ships. Chunk 2, DONE 2026-12-07 (branch
+   poros/anchor-lag-advisory; the unit-test line hands to the v0.4.8 spec
+   round per the chunk-1 sandbox note).
 3. `scripts/poros-probe.ts` — tracked CLI
    (`--chain --tokenIn --tokenOut --amountIn [--block]`) printing the
    evidence pack; closes the untracked-probe gap (§4 "tool-results/ desk

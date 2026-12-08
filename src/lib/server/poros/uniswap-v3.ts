@@ -38,7 +38,6 @@ import {
   type AdapterChainConfig,
   type AdapterRoute,
   type AdapterRouteProbe,
-  type AdapterToken,
   type RouteAdapter,
   UpstreamUnreachableError,
 } from "@/lib/server/poros/route-adapter";
@@ -355,6 +354,26 @@ export class UniswapV3Adapter implements RouteAdapter {
       return null;
     }
 
+    // Advisory lag (2026-12-07, precursory to AC-F304-a): re-read the venue
+    // head after the probe sweep and report how far the anchor sits behind
+    // it — the per-quote drift calibration the F-304 executor will need
+    // (AC-F304-a's threshold is head-relative; this is the same quantity,
+    // measured at quote time). ADVISORY ONLY: nothing gates on it, and a
+    // failed advisory read ships a missing field, never an error — the route
+    // result stands on its own anchor evidence. A non-positive advisory (a
+    // lagging node behind the load balancer) is omitted, never clamped into
+    // a fabricated 0.
+    let anchorLagBlocks: number | undefined;
+    try {
+      const postSweepHead = await readWithRetry(() => client.getBlockNumber());
+      const lag = Number(postSweepHead) - blockNumber;
+      if (Number.isFinite(lag) && lag >= 0) anchorLagBlocks = lag;
+    } catch (err) {
+      console.error(
+        `[poros] anchorLagBlocks advisory unavailable on ${input.chainId}: ${summarizeError(err)}`
+      );
+    }
+
     return {
       adapter: this.name,
       venueChainIdNumeric: cfg.venueChainIdNumeric,
@@ -364,6 +383,7 @@ export class UniswapV3Adapter implements RouteAdapter {
       poolAddress: best.pool,
       feeTierBps: feeUnitToBps(best.feeUnits),
       blockNumber,
+      anchorLagBlocks,
       probes,
       degraded,
       sources: cfg.sources,
