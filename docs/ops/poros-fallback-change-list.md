@@ -325,7 +325,16 @@ exposure. Numeric value and config surface: set at F-304 scoping (TBD).
    (`--chain --tokenIn --tokenOut --amountIn [--block]`) printing the
    evidence pack; closes the untracked-probe gap (§4 "tool-results/ desk
    scratch") and makes the §7 reproducibility claim literally runnable; also
-   the vehicle for sharing probe packs with Uniswap.
+   the vehicle for sharing probe packs with Uniswap. Chunk 3, DONE
+   2026-12-08: read-only CLI over the PUBLIC router entry `findPorosRoute`
+   (poros/router.ts) — no core file touched, no registry rows,
+   `spec:check-drift` unaffected. Output: one JSON evidence pack on stdout
+   with the three-state outcome (route | no_route | unknown), exit codes
+   0/0/1 mirroring the adapter contract (§7); `--block` is an expected-anchor
+   cross-check reported as `anchorCheck` — ADVISORY, not a pin: the adapter
+   pins its reads to latest-2 internally (poros/uniswap-v3.ts), so a true
+   at-block re-run would need an adapter pin parameter (recorded as a
+   possible later extension, deliberately not built in this chunk).
 4. v0.4.8 spec round — per §6, plus the QuoteResponse schema gains
    blockNumber/degraded/probes (+ anchorLagBlocks from chunk 2).
 5. F-304 proper — dual-path settle with AC-F304-a/b as acceptance criteria;
