@@ -38,6 +38,7 @@ import {
   type AdapterChainConfig,
   type AdapterRoute,
   type AdapterRouteProbe,
+  type AdapterToken,
   type RouteAdapter,
   UpstreamUnreachableError,
 } from "@/lib/server/poros/route-adapter";
