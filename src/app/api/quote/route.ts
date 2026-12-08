@@ -182,7 +182,15 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     const chain = (err as { chainError?: ChainError }).chainError;
     if (chain) return errorResponse(chain.status, chain.code, chain.message, { retryable: chain.retryable, headers });
-    throw err;
+    // Lane-honest contract (2026-12-07): the quote plane never answers with
+    // an empty-body 500. A residual unexpected fault (db, crypto, fs —
+    // anything outside the ChainError taxonomy) is surfaced as typed JSON
+    // and logged server-side, so callers branch on a code instead of a
+    // blank 500. Registered pair: (500, INTERNAL).
+    console.error("[quote] unexpected fault while issuing quote:", err);
+    return errorResponse(500, "INTERNAL", "Quote issuance failed unexpectedly; the fault is logged server-side.", {
+      headers,
+    });
   }
 }
 
@@ -261,7 +269,15 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     const chain = (err as { chainError?: ChainError }).chainError;
     if (chain) return errorResponse(chain.status, chain.code, chain.message, { retryable: chain.retryable, headers });
-    throw err;
+    // Lane-honest contract (2026-12-07): the quote plane never answers with
+    // an empty-body 500. A residual unexpected fault (db, crypto, fs —
+    // anything outside the ChainError taxonomy) is surfaced as typed JSON
+    // and logged server-side, so callers branch on a code instead of a
+    // blank 500. Registered pair: (500, INTERNAL).
+    console.error("[quote] unexpected fault while issuing quote:", err);
+    return errorResponse(500, "INTERNAL", "Quote issuance failed unexpectedly; the fault is logged server-side.", {
+      headers,
+    });
   }
   const { response, usdIn } = issued;
   await bumpTierAfterPaidQuote(bearer, usdIn);
