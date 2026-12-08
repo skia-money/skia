@@ -1,6 +1,6 @@
 # Poros fallback router — wire change list (round-14 pending)
 
-Date: 2026-12-03 (§7 update: 2026-12-04). Owner: z.ai build, operator approval pending. Status: implemented in code, pending spec round.
+Date: 2026-12-03 (§7 update: 2026-12-04; §8: 2026-12-07). Owner: z.ai build, operator approval pending. Status: implemented in code, pending spec round.
 
 This is the in-band record for the Poros fallback router (PRD F-303) and the
 Unichain Sepolia wiring (PRD F-302). Per house rules these are ADDITIVE wire
@@ -232,3 +232,106 @@ events, smart-account bigint x3, invoice-rest, payment-intent comparison) —
 all live outside the six files this round touched. Method note: checked out
 at 5283fec^ and at origin/main in scratch worktrees, hard-linked node_modules,
 diffed the sorted full diagnostic sets byte-for-byte.
+
+## 8. F-304 dual-path settle — design-intent acceptance criteria (2026-12-07, NOT SHIPPED)
+
+Nomenclature: the venue-execution work — executing a venue route through the
+API, i.e. the relayer submits the venue swap (named in §5 first bullet) — is
+**F-304 (dual-path settle)**. Per the war-room relay of 2026-12-07 it is the
+planned execution leg shown in the submitted demo video and is now the
+priority because Unichain is Skia's first mainnet target. All F-304 commits,
+doc headings and acceptance-criteria IDs carry the F-304 label so the war
+room tracks one thread.
+
+Everything in this section is DESIGN INTENT — recorded from the
+2026-12-07 SetPay/Qwen exchange. Nothing here is implemented, registered, or
+on the wire: no code, no error-registry rows, no schema fields. The only
+shipped artifact of this round is this record (CLAIM-1: every sentence below
+either cites ground truth or is marked design intent).
+
+**Correction recorded (Qwen triage, 2026-12-07): a commit-time head-lag
+guard would be dead code today.** Ground truth: venue routes never reach the
+commit/reveal rail — the rail declines them (§5 second bullet);
+`unsignedIntent` is null and `signerWallet` is the zero address on every
+venue-route response (§2); and `/api/reveal` structurally requires a bound
+relayer-signed quote ("No signed quote is bound to this commitment",
+src/app/api/reveal/route.ts). So the head-lag check lives at F-304
+EXECUTION, not at commit. The interim advisory (chunk 2 below) is computed
+at quote time and is advisory-only: the executor acts on it; the server does
+not gate on it.
+
+### AC-F304-a — head-relative anchor re-validation (DESIGN INTENT)
+
+At venue execution (F-304), before submitting the venue transaction:
+re-read the current venue-chain head and compare it against the quote's
+stored anchor `route.blockNumber` (the latest-2 pin recorded at quote time,
+§7). When the lag exceeds a stated threshold, REFUSE to execute and require
+a re-quote, answering a NEW retryable error code distinct from both
+`QUOTE_EXPIRED` (wall-clock commitment deadline, live) and `NO_ROUTE`
+(verified absence, live). Proposed name — subject to the registry
+convention at implementation and NOT yet registered in error-registry.ts:
+`ANCHOR_STALE` (503, retryable).
+
+- The threshold is expressed in BOTH blocks and seconds, configured per
+  chain. Block counts alone are misleading across chains with different
+  block cadences (Qwen triage note, 2026-12-07; the relayed Unichain cadence
+  estimate is ~1s — measured per-chain values are to be pinned at F-304
+  scoping, not asserted here).
+- Rationale (verified against main, 2026-12-07): freshness today is a
+  wall-clock bound enforced at four stations — the maker signature is minted
+  at quote time with the expiry baked in (quote-service.ts
+  `buildSignedOrder(expirySeconds)`); commit binds `commitmentExpiry ==
+  quote.expiry` and rejects expired quotes (api/commit/route.ts
+  `QUOTE_EXPIRED`/`expiryMatches`); the SV-2 reveal claim folds
+  `revealDeadline > now` into the once-only gate (api/reveal/route.ts); and
+  SwapERC20 re-enforces `EXPIRY_PASSED` on-chain (chain/settlement.ts
+  `mapRevert`). What is NOT re-validated anywhere is the anchor block
+  against current head — within the 90s TTL the latest-2 pin can lag the
+  execution block on a fast chain. AC-F304-a closes exactly that axis, at
+  the only point where a guard is live code (F-304 execution).
+
+### AC-F304-b — degraded evidence as policy input (DESIGN INTENT — forward invariant until F-304 lands)
+
+A `degraded: true` quote authorizes a REDUCED ceiling for the pair; lifting
+the ceiling requires a NON-degraded quote for the same
+(chain, tokenIn, tokenOut). The cap is a **fixed dust bound**, not a
+fraction-of-normal — recorded decision, rationale: degraded semantics mean
+the CHOSEN pool was fully verified at the anchor and only the best-pool
+COMPARISON was incomplete (§7; the outcome decision in
+poros/uniswap-v3.ts), so the residual risk is price-optimality, not
+executability; and a fraction-of-normal cap needs a "normal" baseline that
+fallback-only symbols (e.g. WETH pairs on unichain, §2) have no history for
+at boot, while a fixed dust bound needs no baseline and bounds absolute
+exposure. Numeric value and config surface: set at F-304 scoping (TBD).
+
+- Scope: the cap gates AUTHORIZATION at execution (and any future
+  server-side execution or conversion-book feed), never quote issuance —
+  quotes stay honest; the ceiling governs what evidence may authorize, not
+  what it reports.
+- Why this is forward-only today (ground truth): nothing server-side is
+  authorized by degraded evidence — venue routes carry no maker signature
+  (AC-F303-01, §2) and the rail declines them (§5), so there is nothing for
+  a cap to cap until F-304 creates an execution path.
+
+### Chunk plan (war-room tracking; each chunk = named deliverable + AC ID + commit + a change-list line)
+
+1. This commit — AC-F304-a/b recorded as design intent. Chunk 1, DONE
+   2026-12-07.
+2. `anchorLagBlocks` advisory on the `route` block — additive OPTIONAL
+   field computed at quote time (current head − anchor), no behavior change;
+   the executor acts on it, the server does not gate on it. Advisory
+   precursory to AC-F304-a until F-304 ships.
+3. `scripts/poros-probe.ts` — tracked CLI
+   (`--chain --tokenIn --tokenOut --amountIn [--block]`) printing the
+   evidence pack; closes the untracked-probe gap (§4 "tool-results/ desk
+   scratch") and makes the §7 reproducibility claim literally runnable; also
+   the vehicle for sharing probe packs with Uniswap.
+4. v0.4.8 spec round — per §6, plus the QuoteResponse schema gains
+   blockNumber/degraded/probes (+ anchorLagBlocks from chunk 2).
+5. F-304 proper — dual-path settle with AC-F304-a/b as acceptance criteria;
+   scoped separately with its own PRD section; sequenced only after 1–4.
+
+House rules unchanged: additive-only wire (deprecate, never remove);
+CLAIM-1 — every declarative sentence carries a ground-truth cite or is
+marked design-intent. In this section, cites point at §2/§5/§7 and named
+source files; every sentence describing future behavior is design intent.
