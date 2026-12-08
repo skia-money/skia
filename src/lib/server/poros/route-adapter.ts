@@ -120,6 +120,14 @@ export interface AdapterRoute {
   /** Anchor block: EVERY probe read was PINNED to it. Re-running the probes at
    *  this block must reproduce the evidence (reproducible fallback decision). */
   blockNumber: number;
+  /** Advisory (2026-12-07, precursory to AC-F304-a): venue head re-read at
+   *  probe-sweep completion minus the anchor — how far the pin had drifted by
+   *  the time the evidence pack was complete. ADVISORY ONLY: nothing in the
+   *  server gates on it; the F-304 executor consumes it. Absent when the
+   *  advisory re-read failed or came back non-positive (a lagging RPC node is
+   *  omitted, never clamped into a fabricated 0) — the route result stands on
+   *  its own anchor evidence. */
+  anchorLagBlocks?: number;
   /** The route-decision evidence pack: every tier probed with its outcome. */
   probes: AdapterRouteProbe[];
   /** True when at least one probe was "unreachable" — the best-pool comparison

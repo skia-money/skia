@@ -313,6 +313,12 @@ export interface PorosRoute {
   /** Anchor block (2026-12-04): every probe read was PINNED to it — re-probing
    *  at this block must reproduce the evidence. Absent on pre-2026-12-04 rows. */
   blockNumber?: number;
+  /** Advisory (2026-12-07, AC-F304-a precursory): venue head re-read at quote
+   *  completion minus the anchor — how far the pin had drifted by the time the
+   *  evidence pack was complete. ADVISORY ONLY: nothing server-side gates on
+   *  it; the executor (F-304 dual-path settle) consumes it. Absent when the
+   *  advisory read failed or came back non-positive. */
+  anchorLagBlocks?: number;
   /** true (2026-12-04) = at least one tier probe was "unreachable"
    *  (transport-class): the best-pool comparison was INCOMPLETE even though a
    *  route was found. Absent/false = every probe completed. */
@@ -457,7 +463,7 @@ export interface PaymentVerificationRequest {
 export interface PaymentVerification {
   paymentId: string;
   payer: string;
-  amount: string;
+  amount?: string;
   currency: { tokenAddress: string; symbol: string };
   status: "pending" | "confirmed" | "failed";
   timestamp: string;

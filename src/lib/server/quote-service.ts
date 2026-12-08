@@ -311,6 +311,10 @@ async function issuePorosQuote(params: QuoteIssueParams): Promise<{
     // Block-anchored probe evidence (2026-12-04): the anchor block + per-tier
     // probe outcomes make the fallback decision reproducible and auditable.
     blockNumber: route.blockNumber,
+    // Advisory lag (2026-12-07, AC-F304-a precursory): venue head at quote
+    // completion minus the anchor. JSON.stringify drops undefined, so a
+    // failed advisory read is an honest absence in the stored payload.
+    anchorLagBlocks: route.anchorLagBlocks,
     degraded: route.degraded,
     probes: route.probes,
   };
@@ -375,6 +379,11 @@ async function issuePorosQuote(params: QuoteIssueParams): Promise<{
       // degraded=true means the best-pool comparison was incomplete (a tier
       // was unreachable).
       blockNumber: route.blockNumber,
+      // Advisory (2026-12-07, AC-F304-a precursory): venue head re-read at
+      // quote completion minus the anchor. Advisory ONLY — the executor acts
+      // on it, the server never gates on it; JSON serialization drops the
+      // field entirely when the advisory read failed (honest absence).
+      anchorLagBlocks: route.anchorLagBlocks,
       degraded: route.degraded,
       probes: route.probes,
       note: "Executable venue route from the Poros fallback router (relayer lane could not fill). No Skia maker order exists for this quote; execute against the venue directly. The route block names the exact venue-side contracts that answered, the anchor block every probe read was pinned to, and the per-tier probe evidence (degraded=true: at least one tier was unreachable — the comparison was incomplete).",
