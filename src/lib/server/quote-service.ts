@@ -117,7 +117,29 @@ export async function issueQuote(params: QuoteIssueParams): Promise<{
   // be actually settleable through the deployed SwapERC20 + mock contracts),
   // and the relayer's maker inventory must cover the offer BEFORE it is signed.
   if (isChainBacked(params.chainId)) {
-    const net = getNetwork();
+    // Lane-honest (2026-12-07): a settlement-network load failure is an
+    // UNKNOWN result for the backed chain, never a crash. Without the
+    // registry we cannot honestly build an on-chain quote (deployed token
+    // addresses, EIP-712 domain, maker inventory) — answer typed-retryable
+    // and name the rail. Previously the raw fs error escaped this branch and
+    // surfaced as an empty-body HTTP 500 on the backed chain (the quote-plane
+    // twin of Gate 1 / F-1). Registered pair: (503, CHAIN_UNAVAILABLE).
+    let net: ReturnType<typeof getNetwork>;
+    try {
+      net = getNetwork();
+    } catch (err) {
+      const key = (process.env.SKIA_EVM_NETWORK as string | undefined) ?? "local-anvil";
+      const detail = err instanceof Error ? err.message : String(err);
+      console.error(
+        `[quote] settlement network "${key}" unavailable while quoting ${params.chainId}: ${detail}`
+      );
+      throw new ChainError(
+        503,
+        "CHAIN_UNAVAILABLE",
+        `Settlement rail for ${params.chainId} (active network "${key}") is unavailable: ${detail}. The quote result is UNKNOWN, not a verified no-route; retry with backoff.`,
+        true
+      );
+    }
     for (const symbol of [params.tokenIn, params.tokenOut] as string[]) {
       if (!net.tokens[symbol]) {
         throw new ChainError(
