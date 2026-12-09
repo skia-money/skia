@@ -28,7 +28,7 @@ import { parse } from "yaml";
 
 const ROOT = path.resolve(import.meta.dir, "..");
 const BANNED_HOST_RE = /(^|\.)talos\.xyz$/i;
-const ACTIVE_SPEC = path.join(ROOT, "docs", "mvp-spec-v0.4.7.yaml");
+const ACTIVE_SPEC = path.join(ROOT, "docs", "mvp-spec-v0.4.8.yaml");
 const ACTIVE_MCP_SCHEMA = path.join(ROOT, "docs", "mcp-schema-v0.1.3.json");
 const CODE_DIRS = ["src", "scripts", path.join("mini-services", "mcp-server"), path.join("packages", "skia-sdk", "src"), "deployments"];
 const CODE_FILES = ["Caddyfile"];

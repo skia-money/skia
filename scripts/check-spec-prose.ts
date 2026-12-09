@@ -55,7 +55,7 @@ import path from "node:path";
 import { parse } from "yaml";
 
 const ROOT = path.resolve(import.meta.dir, "..");
-const SPEC = path.join(ROOT, "docs", "mvp-spec-v0.4.7.yaml");
+const SPEC = path.join(ROOT, "docs", "mvp-spec-v0.4.8.yaml");
 
 const raw = readFileSync(SPEC, "utf8");
 interface SchemaNode {
@@ -92,7 +92,7 @@ function assertExcludes(hay: string | undefined, needle: string, label: string):
 }
 
 /* ---- version pin ------------------------------------------------------ */
-assert(doc.info?.version === "0.4.7", "info.version is 0.4.7");
+assert(doc.info?.version === "0.4.8", "info.version is 0.4.8");
 
 /* ---- session keys: the central product claim -------------------------- */
 const sessionPath = doc.paths?.["/api/wallets/smart/{address}/session-keys"]?.post as
@@ -439,4 +439,4 @@ if (failures.length > 0) {
   for (const f of failures) console.error(`  ✗ ${f}`);
   process.exit(1);
 }
-console.log(`✓ spec:check-prose — ${passed}/${passed} prose-truth assertions PASS over docs/mvp-spec-v0.4.7.yaml`);
+console.log(`✓ spec:check-prose — ${passed}/${passed} prose-truth assertions PASS over docs/mvp-spec-v0.4.8.yaml`);
