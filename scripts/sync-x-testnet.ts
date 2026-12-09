@@ -1,6 +1,6 @@
 /**
  * scripts/sync-x-testnet.ts — regenerate the `info.x-testnet` block in
- * docs/mvp-spec-v0.4.7.yaml from the active deployment registry (SPEC constant).
+ * docs/mvp-spec-v0.4.8.yaml from the active deployment registry (SPEC constant).
  *
  * The registry (deployments/<network>.json, written by scripts/deploy-contracts.ts)
  * is the address source of truth; this block is its contract-facing snapshot.
@@ -25,7 +25,7 @@ import path from "node:path";
 import { parse, stringify } from "yaml";
 
 const ROOT = path.resolve(import.meta.dir, "..");
-const SPEC = path.join(ROOT, "docs", "mvp-spec-v0.4.7.yaml");
+const SPEC = path.join(ROOT, "docs", "mvp-spec-v0.4.8.yaml");
 
 /** v0.4.0 "Tetrad" (Task 44, 2026-11-19) — four-lane settle verification.
  *  Each lane: fresh custodial taker → on-chain faucet → sovereign quote → commit →

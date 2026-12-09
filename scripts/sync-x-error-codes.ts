@@ -1,6 +1,6 @@
 /**
  * scripts/sync-x-error-codes.ts — regenerate the `info.x-error-codes` block in
- * docs/mvp-spec-v0.4.6.yaml from the SERVER error registry
+ * docs/mvp-spec-v0.4.8.yaml from the SERVER error registry
  * (src/lib/server/error-registry.ts).
  *
  * Round-4 contract pass, qwen addition 2: the error table becomes a GENERATED
@@ -27,7 +27,7 @@ import { parse, stringify } from "yaml";
 import { ERROR_REGISTRY, TOMBSTONES } from "../src/lib/server/error-registry";
 
 const ROOT = path.resolve(import.meta.dir, "..");
-const SPEC = path.join(ROOT, "docs", "mvp-spec-v0.4.7.yaml");
+const SPEC = path.join(ROOT, "docs", "mvp-spec-v0.4.8.yaml");
 
 const GROUP_ORDER = ["validation", "commit-reveal", "phase-gating", "custody-sponsored", "transport", "invoice"] as const;
 
@@ -177,7 +177,7 @@ const doc = parse(next) as { info: Record<string, unknown> };
 if (!doc?.info?.["x-error-codes"]) throw new Error("Post-splice parse failed — spec not written.");
 writeFileSync(SPEC, next);
 console.log(
-  `✓ ${replaced ? "Replaced" : "Inserted"} info.x-error-codes in docs/mvp-spec-v0.4.7.yaml ` +
+  `✓ ${replaced ? "Replaced" : "Inserted"} info.x-error-codes in docs/mvp-spec-v0.4.8.yaml ` +
     `(${Object.entries(x)
       .filter(([k]) => !["generated", "retired"].includes(k))
       .reduce((n, [, v]) => n + (v as unknown[]).length, 0)} codes across ${
