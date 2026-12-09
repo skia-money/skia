@@ -1,5 +1,78 @@
 # Skia Agentic Settlement API — spec v0.4.8
 #
+# Round-14 Poros lane-honest pass (2026-12-08): the Poros fallback router
+# (PRD F-303) and the Unichain Sepolia wiring (PRD F-302) land in the spec —
+# docs/ops/poros-fallback-change-list.md was the in-band honest record until
+# this cut. ALL ADDITIVE wire (house rule): no existing field changed
+# meaning, no enum member removed, no live path touched; relayer responses
+# are byte-identical to before. The SetPay (Uniswap team) exchange relayed
+# by Nasi (Skia team) is the design spine — their three quote-path failure
+# classes (coverage/config, liquidity, transport) plus two asks: pin the
+# block the probes ran at, and never treat a transport timeout as "no
+# route" (double-execution risk once execution exists):
+#   (1) QUOTE WIRE (additive): QuoteResponse gains OPTIONAL routeSource
+#       ("relayer" | "uniswap-v3" — ABSENT on legacy responses; treat
+#       missing as "relayer") and OPTIONAL route (PorosRoute: adapter,
+#       venueChainId, RESOLVED venue-side token addresses, pool, feeTierBps
+#       1|5|30|100, sources for every address, blockNumber, anchorLagBlocks,
+#       degraded, probes[]). Fallback-sourced responses ONLY:
+#       unsignedIntent is null (AC-F303-01: a venue route is not a maker
+#       offer — no Skia maker signature is produced, and inventing one is
+#       never an option), settlementMode is null (the SwapERC20 rail is not
+#       the execution path for a venue route), signerWallet reads the zero
+#       address and protocolFee reads "0". A fallback quote is executable
+#       by the caller against the venue directly (SwapRouter02 on 1301);
+#       executing it through the API (the relayer submits the venue swap)
+#       is the F-304 dual-path settle work — DESIGN INTENT, not yet live
+#       (change-list §8; commit/reveal structurally declines venue routes —
+#       /api/reveal requires a bound relayer-signed quote).
+#   (2) LANE-HONEST FAILURE SEMANTICS (three-state, enforced by the adapter
+#       contract route-adapter.ts end to end): NO_ROUTE (503, retryable) =
+#       VERIFIED absence on BOTH lanes — probes COMPLETED (every tier
+#       answered no_pool / zero_liquidity / verified QuoterV2 revert /
+#       zero_quote at the anchor block) or not-covered pairs — NEVER
+#       emitted on a transport fault. UPSTREAM_UNREACHABLE (503, retryable)
+#       = venue result UNKNOWN (transport/state fault after one same-origin
+#       retry; viem cause chains walked before classifying; unexpected
+#       adapter faults are WRAPPED into it too) — retry with backoff;
+#       distinct from CHAIN_UNAVAILABLE (the settlement-chain RPC, not the
+#       venue-quote lane). Both rows registered in error-registry.ts
+#       (transport group, live); the generated x-error-codes block carries
+#       them.
+#   (3) FRESHNESS-FIRST (per-quote, no cache): every quote() re-runs
+#       getPool across the four tiers, liquidity per pool, QuoterV2 per
+#       candidate at ONE pinned block (latest-2 at quote start — fresh for
+#       the 90s quote TTL, and it avoids the header-not-found race on
+#       load-balanced RPCs); the only memoization is the viem client per
+#       venue chain. The anchor is a REPRODUCIBILITY pin (SetPay ask #1),
+#       not a cache. anchorLagBlocks is ADVISORY (chunk 2): the executor
+#       acts on it, the server does NOT gate on it (head-relative
+#       re-validation at execution is AC-F304-a — F-304 design intent).
+#       degraded: true routes still SHIP with the excluded tier NAMED in
+#       probes[] — honest-but-partial beats a fabricated failure; the
+#       CHOSEN pool is fully verified at the anchor, the best-pool
+#       COMPARISON was incomplete (AC-F304-b — design intent: a reduced
+#       execution ceiling for degraded evidence, never quote suppression).
+#   (4) CHAIN TABLES: `unichain` joins the label set (9 live + 4 dormant) —
+#       production id 130, settlement testnet id 1301, explorer uniscan;
+#       deployments/unichain-sepolia.json is the registry of record,
+#       written from a byte-parity probe (eth_getCode of all nine canonical
+#       addresses on 1301 IDENTICAL to the arbitrum-sepolia reference;
+#       SwapERC20 runtime 7019 bytes byte-for-byte). The info.x-testnet
+#       block stays GENERATED (never hand-edited) — the unichain row lands
+#       with the next spec:sync-testnet run.
+#   (5) UNCHANGED: the seven accepted settlement symbols and the two-tier
+#       token registry stand; relayer inventory checks still run BEFORE any
+#       signature (never sign blind); the Skia mock stables have NO Uniswap
+#       pools on 1301 (getPool zero at 5/30 bps — change-list §4 probe) so
+#       the relayer lane and the Poros lane are cleanly disjoint surfaces.
+#       Deferred (recorded, not built): venue-lane execution idempotency —
+#       the probe is read-only, so double-execution is not live today; the
+#       invoice lane's nonce/receipt reconciliation + per-invoice
+#       idempotency keys wire to the venue lane when F-304 lands, keyed per
+#       SetPay's pattern. Contracts UNTOUCHED — zero new on-chain surface
+#       in this round.
+#
 # Round-12 invoice pass (2026-11-29): the operator approved the Invoice thesis
 # intake (docs/ops/invoice-thesis-intake-2026-11-29.md — Kimi "Invoice Thesis"
 # dossier v1.0 2026-11-25 x Gemini review relayed 2026-11-29, adopted with
@@ -475,11 +548,13 @@ info:
     url: https://skia.money
   description: |
     Multi-chain agent-facing settlement: free quotes + commit/reveal settlement
-    with equivocation-binding via AirSwap SwapERC20, on twelve app-chain keys — EIGHT live
-    (ethereum, arbitrum, base, robinhood, mantle, ink, xlayer, monad — each backed by a
+    with equivocation-binding via AirSwap SwapERC20, on thirteen app-chain keys — NINE live
+    (ethereum, arbitrum, base, robinhood, mantle, ink, xlayer, monad, unichain — each backed by a
     deterministic canonical TESTNET deployment; monad's was REPRODUCED 2026-11-19 from the
     recovered salts/initcodes by a wallet that never held the original deployer key; its
-    registry row lands with the desk's tx hashes in v0.4.6) and FOUR dormant (taiko, bsc,
+    registry row lands with the desk's tx hashes in v0.4.6; unichain's registry was
+    written from a byte-parity probe on 1301 — round-14, F-302, see the round-14 header)
+    and FOUR dormant (taiko, bsc,
     polygon, hyperevm — wire-accepted for backward compatibility; hyperevm is STAGED with
     its deployment pre-verified in simulation; all dormant keys are refused
     client-side by the SDK). Tokens are TWO-TIER: seven accepted symbols, of
@@ -3516,14 +3591,16 @@ components:
       schema: { $ref: "#/components/schemas/SkiaChainId" }
       description: >-
         App-chain STRING key — never a numeric EIP-155 id on the REST surface.
-        Twelve keys are wire-accepted: eight live (each backed by a canonical
+        Thirteen keys are wire-accepted: nine live (each backed by a canonical
         testnet deployment — ethereum/arbitrum/base/robinhood/mantle/ink/
-        xlayer/monad) + four dormant (taiko/bsc/polygon/hyperevm — kept for
+        xlayer/monad/unichain) + four dormant (taiko/bsc/polygon/hyperevm — kept for
         backward compatibility; status "dormant", no network backing, settle
         DB-simulated with honest labels; hyperevm is STAGED with its deployment
         pre-verified in simulation; the SDK refuses dormant keys client-side
-        via assertQuoteInput). Round-13 (E), B-6: this count matches
-        SkiaChainId (8 live + 4 dormant) and info.x-testnet — the pre-monad,
+        via assertQuoteInput). Round-13 (E), B-6, updated round-14: this count
+        matches SkiaChainId (9 live + 4 dormant); the info.x-testnet unichain
+        row lands with the next spec:sync-testnet run (GENERATED block — never
+        hand-edited) — the pre-monad,
         pre-hyperevm "ten keys / seven live" fossil is retired. Numeric EIP-155
         aliases are an MCP-layer convenience (CHAIN_INPUT enum), NOT a REST
         contract. ALIAS DISCIPLINE (R4-26): numeric aliases resolve to TESTNET
@@ -3538,7 +3615,10 @@ components:
         Symbol or token address; validated server-side. Accepted symbols:
         USDC, DAI, USDT, USDS, GHO, LUSD, PYUSD. Only USDC and DAI are
         canonically deployed (MockUSDC / MockDAI) — see info.x-token-tiers.
-        Testnet "USDC" is MockUSDC, NOT Circle's USDC.
+        Testnet "USDC" is MockUSDC, NOT Circle's USDC. ROUND-14 (Poros lane):
+        venue-covered symbols on adapter-covered chains (e.g. WETH pairs on
+        unichain) quote through the fallback lane — routeSource
+        "uniswap-v3" + the route block; relayer-lane responses unchanged.
     TokenOut:
       name: tokenOut
       in: query
@@ -3588,9 +3668,9 @@ components:
     # ---- Chains (CR-3/CR-4) -----------------------------------------------
     SkiaChainId:
       type: string
-      enum: [ethereum, arbitrum, base, robinhood, mantle, ink, xlayer, monad, taiko, bsc, polygon, hyperevm]
+      enum: [ethereum, arbitrum, base, robinhood, mantle, ink, xlayer, monad, unichain, taiko, bsc, polygon, hyperevm]
       description: >-
-        App-chain key. 8 live + 4 dormant (taiko/bsc/polygon/hyperevm —
+        App-chain key. 9 live + 4 dormant (taiko/bsc/polygon/hyperevm —
         wire-accepted only; no deployment; the SDK refuses them client-side;
         hyperevm is staged with its deployment pre-verified in simulation —
         mainnet id 999 probe-verified, testnet 998). monad joined LIVE in
@@ -3598,6 +3678,13 @@ components:
         recovered salts/initcodes by a non-original wallet, 2026-11-19,
         battery green): mainnet id 143, testnet id 10143 — both probe-verified
         via eth_chainId (rpc.monad.xyz / rpc-testnet.monadinfra.com).
+        UNICHAIN (round-14, F-302): joins the LIVE set — production id 130,
+        settlement testnet id 1301, explorer uniscan;
+        deployments/unichain-sepolia.json is the registry of record, written
+        from a byte-parity probe (eth_getCode of all nine canonical addresses
+        on 1301 IDENTICAL to the arbitrum-sepolia reference; SwapERC20
+        runtime 7019 bytes byte-for-byte). Poros lane: fallback-only venue
+        symbols (e.g. WETH pairs) quote through the uniswap-v3 adapter.
         ROBINHOOD MAINNET FACT (probe-verified 2026-11-19): Robinhood Chain
         mainnet EXISTS — id 4663 (eth_chainId 0x1237);
         the testnet id 46630 remains the settlement + alias lane
@@ -3724,7 +3811,7 @@ components:
           description: "Caller tier at quote time."
         layer: { type: string, enum: [sovereign, edge] }
         settlementMode:
-          type: string
+          type: [string, "null"]
           enum: [on-chain, simulated]
           description: >-
             QUOTE-TIME honesty signal (R4-17; SHIPPED v0.4.5 — the prose
@@ -3734,6 +3821,24 @@ components:
             predicate reveal uses (isChainBacked); front ends MUST surface it
             and MUST NOT link a simulated result to an explorer. Clients on
             older specs derive it from onChain at reveal when absent.
+            ROUND-14 (Poros lane): null on a fallback (venue-route) response
+            — the SwapERC20 rail is not the execution path for a venue route
+            (change-list §2); relayer responses are byte-identical to before.
+        routeSource:
+          type: string
+          enum: [relayer, uniswap-v3]
+          description: >-
+            ADDITIVE (round-14 / F-303): which lane filled the quote —
+            "relayer" (the Skia maker order; the pre-Poros default) or a
+            fallback adapter ("uniswap-v3"). ABSENT on legacy responses;
+            treat missing as "relayer" (wire-stability rule honored — no
+            rename, no removal). When "uniswap-v3": unsignedIntent is null,
+            settlementMode is null, signerWallet reads the zero address,
+            protocolFee reads "0", dynamicFeeApplied reads "0 bps (venue
+            route — the pool fee is inside the quoted amount)", and `route`
+            is present with the venue facts.
+        route:
+          $ref: "#/components/schemas/PorosRoute"
         settlementNetwork:
           type: object
           description: "Echo when the quote is chain-backed (additive; CR-8). Same shape-lite as WalletSummary.settlementNetwork — the REAL chain facts for signing."
@@ -3743,7 +3848,17 @@ components:
             explorerUrl: { type: [string, "null"] }
         expiry: { type: string, format: date-time }
         unsignedIntent:
-          $ref: "#/components/schemas/UnsignedIntent"
+          description: >-
+            The maker order — still a REQUIRED key on every response, but its
+            VALUE is null on a Poros fallback (venue-route) response
+            (round-14): a venue route is not a maker offer, and inventing a
+            signature is never an option (AC-F303-01). On relayer responses
+            the object carries the maker signature exactly as before. The
+            deprecated mirrors below read the zero address / "0" on a
+            fallback response.
+          anyOf:
+            - $ref: "#/components/schemas/UnsignedIntent"
+            - type: "null"
         # Exact settlement fields so agents can build CommitRequest statelessly.
         # DEPRECATED MIRRORS (CR-8): the signed intent is authoritative;
         # duplicated hashed fields invite drift. Removal target v1.
@@ -3850,6 +3965,62 @@ components:
             SIGNER_NOT_AUTHORIZED) ships. Full type reference:
             docs/settlement-interface-reference.md.
         signatureType: { type: integer, enum: [0], description: "0 = EIP-712." }
+
+    # ---- Poros fallback route (round-14, F-303) ----------------------------
+    PorosRoute:
+      type: object
+      description: >-
+        ADDITIVE (round-14): the venue-route evidence block — present iff
+        routeSource is a fallback adapter; absent on relayer responses
+        (byte-identical to before). A venue route is NOT a maker offer: the
+        caller can execute it directly against the venue (SwapRouter02 on
+        1301, per the Uniswap docs deployment page); executing it through
+        the API (the relayer submits the venue swap) is the F-304 dual-path
+        settle work — DESIGN INTENT, not yet live (change-list §5/§8;
+        commit/reveal structurally declines venue routes). EVIDENCE IS
+        REPRODUCIBLE (SetPay ask #1): every probe read is pinned to
+        blockNumber (latest-2 at quote start) — re-running the probes at
+        that block reproduces the evidence pack. Freshness-first: probes
+        run PER QUOTE, no cache matrix; the anchor is a reproducibility
+        pin, not a cache.
+      required: [adapter, venueChainId, tokenInAddress, tokenOutAddress, pool, feeTierBps]
+      properties:
+        adapter: { type: string, enum: [uniswap-v3], description: "The fallback adapter that filled the route (adapter #1 — QuoterV2 exact quotes, best pool across the 1/5/30/100 bps tiers, read-only eth_call only; adapter #2 registers as one line in src/lib/server/poros/router.ts)." }
+        venueChainId: { type: integer, description: "The VENUE chain EIP-155 id the route executes on (unichain testnet: 1301) — distinct from the quote's settlement-chain facts." }
+        tokenInAddress: { type: string, description: "RESOLVED venue-side token address for tokenIn (e.g. Circle USDC 0x31d0220469e10c4E71834a79b1f276d740d3768F on 1301 — Uniswap/Circle docs; addresses are never invented)." }
+        tokenOutAddress: { type: string, description: "RESOLVED venue-side token address for tokenOut (e.g. WETH 0x4200000000000000000000000000000000000006 on 1301 — Uniswap docs deployments page)." }
+        pool: { type: string, description: "The chosen pool address — best pool across the probed tiers at the anchor block (QuoterV2-quoted)." }
+        feeTierBps: { type: integer, enum: [1, 5, 30, 100], description: "The chosen pool's fee tier in TRUE bps (Uniswap v3 tiers)." }
+        sources: { type: array, items: { type: string }, description: "Documentation sources for EVERY address involved (tokens, pool, router) — the documentation trail is part of the evidence." }
+        blockNumber: { type: [integer, "null"], description: "ADDITIVE (round-14 / SetPay ask #1): the anchor block — latest-2 at quote start (fresh for the 90s quote TTL; avoids the header-not-found race on load-balanced RPCs). All probe reads are pinned to it." }
+        anchorLagBlocks: { type: [integer, "null"], description: "ADDITIVE (chunk 2 — advisory): current venue head − blockNumber, computed at quote time. ADVISORY ONLY: the executor acts on it, the server does NOT gate on it (head-relative re-validation at execution is AC-F304-a — F-304 design intent)." }
+        degraded:
+          type: boolean
+          description: >-
+            ADDITIVE (round-14): true when a fee tier was EXCLUDED from the
+            best-pool comparison (transport/state fault on that tier after
+            one same-origin retry). The CHOSEN pool is fully verified at the
+            anchor — degraded means the COMPARISON was incomplete, not the
+            route; the route still SHIPS with the excluded tier NAMED in
+            probes[] (honest-but-partial beats a fabricated failure).
+            AC-F304-b (DESIGN INTENT): a degraded quote authorizes a REDUCED
+            execution ceiling — it never gates quote issuance.
+        probes:
+          type: array
+          description: >-
+            ADDITIVE (round-14): the per-tier evidence pack in probe order —
+            it also rides the stored quote row (unsignedIntent payload with
+            poros: true), so the fallback decision is reproducible at a
+            pinned state for judges and auditors.
+          items:
+            type: object
+            required: [stage, outcome]
+            properties:
+              stage: { type: string, enum: [getPool, liquidity, quote], description: "Probe stage: pool lookup across tiers, per-pool liquidity, or the QuoterV2 quote." }
+              feeTierBps: { type: [integer, "null"], description: "The tier probed (1|5|30|100) when the stage carries a tier context; null otherwise." }
+              pool: { type: [string, "null"], description: "The pool address resolved at this tier; null when none resolved." }
+              outcome: { type: string, enum: [liquid, no_pool, zero_liquidity, quoted, zero_quote, reverted, unreachable], description: "liquid/quoted = verified presence; no_pool/zero_liquidity/zero_quote/reverted (verified on-chain) = verified absence; unreachable = transport/state fault — the tier is EXCLUDED (degraded: true) and NEVER reads as absence (the three-state lane semantics: verified route / verified absence / result UNKNOWN)." }
+              detail: { type: [string, "null"], description: "Stage-specific detail (amountOut for quoted/zero_quote; the failing stage named for unreachable)." }
 
     # ---- Commit / Reveal (CR-11..CR-13) ------------------------------------
     CommitRequest:
