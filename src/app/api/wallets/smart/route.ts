@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { errorResponse } from "@/lib/server/auth";
+import { ChainError } from "@/lib/server/chain/errors";
 import { buildWalletSummary, createSmartWallet, describeSettlementNetwork } from "@/lib/server/wallet-service";
 import { erc4337Info } from "@/lib/server/chain/network";
 
@@ -57,6 +58,13 @@ export async function POST(req: NextRequest) {
       { status: 201 }
     );
   } catch (err) {
+    // Typed failures keep their registry-declared code (the loader's
+    // DEPLOYMENT_REGISTRY_MISSING used to be collapsed into a generic 503
+    // with the raw ENOENT as the message — loud, but code-less). Only
+    // untyped faults fall through to the SMART_* mapping.
+    if (err instanceof ChainError) {
+      return errorResponse(err.status, err.code, err.message, { retryable: err.retryable });
+    }
     const message = (err as Error).message ?? "smart wallet creation failed";
     const code = String(message).includes("erc4337") ? "SMART_STACK_NOT_DEPLOYED" : "SMART_WALLET_CREATE_FAILED";
     return errorResponse(503, code, message, { retryable: true });

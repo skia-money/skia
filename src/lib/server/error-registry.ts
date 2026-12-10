@@ -601,6 +601,16 @@ export const ERROR_REGISTRY: RegisteredError[] = [
     cites: ["src/lib/server/chain/settlement.ts", "src/lib/server/chain/smart-account.ts", "src/lib/server/chain/bundler.ts", "src/lib/server/chain/balances.ts"],
   },
   {
+    code: "DEPLOYMENT_REGISTRY_MISSING",
+    status: 503,
+    retryable: false,
+    when: "The active network's deployment registry file (deployments/<SKIA_EVM_NETWORK>.json) is missing, unreadable, or not valid JSON in the RUNNING bundle — the server cannot resolve contract addresses for registry-backed surfaces (wallet creation, layer-info, commit/reveal) and refuses rather than guessing. Operator fix, not client-retryable: ship deployments/ in the standalone output (next.config outputFileTracingIncludes) or point SKIA_EVM_NETWORK at a provisioned network. Distinct from CHAIN_UNAVAILABLE (the RPC is unreachable — here the address source of truth itself is absent).",
+    group: "transport",
+    surface: "rest",
+    entryStatus: "live",
+    cites: ["src/lib/server/chain/network.ts"],
+  },
+  {
     code: "NO_ROUTE",
     status: 503,
     retryable: true,
@@ -704,11 +714,11 @@ export const ERROR_REGISTRY: RegisteredError[] = [
     code: "INTERNAL",
     status: 500,
     retryable: false,
-    when: "Unexpected server error (smart-wallet route catch-all).",
+    when: "Unexpected server error (wallet route catch-alls: the custodial POST /api/wallets guard and the smart-wallet route).",
     group: "transport",
     surface: "rest",
     entryStatus: "live",
-    cites: ["src/lib/server/smart-wallets.ts"],
+    cites: ["src/lib/server/smart-wallets.ts", "src/app/api/wallets/route.ts"],
   },
 
   // ---- invoice (v0.4.7 — the invoice service SHIPPED work-order steps 2–5:
