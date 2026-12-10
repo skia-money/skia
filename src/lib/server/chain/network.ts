@@ -28,6 +28,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { defineChain, type Chain } from "viem";
 import { arbitrumSepolia, baseSepolia, bscTestnet, polygonAmoy, sepolia } from "viem/chains";
+import { ChainError } from "@/lib/server/chain/errors";
 import { ChainId } from "@/lib/wallet-types";
 
 /**
@@ -259,8 +260,35 @@ export function isChainBacked(chainId: ChainId): boolean {
 
 function loadRegistry(network: NetworkKey): DeploymentRegistry {
   const file = path.join(NETWORKS_DIR, `${network}.json`);
-  const raw = readFileSync(file, "utf8");
-  const registry = JSON.parse(raw) as DeploymentRegistry;
+  // Fail LOUDLY and TYPED when the active network's address source of truth
+  // is absent from the running bundle (standalone output + process.chdir:
+  // deployments/ must be traced into .next/standalone, see next.config.ts
+  // outputFileTracingIncludes). Registry-backed surfaces refuse 503 with a
+  // registry-declared code — never a raw fs ENOENT reaching a bare 500.
+  let raw: string;
+  try {
+    raw = readFileSync(file, "utf8");
+  } catch (err) {
+    throw new ChainError(
+      503,
+      "DEPLOYMENT_REGISTRY_MISSING",
+      `Deployment registry for the active network "${network}" is missing or unreadable at ${file} (${
+        err instanceof Error ? err.message : String(err)
+      }). The server cannot resolve contract addresses for registry-backed surfaces — operator fix: ship deployments/ in the running bundle (next.config outputFileTracingIncludes) or point SKIA_EVM_NETWORK at a provisioned network. Not client-retryable.`,
+      false
+    );
+  }
+  let registry: DeploymentRegistry;
+  try {
+    registry = JSON.parse(raw) as DeploymentRegistry;
+  } catch {
+    throw new ChainError(
+      503,
+      "DEPLOYMENT_REGISTRY_MISSING",
+      `Deployment registry at ${file} is not valid JSON — refusing rather than guessing at contract addresses. Operator fix: restore the registry file and redeploy.`,
+      false
+    );
+  }
   if (registry.network !== network) {
     throw new Error(`Deployment registry mismatch: ${file} declares network "${registry.network}"`);
   }

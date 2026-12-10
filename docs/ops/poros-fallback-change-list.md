@@ -443,3 +443,59 @@ House rules unchanged: additive-only wire (deprecate, never remove);
 CLAIM-1 — every declarative sentence carries a ground-truth cite or is
 marked design-intent. In this section, cites point at §2/§5/§7 and named
 source files; every sentence describing future behavior is design intent.
+
+## 9. Wallet-route runtime fix (2026-12-10): deployments/ reaches the standalone bundle
+
+Symptom (production shape, flagged by the Qwen review and confirmed against
+the tree): POST /api/wallets answered a bare 500 with an EMPTY body;
+POST /api/wallets/smart answered 503 carrying a raw fs ENOENT for
+deployments/local-anvil.json. Integrator-blocking: no wallet creation, no
+funded desk run, no judge onboarding.
+
+Root cause (ground truth, verified in the tree):
+   - network.ts loadRegistry() reads deployments/<SKIA_EVM_NETWORK>.json
+     process.cwd()-relative at RUNTIME (SKIA_EVM_NETWORK defaults to
+     "local-anvil"). The standalone output does NOT trace that directory,
+     and the generated standalone server.js process.chdir()s into
+     .next/standalone at startup — so even the Dockerfile CMD
+     (`bun .next/standalone/server.js` from a WORKDIR that HAS
+     deployments/) resolves deployments/ against .next/standalone, where it
+     does not exist. Dev mode (`next dev`) reads the repo working tree and
+     never trips — the failure is deployment-shape-specific.
+   - The bare 500 specifically: createCustodialWallet captures its own
+     bootstrap failures into bootstrapError (the wallet row IS created),
+     but the route then called buildWalletSummary /
+     describeSettlementNetwork UNguarded — those hit loadRegistry, threw
+     raw ENOENT, and Next answered 500-empty. The client could not tell
+     whether the wallet existed.
+
+Fix (all three legs of the diagnosis, this commit):
+   - next.config.ts outputFileTracingIncludes: deployments/**/* traced for
+     every route that can reach the loader (11 routes enumerated: wallets,
+     wallets/[address], faucet, smart, smart/[address], session-keys,
+     commit, reveal, registry, layer-info, mcp). capital-registry.ts is
+     immune (its deployment JSONs are STATIC imports — bundled at build
+     time); testnet-info.ts is immune (already defensive, null on
+     missing/malformed).
+   - network.ts loadRegistry fails LOUDLY and TYPED: missing/unreadable/
+     malformed registry files now throw ChainError 503
+     DEPLOYMENT_REGISTRY_MISSING (NEW live registry row, transport group,
+     cites network.ts; distinct from CHAIN_UNAVAILABLE — the RPC is not the
+     problem, the address source of truth is). The registry-mismatch guard
+     stays a plain Error (the file exists but lies — a different failure
+     class, caught by the route guard as INTERNAL).
+   - Route guards: POST /api/wallets wraps creation + summary + description
+     in try/catch — typed ChainErrors pass through with their codes,
+     anything else is INTERNAL 500 (cites extended to the custodial route)
+     carrying a "the wallet row may have been created — GET before
+     retrying" message; POST /api/wallets/smart passes typed codes through
+     instead of collapsing them into the SMART_* generic pair (the raw
+     ENOENT used to surface code-less).
+   - Generated surfaces synced by the script: info.x-error-codes
+     regenerated (83 rows across six groups), overview count 82 -> 83.
+Verified: spec:check-drift PASS (registry ↔ server emissions ↔ spec
+block), spec:check-prose 208/208, lint:tld PASS, tsc --noEmit parity with
+the 58 pre-existing baseline (zero new diagnostics, none in the touched
+files), and `next build`'s standalone output carries
+deployments/<network>.json — the original failure reproducible-then-fixed
+by construction.
