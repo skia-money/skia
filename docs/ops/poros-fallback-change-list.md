@@ -330,6 +330,17 @@ exposure. Numeric value and config surface: set at F-304 scoping (TBD).
    blockNumber/degraded/probes (+ anchorLagBlocks from chunk 2).
 5. F-304 proper — dual-path settle with AC-F304-a/b as acceptance criteria;
    scoped separately with its own PRD section; sequenced only after 1–4.
+   Chunk 5, OPENED 2026-12-09 (part 1 — scoping, docs-only): the F-304 PRD
+   section is docs/ops/poros-f304-scoping.md — execution flow (a NEW additive
+   execute path; commit/reveal untouched), AC-F304-a/b implementation shapes
+   with PROPOSED numerics to be pinned by the measured desk run, execution
+   idempotency recorded as AC-F304-c per §7's deferred SetPay-pattern
+   paragraph, economics recorded as the OPEN war-room decision, and the
+   live-proof prerequisites. Chunks 2–4 are landed on their branches
+   (poros/anchor-lag-advisory, poros/probe-cli @ 7d8acdb, poros/spec-v048 —
+   the v0.4.8 spec round): the 1–4 sequencing precondition is satisfied.
+   Nothing is implemented by this commit — no code, no registry rows, no
+   schema fields (CLAIM-1: docs-only).
 
 House rules unchanged: additive-only wire (deprecate, never remove);
 CLAIM-1 — every declarative sentence carries a ground-truth cite or is
