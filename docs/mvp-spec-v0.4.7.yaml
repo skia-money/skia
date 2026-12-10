@@ -675,6 +675,17 @@ info:
       INSUFFICIENT_PAYMASTER_DEPOSIT — Never emitted by any server path — an invention of the v0.3.0
       table itself (MCP-2). The real code is SPONSOR_DEPOSIT_LOW 503 retryable."
     validation:
+      - code: CEILING_EXCEEDED
+        status: 400
+        retryable: false
+        when: "AC-F304-b (F-304): the stored route is degraded and the execution notional (computed from the
+          quote's OWN quoted amounts — the stable leg prices the pair) exceeds the fixed dust bound
+          (POROS_DEGRADED_CEILING_USD, default 10 USD). Gates EXECUTION AUTHORIZATION only — quotes
+          stay un-gated (§8 scope bullet). Reduce the amount, or obtain a NON-degraded quote for the
+          same (chain, tokenIn, tokenOut) — a clean quote lifts the ceiling."
+        cites:
+          - src/lib/server/poros/execute.ts
+        entryStatus: live
       - code: DORMANT_CHAIN
         status: 400
         retryable: false
@@ -725,6 +736,17 @@ info:
         when: Required query parameter(s) absent (names listed in the message).
         cites:
           - src/app/api/quote/route.ts
+        entryStatus: live
+      - code: QUOTE_NOT_EXECUTABLE
+        status: 400
+        retryable: false
+        when: "The referenced quote is not a stored venue-route row, so it cannot go through the Poros
+          execution path: relayer-signed orders belong to commit/reveal (§5's structural decline,
+          mirrored — one path per quote kind), and rows with a missing/malformed route payload or a
+          venue chain the executor does not cover refuse the same way. Not retryable as-is; re-quote
+          if a venue route is wanted."
+        cites:
+          - src/lib/server/poros/execute.ts
         entryStatus: live
       - code: SAME_TOKEN
         status: 400
@@ -880,10 +902,11 @@ info:
       - code: QUOTE_NOT_FOUND
         status: 404
         retryable: false
-        when: The quoteId referenced by a commit does not exist.
+        when: The quoteId referenced by a commit — or by the F-304 execute path — does not exist.
         cites:
           - src/app/api/commit/route.ts
           - src/app/api/mcp/route.ts
+          - src/lib/server/poros/execute.ts
         entryStatus: live
       - code: NONCE_ALREADY_USED
         status: 409
@@ -941,11 +964,15 @@ info:
       - code: RELAYER_INVENTORY
         status: 503
         retryable: true
-        when: Relayer (maker) token transfer failed on-chain — maker inventory problem. Retryable after the
-          relayer self-faucets.
+        when: "Relayer (maker) token transfer failed on-chain — maker inventory problem. Retryable after the
+          relayer self-faucets. The F-304 execution lane reuses the code for the venue-side analogue:
+          the executing wallet's tokenIn balance or SwapRouter02 allowance is below amountInRaw (the
+          funded-desk-run prerequisite, scoping §8) — refused BEFORE any signature, never signed
+          blind; retryable after provisioning."
         cites:
           - src/lib/server/chain/settlement.ts
           - src/lib/server/chain/aa-revert.ts
+          - src/lib/server/poros/execute.ts
         entryStatus: live
     phase-gating:
       - code: PHASE_GATED
@@ -1142,9 +1169,15 @@ info:
         status: 501
         retryable: false
         when: "Feature-flagged surface (rebate is the live example — v1.8.0). Webhook DELIVERY is the second
-          honest example: subscriptions store, no dispatcher exists (SV-9)."
+          honest example: subscriptions store, no dispatcher exists (SV-9). The F-304 execute path is
+          the third: it ships gated OFF (POROS_EXECUTE_ENABLED unset) until the operator economics
+          decision (scoping §7) and the funded desk run (§8) land, and it refuses 501 for a venue
+          chain with no pinned anchor-freshness policy and for a degraded pair whose ceiling cannot be
+          evaluated from the quote's own amounts (no second price feed) — fail-closed in every
+          unstated case."
         cites:
           - src/app/api/rebate/route.ts
+          - src/lib/server/poros/execute.ts
         entryStatus: live
       - code: BUNDLE_INCOMPLETE
         status: 502
@@ -1181,6 +1214,19 @@ info:
         cites:
           - src/lib/server/chain/bundler.ts
         entryStatus: live
+      - code: ANCHOR_STALE
+        status: 503
+        retryable: true
+        when: "AC-F304-a (F-304): at EXECUTION the venue head is re-read and the stored anchor's lag exceeds
+          its per-chain policy on EITHER axis — lagBlocks (head − route.blockNumber; the reorg-depth
+          axis the clock cannot see) or lagSeconds (now − quote createdAt; catches what a fast block
+          cadence over-trusts). The message names both readings. The head was reachable (distinct from
+          UPSTREAM_UNREACHABLE — that is a transport UNKNOWN; this is a measured freshness refusal)
+          and distinct from QUOTE_EXPIRED (the wall-clock commit deadline on the relayer rail).
+          Requires a re-quote: a fresh quote re-anchors every probe read."
+        cites:
+          - src/lib/server/poros/execute.ts
+        entryStatus: live
       - code: CHAIN_UNAVAILABLE
         status: 503
         retryable: true
@@ -1191,6 +1237,40 @@ info:
           - src/lib/server/chain/smart-account.ts
           - src/lib/server/chain/bundler.ts
           - src/lib/server/chain/balances.ts
+        entryStatus: live
+      - code: NO_ROUTE
+        status: 503
+        retryable: true
+        when: "A Poros-lane symbol pair (fallback-only symbols, e.g. WETH pairs on unichain) with a VERIFIED
+          absence on BOTH lanes: no relayer inventory AND the venue probes COMPLETED with no route
+          (every tier checked and found absent/empty/reverted at the anchor block). One code, one
+          meaning: no executable route exists today. NEVER emitted when a venue probe failed for
+          transport reasons — that is UPSTREAM_UNREACHABLE."
+        cites:
+          - src/lib/server/quote-service.ts
+          - src/lib/server/poros/router.ts
+          - src/lib/server/poros/uniswap-v3.ts
+        entryStatus: live
+      - code: UPSTREAM_UNREACHABLE
+        status: 503
+        retryable: true
+        when: "Venue-lane result UNKNOWN during a Poros quote OR the F-304 execution (venue head read,
+          inventory/allowance pre-flight, or the swap submission itself): the venue RPC was
+          unreachable/timed out (after one same-origin retry) or the adapter faulted, so the probes
+          did NOT complete — or a submission's outcome is UNKNOWN (no hash observed, or not mined
+          within the reconciliation window; execution evidence is stored under the idempotency key and
+          the SAME request reconciles, never blind-resubmits — AC-F304-c). The route/execution result
+          is UNKNOWN, never a verified absence or a verified failure — retry with backoff. Distinct
+          from NO_ROUTE (verified absence on completed probes), ANCHOR_STALE (fresh head read but the
+          stored anchor is too old) and CHAIN_UNAVAILABLE (the settlement-chain RPC, not the venue
+          lane)."
+        cites:
+          - src/lib/server/quote-service.ts
+          - src/lib/server/poros/route-adapter.ts
+          - src/lib/server/poros/router.ts
+          - src/lib/server/poros/uniswap-v3.ts
+          - src/lib/server/poros/execute.ts
+          - src/app/api/poros/execute/route.ts
         entryStatus: live
       - code: BUNDLE_TIMEOUT
         status: 504

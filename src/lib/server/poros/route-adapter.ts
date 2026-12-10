@@ -49,6 +49,27 @@ export interface AdapterChainConfig {
   tokens: Record<string, AdapterToken>;
   /** Documentation pins for every hardcoded address in this config. */
   sources: string[];
+  /**
+   * AC-F304-a anchor-freshness policy for the EXECUTION lane (F-304,
+   * docs/ops/poros-f304-scoping.md §4). At execution the venue head is
+   * re-read and the stored anchor's lag is measured on BOTH axes — blocks
+   * (head − route.blockNumber, the reorg-depth axis the clock cannot see)
+   * and seconds (now − quote createdAt, the axis that catches what a fast
+   * block cadence over-trusts). EITHER axis over its threshold refuses
+   * execution with the retryable ANCHOR_STALE (503) and requires a re-quote.
+   *
+   * OPTIONAL so a quote-only chain config stays valid; the executor refuses
+   * fail-closed (NOT_IMPLEMENTED, 501) for a chain whose policy is not
+   * pinned — execution is never authorized under an unstated staleness
+   * policy.
+   *
+   * PROPOSED values (unichain: 30 blocks / 45 seconds) — to be confirmed or
+   * replaced by the MEASURED venue cadence at the funded desk run BEFORE the
+   * first live execution (scoping §4/§8; the ~1s relayed cadence is an
+   * estimate, not a measurement).
+   */
+  anchorMaxLagBlocks?: number;
+  anchorMaxLagSeconds?: number;
 }
 
 /** One probe row of the route-decision evidence pack (2026-12-04). Every tier

@@ -53,6 +53,20 @@ export function relayerAddress(): string {
   return relayerAccount().address;
 }
 
+/** F-304 execution lane: true when the effective relayer key is the well-known
+ *  Anvil/Hardhat dev key. The executor refuses fail-closed on a PUBLIC venue
+ *  net under the dev key (mirrors the dev-key-on-public-net refusal above —
+ *  that guard keys off the SETTLEMENT network setting, which does not cover
+ *  the venue chain, so the executor checks the venue case itself). */
+export function isDevRelayerKey(): boolean {
+  const key =
+    process.env.SKIA_RELAYER_KEY ||
+    process.env.SKIA_RELAYER_PRIVATE_KEY ||
+    process.env.RELAYER_PRIVATE_KEY ||
+    DEV_RELAYER_PRIVATE_KEY;
+  return key === DEV_RELAYER_PRIVATE_KEY;
+}
+
 /** The relayer's raw key (for callers that sign through other helpers). */
 export function relayerPrivateKey(): string {
   relayerAccount(); // triggers the dev-key-on-public-net refusal
