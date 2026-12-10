@@ -1,8 +1,10 @@
 # Poros F-304 dual-path settle — scoping (chunk 5, part 1)
 
-Date: 2026-12-09. Owner: z.ai build, operator approval pending. Status:
+Date: 2026-12-09. Owner: z.ai build. Status:
 DESIGN-INTENT SCOPING — docs-only; nothing implemented, registered, or on the
-wire by this document.
+wire by this document. Operator decision recorded 2026-12-10: the §7
+economics question is DECIDED and the §5 dust ceiling is APPROVED; §4's
+anchor thresholds remain pending the measured cadence.
 
 This is the in-repo PRD section for F-304 (chunk-plan item 5, change-list §8:
 "scoped separately with its own PRD section"). It scopes the EXECUTION leg —
@@ -112,8 +114,9 @@ PorosRoute):
   the quote is the on-chain-verifiable price at the anchor, so no second
   price feed is introduced. Config: env surface
   (POROS_DEGRADED_CEILING_USD, default 10) — §8 leaves "numeric value and
-  config surface" to scoping; this is the proposal, pending operator
-  approval.
+  config surface" to scoping; APPROVED by the operator 2026-12-10 as the
+  AC-F304-b fixed dust bound — a lane-proving number with its review
+  trigger at F3, not a volume setting (§7).
 - Scope (ground truth + §8): the ceiling gates EXECUTION AUTHORIZATION only,
   never quote issuance — quotes stay honest and un-gated (§8 scope bullet).
 
@@ -127,13 +130,14 @@ PorosRoute):
   existing discipline (per-invoice idempotency keys, single-fire reveal —
   §7) is the pattern to mirror.
 
-## 7. Economics — the OPEN decision (recorded, not decided here)
+## 7. Economics — DECIDED (operator decision recorded 2026-12-10)
 
-The scoping does NOT decide who fronts venue-side inventory or how the
-relayer is repaid on the venue path. The relayer lane's inventory model does
-not transfer 1:1 — venue tokens (Circle USDC, WETH) are not Skia mock
-inventory, and the two surfaces are disjoint (§4's getPool probe). Two
-candidates, both DESIGN INTENT, for the war room / operator:
+The scoping originally left who fronts venue-side inventory and how the
+relayer is repaid OPEN; the relayer lane's inventory model does not
+transfer 1:1 — venue tokens (Circle USDC, WETH) are not Skia mock
+inventory, and the two surfaces are disjoint (§4's getPool probe). The
+operator decided 2026-12-10; the decision is recorded here in the
+war-room framing, with the two scoped candidates kept for the record:
 
 - (a) relayer-fronts: the operational wallet executes from its own venue
   inventory and is repaid by the caller's tokenIn settlement (mirrors the
@@ -141,8 +145,66 @@ candidates, both DESIGN INTENT, for the war room / operator:
 - (b) caller-funds-first: the caller's tokenIn lands first (deposit/escrow
   on the venue chain), then the relayer swaps it — no fronted inventory.
 
-No economics code ships until this is decided. AC-F304-a/b/c are
-economics-independent: they gate ANY execution path.
+The decision:
+
+- Mechanism: (a) — relayer fronts, caller repays — recorded per the
+  war-room framing as (c)-implemented-as-(a): the MECHANISM is (a); the
+  POLICY is the cap — the desk float is a sized, loss-limited position,
+  and the ceiling is the policy, not an adjective on the mechanism.
+- Ground truth for the mechanism choice: chunk 5 part 2 (PR #5, e87ebf1)
+  already implemented the pre-flight that matches (a) — venue-side
+  inventory + SwapRouter02 allowance are checked BEFORE any signature and
+  refuse RELAYER_INVENTORY when unprovisioned; never sign blind
+  (src/lib/server/poros/execute.ts). Caller-funds-first (b) is REJECTED
+  for this round: it needs a new pre-flight (a caller deposit/escrow
+  confirmation leg) that exists nowhere in the tree.
+- Ceiling: 10 USD (the POROS_DEGRADED_CEILING_USD default,
+  src/lib/server/poros/execute.ts) is APPROVED explicitly as the
+  AC-F304-b fixed dust bound (§5) — a lane-proving number, NOT a volume
+  setting. Review trigger: F3, the first third-party caller — the number
+  is re-approved in that context, so the default cannot become policy by
+  silence (approved-once-and-never-revisited is the same fossilization
+  with better paperwork).
+- Repayment leg: named chunk F-305, scoped to the invoice family (DESIGN
+  INTENT; its own PRD section when it opens, per the F-304 convention).
+  The venue swap creates a debt and the invoice family already records
+  debts: issue_invoice at venue-execution time creates the receivable;
+  acknowledge_invoice is the credit moment; pay_invoice settles through
+  the existing rail. SetPay's subscription-instalment shape, inverted —
+  the first real receivable on the books, born from a real trade.
+  - BOTH GATES (recorded so F-305 cannot be misread as unlocking F3 by
+    itself): desk-run repayment works WITHIN the current role law — the
+    creditor must be the desk relayer (settleInvoiceSwap refuses 403
+    INVOICE_PARTY_MISMATCH otherwise:
+    src/lib/server/chain/settlement.ts, "the invoice lane settles
+    desk-issued claims..."), and the debtor signs the payment Order
+    against the server-custodial TESTNET key that grants the allowance
+    leg (src/app/api/reveal/route.ts; the custodial-key/signer assertion
+    in settlement.ts). Third-party repayment inherits the EXTERNAL-DEBTOR
+    Phase-2 gate ("external debtors settle by executing their own orders
+    — Phase 2", src/app/api/reveal/route.ts). F-305 plus the
+    external-debtor Phase-2 gate TOGETHER form the hard gate for any
+    third-party caller (F3); neither alone unlocks it.
+  - Ordering (a design choice inside F-305, recorded so the F3 shape does
+    not default to issue-after-execute): the DESK RUN issues the invoice
+    at execution — the claim is born with the receipt it cites. For F3,
+    the credit moment moves EARLIER: the caller acknowledges the
+    obligation BEFORE execution — the desk fronts against a signed
+    claim, not against goodwill.
+- Permit2 pull-first: LOGGED as a Phase-2 evaluation item, not decided.
+  Float-first ships now. The provenance objection is NOT that Permit2 is
+  bad (SetPay uses it well) — a pull-first design puts a Skia contract in
+  the custody path, which re-labels the affected routes' executor
+  classification from contract-direct to skia-desk, and the capital
+  dossier gates skia-desk routes on the economics-audit inventory section
+  (docs/economics-audit.md). If adopted, the affected routes re-label to
+  skia-desk and inherit that gate. Recorded here pre-emptively so it
+  cannot be re-litigated as new.
+
+Economics-independence stands: AC-F304-a/b/c gate ANY execution path, and
+no economics code ships beyond what chunk 5 part 2 already gates
+(inventory pre-flight + ceiling). F-305 is the only new surface this
+decision names — scoped, not built.
 
 ## 8. Prerequisites for the live proof (cites §5, §8)
 
