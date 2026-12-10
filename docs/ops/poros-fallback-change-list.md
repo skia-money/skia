@@ -417,6 +417,27 @@ exposure. Numeric value and config surface: set at F-304 scoping (TBD).
      slippage policy is spec'd yet (deferred, not dropped; the residual risk
      is bounded by the anchor gate + the ceiling). Commit/reveal and quote
      issuance are untouched.
+   - 2026-12-10 post-merge fold (spec port): v0.4.8's generated
+     info.x-error-codes block was cut BEFORE chunk 5 merged, so the moment
+     e87ebf1 landed, spec:check-drift failed on main with BLOCK DRIFT — the
+     MCP-2 check catching exactly the drift it exists for. The remedy is
+     mechanical, zero hand-authored contract text:
+     `bun run spec:sync-error-codes` regenerated the block from the merged
+     registry (82 codes across 6 groups — ANCHOR_STALE, CEILING_EXCEEDED
+     and QUOTE_NOT_EXECUTABLE join as live rows; NO_ROUTE and
+     UPSTREAM_UNREACHABLE arrive with the §7 lane-honest when-texts; the
+     execute-path amends land on UPSTREAM_UNREACHABLE, RELAYER_INVENTORY,
+     QUOTE_NOT_FOUND and NOT_IMPLEMENTED, whose cites merged in e87ebf1).
+     Verified on the folded tree: check-drift PASS, check-prose 208/208,
+     lint:tld PASS. Docs-only; no code touched.
+   - Known gap recorded, deliberately NOT fixed in this fold: NEITHER spec
+     version carries an OpenAPI paths block for POST /api/poros/execute
+     (v0.4.7 merged with the refusal surface documented and the path
+     undocumented — every poros/execute mention in either spec is an
+     x-error-codes cite). The gated endpoint's contract-first documentation
+     (path + request/response schemas) belongs to the next spec round,
+     before POROS_EXECUTE_ENABLED ever ships enabled on an operator
+     deployment.
 
 House rules unchanged: additive-only wire (deprecate, never remove);
 CLAIM-1 — every declarative sentence carries a ground-truth cite or is
