@@ -342,6 +342,63 @@ exposure. Numeric value and config surface: set at F-304 scoping (TBD).
    Nothing is implemented by this commit — no code, no registry rows, no
    schema fields (CLAIM-1: docs-only).
 
+   Chunk 5 part 2 — the implementation series (2026-12-09): the execution
+   lane lands as real code, gated OFF. `POST /api/poros/execute` +
+   `src/lib/server/poros/execute.ts` implement the scoped flow
+   (docs/ops/poros-f304-scoping.md §3) with the acceptance criteria as
+   written:
+   - AC-F304-a: the anchor gate measures BOTH axes at execution (lagBlocks =
+     head − route.blockNumber; lagSeconds = now − createdAt) against the
+     per-venue-chain policy pinned in the adapter chain config (unichain:
+     PROPOSED 30 blocks / 45 seconds — confirmed or replaced by the MEASURED
+     desk-run cadence BEFORE the first live execution, per the scoping);
+     either axis over threshold refuses with the NEW retryable ANCHOR_STALE
+     (503) naming both readings. ANCHOR_STALE registers in error-registry.ts
+     (transport group) at implementation, as this section required.
+   - AC-F304-b: degraded routes authorize only within the FIXED DUST BOUND
+     (POROS_DEGRADED_CEILING_USD, default 10), notional computed from the
+     quote's OWN quoted amounts (the stable leg prices the pair — no second
+     price feed); a NON-degraded stored quote for the same
+     (chain, tokenIn, tokenOut) lifts the ceiling (the recorded decision
+     above); over-ceiling refuses with the NEW CEILING_EXCEEDED (400). The
+     ceiling gates EXECUTION AUTHORIZATION only — quote issuance untouched
+     (the scope bullet above).
+   - AC-F304-c: the idempotency key is sha256(sender + recipient +
+     amountInRaw + requestId) (SetPay pattern, §7); one PorosExecution row
+     per key (prisma/schema.prisma, mirroring the IdempotencyKey
+     discipline); a replayed requestId returns the STORED outcome — an
+     UNKNOWN submission is reconciled (receipt first, then nonce) and NEVER
+     blind-resubmitted; transport UNKNOWN answers UPSTREAM_UNREACHABLE
+     (retryable) carrying txHash + submission nonce + gate readings as
+     reconciliation evidence.
+   - The execution path itself: a bearer-authed additive endpoint accepting
+     ONLY stored venue-route rows — relayer-signed quotes refuse with the
+     NEW QUOTE_NOT_EXECUTABLE (400), one path per quote kind, the mirror of
+     §5's structural decline; venue-side balance + SwapRouter02 allowance
+     are verified BEFORE any signature (RELAYER_INVENTORY refuses — the
+     funded-desk-run prerequisite, scoping §8); the swap targets the
+     EXISTING public SwapRouter02 (pinned in the adapter chain config with
+     its docs source — zero new on-chain surface, scoping §1); the Anvil dev
+     relayer key refuses fail-closed on the venue path (mirroring
+     order-crypto.ts's settlement-side guard, which keys off the settlement
+     network setting and does not cover the venue chain).
+   - Registry/generated-block discipline kept: the three NEW codes register
+     with the executor as their emission cite; the info.x-error-codes
+     generated block and the overview count are synced by the script
+     (79 -> 82); additive when-text amends on UPSTREAM_UNREACHABLE,
+     RELAYER_INVENTORY, QUOTE_NOT_FOUND and NOT_IMPLEMENTED (the execute
+     path is that code's third gated surface). A schema push
+     (`bun run db:push`) provisions the PorosExecution table at deploy.
+   - Posture (DESIGN INTENT, recorded): the endpoint ships gated OFF — an
+     unset POROS_EXECUTE_ENABLED refuses NOT_IMPLEMENTED until the operator
+     economics decision (scoping §7) and the funded desk run (§8) land; no
+     economics code is decided by this implementation (relayer-fronts vs
+     caller-funds-first stays the OPEN war-room decision; AC-F304-a/b/c gate
+     ANY execution path, as scoped); amountOutMinimum is 0 this round — no
+     slippage policy is spec'd yet (deferred, not dropped; the residual risk
+     is bounded by the anchor gate + the ceiling). Commit/reveal and quote
+     issuance are untouched.
+
 House rules unchanged: additive-only wire (deprecate, never remove);
 CLAIM-1 — every declarative sentence carries a ground-truth cite or is
 marked design-intent. In this section, cites point at §2/§5/§7 and named

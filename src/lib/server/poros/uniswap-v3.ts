@@ -104,6 +104,10 @@ interface UniswapChainConfig extends AdapterChainConfig {
   feeTiers: number[];
   factory: string;
   quoterV2: string;
+  /** The public SwapRouter02 this chain's routes execute through (F-304
+   *  execution lane; the quote lane never touches it — adapters stay
+   *  READ-ONLY). Address is docs-pinned, never invented. */
+  swapRouter02: string;
 }
 
 const UNICHAIN_SEPOLIA: UniswapChainConfig = {
@@ -131,10 +135,19 @@ const UNICHAIN_SEPOLIA: UniswapChainConfig = {
   },
   factory: "0x1F98431c8aD98523631AE4a59f267346ea31F984",
   quoterV2: "0x6Dd37329A1A225a6Fca658265D460423DCafBF89",
+  // F-304 execution lane (poros-f304-scoping.md §1): the venue swap targets the
+  // EXISTING public SwapRouter02 — zero new on-chain surface.
+  swapRouter02: "0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166",
+  // AC-F304-a PROPOSED anchor-freshness policy (scoping §4): lagBlocks ≤ 30 AND
+  // lagSeconds ≤ 45. Pinned by the MEASURED desk-run cadence before first live
+  // execution — the ~1s relayed cadence is an estimate, not a measurement.
+  anchorMaxLagBlocks: 30,
+  anchorMaxLagSeconds: 45,
   sources: [
     "Uniswap docs repo, content/protocols/v3/deployments/v3-unichain-deployments.mdx — Factory 0x1F98431c8aD98523631AE4a59f267346ea31F984, QuoterV2 0x6Dd37329A1A225a6Fca658265D460423DCafBF89, WETH 0x4200000000000000000000000000000000000006 (Unichain Sepolia column)",
     "Uniswap docs repo, content/unichain/technical-information/contract-addresses.mdx — Circle USDC 0x31d0220469e10c4E71834a79b1f276d740d3768F (Unichain Sepolia)",
     "S-1 spike (2026-12-03): all four USDC/WETH pools liquid on 1301; QuoterV2 quoted 10 USDC -> 0.000333 WETH and 1 WETH -> 17835.950862 USDC live",
+    "SwapRouter02 0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166 on 1301 — poros-fallback-change-list.md §5 (F-304 execution lane), per the same Uniswap docs repo Unichain Sepolia contract-addresses page",
   ],
 };
 
@@ -144,6 +157,19 @@ const CHAIN_CONFIGS: Record<string, UniswapChainConfig> = {
 };
 
 const clientCache = new Map<number, PublicClient>();
+
+/** F-304 execution lane: the per-venue-chain config (router pin + anchor
+ *  policy) for the executor, null when the adapter does not cover the chain. */
+export function venueExecutionConfig(chainId: ChainId): UniswapChainConfig | null {
+  return CHAIN_CONFIGS[chainId] ?? null;
+}
+
+/** F-304 execution lane: the venue public client (reads head block, allowances,
+ *  receipts). Same cached client the quote probes use. */
+export function venuePublicClient(chainId: ChainId): PublicClient | null {
+  const cfg = CHAIN_CONFIGS[chainId];
+  return cfg ? clientFor(cfg) : null;
+}
 
 function clientFor(cfg: UniswapChainConfig): PublicClient {
   const key = cfg.venueChainIdNumeric;

@@ -109,6 +109,30 @@ model IdempotencyKey {
   expiresAt      DateTime?
 }
 
+// F-304 execution ledger (AC-F304-c): ONE stored execution row per idempotency
+// key — sha256(sender + recipient + amountInRaw + requestId), SetPay's pattern
+// (change-list §7). Mirrors the IdempotencyKey discipline above: a replayed
+// requestId returns the STORED outcome and never re-executes; UNKNOWN
+// submissions (status "unknown") carry the tx hash + submission nonce so the
+// replay path reconciles by receipt, then nonce — never blind-resubmits.
+model PorosExecution {
+  idempotencyKey String   @id
+  quoteId        String // the stored venue-route row this execution came from (qt_...)
+  chainId        String // app-chain label (e.g. "unichain")
+  tokenIn        String
+  tokenOut       String
+  recipient      String // caller-supplied output recipient on the venue chain
+  requestId      String // caller-supplied request id (part of the key preimage)
+  submitNonce    Int? // sender nonce captured at submission (nonce reconciliation evidence)
+  status         String // pending | confirmed | failed | unknown
+  txHash         String? // null = submission faulted before any hash was observed (UNKNOWN)
+  blockNumber    Int? // receipt block for confirmed/failed outcomes
+  detail         String? // revert/transport detail for non-confirmed outcomes
+  response       String // stored JSON ExecuteResponse — the replayed body verbatim
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
 // Executed order (the exact 9-field SwapERC20 struct + aux fields)
 model Order {
   id            String   @id // order id, e.g. ord_...

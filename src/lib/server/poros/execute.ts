@@ -1,0 +1,717 @@
+/**
+ * poros/execute.ts — the F-304 EXECUTION lane (chunk 5 part 2, 2026-12-09).
+ *
+ * Scoping: docs/ops/poros-f304-scoping.md (chunk 5 part 1). The quote lane is
+ * live and honest (F-303); this module executes a STORED venue-route row
+ * through the API — the relayer submits the venue swap (change-list §5 first
+ * bullet) — under the three acceptance criteria, in this order:
+ *
+ *   AC-F304-c idempotency FIRST for replays: a stored outcome is returned
+ *   verbatim and NEVER re-executed (a replay of an UNKNOWN submission is
+ *   reconciled — receipt first, then nonce — never blind-resubmitted;
+ *   SetPay's double-execution rule, §7).
+ *
+ *   AC-F304-a anchor freshness: the venue head is re-read at execution and the
+ *   stored anchor's lag is measured on BOTH axes — blocks (head −
+ *   route.blockNumber; the reorg-depth axis the clock cannot see) and seconds
+ *   (now − quote createdAt; the axis that catches what a fast block cadence
+ *   over-trusts). EITHER axis over its per-chain threshold refuses with the
+ *   NEW retryable ANCHOR_STALE (503), naming both readings, and requires a
+ *   re-quote. Distinct from QUOTE_EXPIRED (wall-clock commit deadline, live),
+ *   NO_ROUTE (verified absence, live) and UPSTREAM_UNREACHABLE (venue UNKNOWN,
+ *   live) — all §7 of the change list.
+ *
+ *   AC-F304-b degraded ceiling: when the stored route is degraded, the
+ *   execution notional must be within the FIXED DUST BOUND
+ *   (POROS_DEGRADED_CEILING_USD, default 10) computed from the quote's OWN
+ *   quoted amounts (the stable leg prices the pair — no second price feed is
+ *   introduced). A NON-degraded quote for the same (chain, tokenIn, tokenOut)
+ *   lifts the ceiling (§8 recorded decision). The ceiling gates EXECUTION
+ *   AUTHORIZATION only — never quote issuance (§8 scope bullet).
+ *
+ * Posture (all DESIGN INTENT, per the scoping):
+ *   - The endpoint ships gated OFF (POROS_EXECUTE_ENABLED) — the economics
+ *     decision (scoping §7) and the funded desk run (scoping §8) are operator
+ *     gates that are still OPEN; no economics code is decided here.
+ *   - The Anvil dev relayer key refuses on the venue path (fail-closed,
+ *     mirroring the dev-key-on-public-settlement-net refusal in
+ *     order-crypto.ts — that guard keys off the SETTLEMENT network setting
+ *     and does not cover the venue chain).
+ *   - Venue-side inventory/allowance for SwapRouter02 is checked BEFORE
+ *     submission (the funded-desk-run prerequisite, scoping §8) and refuses
+ *     RELAYER_INVENTORY when unprovisioned — never signed blind.
+ *   - amountOutMinimum is 0 in this round: no slippage policy is spec'd yet;
+ *     the residual risk is bounded by the anchor gate + ceiling and is
+ *     recorded as design intent (deferred, not silently dropped).
+ *   - A transport fault AFTER a hash was observed (or before one was) is an
+ *     UNKNOWN outcome: stored under the idempotency key with the submission
+ *     nonce, answered UPSTREAM_UNREACHABLE (retryable), resolved by
+ *     reconciliation — NEVER by a second submission.
+ *
+ * Nothing here touches commit/reveal (the rail keeps declining venue routes,
+ * §5 second bullet) and no new on-chain surface is introduced (the swap
+ * targets the EXISTING public SwapRouter02 pinned in the adapter config).
+ */
+import { createWalletClient, defineChain, http, parseAbi, type Chain, type PublicClient } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { db } from "@/lib/db";
+import { ChainError } from "@/lib/server/chain/errors";
+import { isDevRelayerKey, relayerAccount, relayerAddress } from "@/lib/server/order-crypto";
+import { newId, sha256Hex } from "@/lib/server/ids";
+import {
+  venueExecutionConfig,
+  venuePublicClient,
+} from "@/lib/server/poros/uniswap-v3";
+import type { ChainId } from "@/lib/wallet-types";
+
+/** SwapRouter02 exact-input (SwapRouter02 interface — no deadline parameter;
+ *  deadline enforcement is not part of this round's design intent). */
+const ROUTER_ABI = parseAbi([
+  "function exactInputSingle((address tokenIn, address tokenOut, uint24 fee, address recipient, uint256 amountIn, uint256 amountOutMinimum, uint160 sqrtPriceLimitX96) params) payable returns (uint256 amountOut)",
+]);
+const ERC20_ABI = parseAbi([
+  "function allowance(address owner, address spender) view returns (uint256)",
+  "function balanceOf(address account) view returns (uint256)",
+]);
+
+/** Symbols whose stored amount IS a USD notional (the stable leg prices the
+ *  pair from the quote's OWN amounts — scoping §5, no second price feed).
+ *  A pair without a stable leg cannot be ceiling-evaluated and refuses
+ *  fail-closed rather than fetching an external price. */
+const USD_REFERENCE_SYMBOLS = ["USDC", "USDT", "DAI"];
+
+/** Unichain fee-tier bps → SwapRouter02 fee units (hundredths of a bip). */
+function bpsToFeeUnits(bps: number): number {
+  return bps * 100;
+}
+
+/** Degraded-evidence ceiling in USD (AC-F304-b). Default 10 per scoping §5;
+ *  an invalid override falls back to the recorded default. */
+function degradedCeilingUsd(): number {
+  const raw = Number(process.env.POROS_DEGRADED_CEILING_USD ?? "10");
+  return Number.isFinite(raw) && raw > 0 ? raw : 10;
+}
+
+/** The stored venue-route payload (quote-service.ts `routePayload`, §2). */
+interface PorosRoutePayload {
+  poros: true;
+  adapter: string;
+  venueChainIdNumeric: number;
+  poolAddress: string | null;
+  feeTierBps: number | null;
+  tokenInAddress: string;
+  tokenOutAddress: string;
+  amountInRaw: string;
+  amountOutRaw: string;
+  blockNumber: number;
+  degraded: boolean;
+  probes: unknown[];
+}
+
+export interface ExecuteVenueRouteParams {
+  quoteId: string;
+  recipient: string;
+  requestId: string;
+}
+
+/** What the route answers: httpStatus + the exact body (the body is what gets
+ *  stored under the idempotency key and replayed verbatim). */
+export interface ExecuteAnswer {
+  httpStatus: number;
+  body: Record<string, unknown>;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function venueChain(cfg: { venueChainIdNumeric: number; rpcUrl: string; nativeSymbol: string }): Chain {
+  return defineChain({
+    id: cfg.venueChainIdNumeric,
+    name: `poros-venue-${cfg.venueChainIdNumeric}`,
+    nativeCurrency: { name: cfg.nativeSymbol, symbol: cfg.nativeSymbol, decimals: 18 },
+    rpcUrls: { default: { http: [cfg.rpcUrl] } },
+    testnet: true,
+  });
+}
+
+/** Receipt-or-null with a bounded window: null means UNKNOWN (not mined within
+ *  the window) — never a verified negative. */
+async function awaitReceipt(
+  client: PublicClient,
+  hash: string,
+  timeoutMs: number
+): Promise<{ status: "success" | "reverted"; blockNumber: number } | null> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const receipt = await client.getTransactionReceipt({ hash: hash as `0x${string}` });
+      return {
+        status: receipt.status === "success" ? "success" : "reverted",
+        blockNumber: Number(receipt.blockNumber),
+      };
+    } catch {
+      await sleep(2_000);
+    }
+  }
+  return null;
+}
+
+/** Parse + validate the stored row into a venue-route payload. Anything that
+ *  is not a venue-route row is refused — one path per quote kind, the mirror
+ *  of the rail's structural decline (§5 second bullet). */
+function loadVenueRoutePayload(row: {
+  id: string;
+  chainId: string;
+  tokenIn: string;
+  tokenOut: string;
+  unsignedIntent: string;
+}): PorosRoutePayload {
+  const refuse = (why: string): ChainError =>
+    new ChainError(
+      400,
+      "QUOTE_NOT_EXECUTABLE",
+      `Quote ${row.id} is not executable through the Poros execution path: ${why} The execute path accepts ONLY stored venue-route rows (the poros: true payload); relayer-signed quotes are refused — one path per quote kind.`,
+      false
+    );
+  if (!row.unsignedIntent) throw refuse("no stored route payload");
+  let payload: PorosRoutePayload;
+  try {
+    payload = JSON.parse(row.unsignedIntent) as PorosRoutePayload;
+  } catch {
+    throw refuse("stored payload is not a Poros route payload");
+  }
+  if (payload.poros !== true) {
+    // Covers relayer-signed orders explicitly: a signed UnsignedIntent has no
+    // poros marker — it belongs to the commit/reveal rail, not here.
+    throw refuse("payload is a relayer-signed order, not a venue route");
+  }
+  if (
+    typeof payload.venueChainIdNumeric !== "number" ||
+    typeof payload.tokenInAddress !== "string" ||
+    typeof payload.tokenOutAddress !== "string" ||
+    typeof payload.amountInRaw !== "string" ||
+    typeof payload.amountOutRaw !== "string" ||
+    typeof payload.blockNumber !== "number" ||
+    typeof payload.degraded !== "boolean" ||
+    !Array.isArray(payload.probes)
+  ) {
+    throw refuse("stored route payload is incomplete or malformed");
+  }
+  return payload;
+}
+
+/** USD notional from the quote's OWN quoted amounts (scoping §5): the stable
+ *  leg of the stored pair prices it. Null when neither leg is a stable. */
+function usdNotionalFromQuote(tokenIn: string, tokenOut: string, amountIn: string, amountOut: string): number | null {
+  if (USD_REFERENCE_SYMBOLS.includes(tokenIn.toUpperCase())) return Number(amountIn);
+  if (USD_REFERENCE_SYMBOLS.includes(tokenOut.toUpperCase())) return Number(amountOut);
+  return null;
+}
+
+/** AC-F304-b lift check: a NON-degraded venue-route quote for the same
+ *  (chain, tokenIn, tokenOut) lifts the dust ceiling (§8 recorded decision).
+ *  The degraded flag lives inside the stored payload JSON, so the scan is a
+ *  bounded recent-rows read + parse (SQLite has no JSON path filter; the take
+ *  bound keeps the scan cheap). */
+async function ceilingLiftedByCleanQuote(chainId: string, tokenIn: string, tokenOut: string): Promise<boolean> {
+  const rows = await db.quote.findMany({
+    where: { chainId, tokenIn, tokenOut },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
+  for (const row of rows) {
+    try {
+      const payload = JSON.parse(row.unsignedIntent) as { poros?: boolean; degraded?: boolean };
+      if (payload.poros === true && payload.degraded === false) return true;
+    } catch {
+      continue; // non-Poros row (relayer-signed order) — not evidence for the lift
+    }
+  }
+  return false;
+}
+
+/**
+ * Execute a stored venue-route quote through SwapRouter02 (F-304).
+ * Throws ChainError for every refusal (the route maps them 1:1 into the
+ * contract error taxonomy); returns { httpStatus, body } for resolved or
+ * unknown outcomes. See the module header for the ordering rationale.
+ */
+export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promise<ExecuteAnswer> {
+  // Posture gate FIRST: nothing runs until the operator economics decision
+  // (scoping §7) and the funded desk run (scoping §8) land. Fail-closed.
+  const executeEnabled = /^(1|true|yes)$/i.test(process.env.POROS_EXECUTE_ENABLED ?? "");
+  if (!executeEnabled) {
+    throw new ChainError(
+      501,
+      "NOT_IMPLEMENTED",
+      "The F-304 execute path ships gated OFF: the operator economics decision (poros-f304-scoping.md §7) and the funded desk run (§8) are still OPEN. No economics code is decided by this implementation. Set POROS_EXECUTE_ENABLED=1 on an operator-controlled deployment to enable.",
+      false
+    );
+  }
+  // Dev-key refusal, venue-side (fail-closed; mirrors order-crypto.ts — its
+  // guard keys off the SETTLEMENT network setting and does not cover 1301).
+  if (isDevRelayerKey()) {
+    throw new ChainError(
+      403,
+      "FORBIDDEN",
+      "REFUSING_DEV_RELAYER_ON_PUBLIC_VENUE_NET: the Poros execution lane refuses the Anvil dev relayer key on a public venue chain. Set SKIA_RELAYER_KEY (the operator relayer key) before enabling execution.",
+      false
+    );
+  }
+
+  // Step 1 — load the stored row; refuse anything that is not a venue-route row.
+  const row = await db.quote.findUnique({ where: { id: params.quoteId } });
+  if (!row) {
+    throw new ChainError(404, "QUOTE_NOT_FOUND", `Quote ${params.quoteId} does not exist.`, false);
+  }
+  const payload = loadVenueRoutePayload(row);
+  const cfg = venueExecutionConfig(row.chainId as ChainId);
+  if (!cfg || cfg.venueChainIdNumeric !== payload.venueChainIdNumeric) {
+    throw new ChainError(
+      400,
+      "QUOTE_NOT_EXECUTABLE",
+      `Quote ${row.id} routes through venue chain ${payload.venueChainIdNumeric}, which the execution lane does not cover for app chain ${row.chainId}.`,
+      false
+    );
+  }
+  if (payload.feeTierBps === null) {
+    throw new ChainError(
+      400,
+      "QUOTE_NOT_EXECUTABLE",
+      `Quote ${row.id} carries no pool fee tier — it cannot be submitted through SwapRouter02 exact-input.`,
+      false
+    );
+  }
+
+  const sender = relayerAddress();
+  const amountInRaw = BigInt(payload.amountInRaw);
+  // AC-F304-c key: sha256(sender + recipient + amountInRaw + requestId)
+  // (SetPay's pattern, §7). Delimited concat — deterministic by construction.
+  const idempotencyKey = sha256Hex(`${sender}:${params.recipient}:${amountInRaw.toString()}:${params.requestId}`);
+
+  const client = venuePublicClient(row.chainId as ChainId);
+  if (!client) {
+    throw new ChainError(
+      503,
+      "UPSTREAM_UNREACHABLE",
+      `Venue client unavailable for ${row.chainId} — the venue lane is UNKNOWN, not a verified refusal; retry with backoff.`,
+      true
+    );
+  }
+
+  const storedRow = await db.porosExecution.findUnique({ where: { idempotencyKey } });
+
+  // AC-F304-c FIRST for replays: a stored outcome is returned verbatim —
+  // never re-executed, never re-gated (the gates authorized that submission).
+  if (storedRow && (storedRow.status === "confirmed" || storedRow.status === "failed")) {
+    return { httpStatus: 200, body: { ...JSON.parse(storedRow.response), replayed: true } };
+  }
+  if (storedRow && (storedRow.status === "pending" || storedRow.status === "unknown")) {
+    // UNKNOWN outcome replay: receipt reconciliation, then nonce — NEVER a
+    // blind second submission (AC-F304-c; SetPay's double-execution rule).
+    const evidence = await reconcileStoredRow(client, sender, storedRow);
+    if (evidence.status === "confirmed" || evidence.status === "failed") {
+      return { httpStatus: 200, body: { ...JSON.parse(evidence.response), replayed: true } };
+    }
+    return {
+      httpStatus: 503,
+      body: { ...JSON.parse(evidence.response), replayed: true },
+    };
+  }
+
+  // Step 2 — AC-F304-a anchor gate (§4).
+  const maxLagBlocks = cfg.anchorMaxLagBlocks;
+  const maxLagSeconds = cfg.anchorMaxLagSeconds;
+  if (!maxLagBlocks || !maxLagSeconds) {
+    throw new ChainError(
+      501,
+      "NOT_IMPLEMENTED",
+      `No anchor-freshness policy is pinned for venue chain ${payload.venueChainIdNumeric} (anchorMaxLagBlocks/anchorMaxLagSeconds in the adapter chain config) — execution refuses fail-closed under an unstated staleness policy.`,
+      false
+    );
+  }
+  let head: number;
+  try {
+    head = Number(await client.getBlockNumber());
+  } catch (err) {
+    throw new ChainError(
+      503,
+      "UPSTREAM_UNREACHABLE",
+      `Venue head read failed during the AC-F304-a gate on ${row.chainId}: ${
+        err instanceof Error ? err.message : String(err)
+      }. The anchor state is UNKNOWN, not stale — retry with backoff.`,
+      true
+    );
+  }
+  const lagBlocks = head - payload.blockNumber;
+  const lagSeconds = Math.floor((Date.now() - row.createdAt.getTime()) / 1000);
+  if (lagBlocks < 0 || lagBlocks > maxLagBlocks || lagSeconds > maxLagSeconds) {
+    throw new ChainError(
+      503,
+      "ANCHOR_STALE",
+      `Anchor stale for quote ${row.id}: venue head ${head} vs anchor block ${payload.blockNumber} (lagBlocks ${lagBlocks}, max ${maxLagBlocks}); quote age ${lagSeconds}s (max ${maxLagSeconds}s) on ${row.chainId}.${
+        lagBlocks < 0 ? " NOTE: the venue head went BACKWARD past the anchor — possible reorg across the anchor; treat the stored evidence as superseded." : ""
+      } Re-quote required: a fresh quote re-anchors every probe read.`,
+      true
+    );
+  }
+
+  // Step 3 — AC-F304-b ceiling gate, degraded routes only (§5).
+  if (payload.degraded) {
+    const lifted = await ceilingLiftedByCleanQuote(row.chainId, row.tokenIn, row.tokenOut);
+    if (!lifted) {
+      const notional = usdNotionalFromQuote(row.tokenIn, row.tokenOut, row.amountIn, row.amountOut);
+      if (notional === null) {
+        throw new ChainError(
+          501,
+          "NOT_IMPLEMENTED",
+          `Degraded-evidence ceiling cannot be evaluated for ${row.tokenIn} -> ${row.tokenOut} on ${row.chainId}: neither leg is a USD-reference stable (${USD_REFERENCE_SYMBOLS.join(", ")}), and no second price feed is introduced (scoping §5). Refusing fail-closed.`,
+          false
+        );
+      }
+      const ceiling = degradedCeilingUsd();
+      if (notional > ceiling) {
+        throw new ChainError(
+          400,
+          "CEILING_EXCEEDED",
+          `Degraded-route execution notional ${notional} USD exceeds the dust ceiling ${ceiling} USD for ${row.tokenIn} -> ${row.tokenOut} on ${row.chainId}. Reduce the amount, or obtain a NON-degraded quote for the pair — a clean quote lifts the ceiling (§8).`,
+          false
+        );
+      }
+    }
+  }
+
+  // Step 5 pre-flight — venue-side inventory + SwapRouter02 allowance BEFORE
+  // any signature (never sign blind; the funded-desk-run prerequisite, §8).
+  const router = cfg.swapRouter02 as `0x${string}`;
+  const tokenInAddress = payload.tokenInAddress as `0x${string}`;
+  const account = relayerAccount();
+  let allowance: bigint;
+  let balance: bigint;
+  try {
+    [allowance, balance] = await Promise.all([
+      client.readContract({
+        address: tokenInAddress,
+        abi: ERC20_ABI,
+        functionName: "allowance",
+        args: [account.address, router],
+      }),
+      client.readContract({
+        address: tokenInAddress,
+        abi: ERC20_ABI,
+        functionName: "balanceOf",
+        args: [account.address],
+      }),
+    ]);
+  } catch (err) {
+    throw new ChainError(
+      503,
+      "UPSTREAM_UNREACHABLE",
+      `Venue inventory/allowance read failed on ${row.chainId}: ${
+        err instanceof Error ? err.message : String(err)
+      }. The pre-flight state is UNKNOWN — refusing rather than signing blind; retry with backoff.`,
+      true
+    );
+  }
+  if (balance < amountInRaw) {
+    throw new ChainError(
+      503,
+      "RELAYER_INVENTORY",
+      `Relayer venue-side balance for ${payload.tokenInAddress} is below amountInRaw on chain ${payload.venueChainIdNumeric} — complete the funded desk run prerequisites (scoping §8) before executing. Retryable after provisioning.`,
+      true
+    );
+  }
+  if (allowance < amountInRaw) {
+    throw new ChainError(
+      503,
+      "RELAYER_INVENTORY",
+      `SwapRouter02 allowance for ${payload.tokenInAddress} is below amountInRaw on chain ${payload.venueChainIdNumeric} — allowance provisioning for the executing wallet is a funded-desk-run prerequisite (scoping §8). Retryable after provisioning.`,
+      true
+    );
+  }
+
+  // Step 5 — submit SwapRouter02 exact-input from the relayer operational key.
+  // amountOutMinimum is 0 this round: no slippage policy is spec'd yet; the
+  // residual risk is bounded by the AC-F304-a gate + AC-F304-b ceiling and is
+  // recorded as design intent (deferred, not silently dropped).
+  const walletClient = createWalletClient({
+    account,
+    chain: venueChain(cfg),
+    transport: http(cfg.rpcUrl),
+  });
+  const submitNonce = await client.getTransactionCount({ address: account.address, blockTag: "pending" });
+  const executeId = newId("px");
+  let txHash: string | null = null;
+  try {
+    txHash = await walletClient.writeContract({
+      address: router,
+      abi: ROUTER_ABI,
+      functionName: "exactInputSingle",
+      args: [
+        {
+          tokenIn: payload.tokenInAddress as `0x${string}`,
+          tokenOut: payload.tokenOutAddress as `0x${string}`,
+          fee: bpsToFeeUnits(payload.feeTierBps),
+          recipient: params.recipient as `0x${string}`,
+          amountIn: amountInRaw,
+          amountOutMinimum: 0n,
+          sqrtPriceLimitX96: 0n,
+        },
+      ],
+      chain: venueChain(cfg),
+      account,
+    });
+  } catch (err) {
+    // Pre-hash transport fault: the submission outcome is UNKNOWN — nothing is
+    // confirmed, nothing is denied. Store the evidence, answer UNKNOWN
+    // (retryable). Reconciliation, never a blind second submission (§7).
+    const detail = err instanceof Error ? err.message : String(err);
+    const body = unknownBody(executeId, params, payload, row, {
+      txHash: null,
+      submitNonce,
+      detail: `submission fault before any hash was observed: ${detail}`,
+      sender,
+      router,
+      maxLagBlocks,
+      maxLagSeconds,
+      lagBlocks,
+      lagSeconds,
+    });
+    await db.porosExecution.create({
+      data: {
+        idempotencyKey,
+        quoteId: row.id,
+        chainId: row.chainId,
+        tokenIn: row.tokenIn,
+        tokenOut: row.tokenOut,
+        recipient: params.recipient,
+        requestId: params.requestId,
+        submitNonce,
+        status: "unknown",
+        txHash: null,
+        detail: body.detail as string,
+        response: JSON.stringify(body),
+      },
+    });
+    throw new ChainError(
+      503,
+      "UPSTREAM_UNREACHABLE",
+      `Venue submission UNKNOWN for quote ${row.id}: no transaction hash was observed (${detail}). Execution evidence is stored under the idempotency key — re-present the SAME request to reconcile (receipt/nonce), never blind-resubmit (AC-F304-c, §7).`,
+      true
+    );
+  }
+
+  // Hash observed: store the pending row BEFORE reconciling, so a crash leaves
+  // a reconcilable record (the replay path resolves it — never re-executes).
+  await db.porosExecution.create({
+    data: {
+      idempotencyKey,
+      quoteId: row.id,
+      chainId: row.chainId,
+      tokenIn: row.tokenIn,
+      tokenOut: row.tokenOut,
+      recipient: params.recipient,
+      requestId: params.requestId,
+      submitNonce,
+      status: "pending",
+      txHash,
+      response: JSON.stringify(
+        pendingBody(executeId, params, payload, row, { txHash, submitNonce, sender, router, maxLagBlocks, maxLagSeconds, lagBlocks, lagSeconds, head })
+      ),
+    },
+  });
+
+  // Step 6 — reconcile the receipt (bounded window), then answer.
+  const receipt = await awaitReceipt(client, txHash, 12_000);
+  if (!receipt) {
+    // Still UNKNOWN after the window: nonce evidence decides nothing here —
+    // keep the row unknown and answer UNKNOWN (retryable). The replay path
+    // reconciles again (receipt, then nonce) — never re-submits.
+    const nonceNow = await client.getTransactionCount({ address: account.address, blockTag: "latest" });
+    const nonceAdvanced = nonceNow > submitNonce;
+    const body = unknownBody(executeId, params, payload, row, {
+      txHash,
+      submitNonce,
+      detail: `not mined within the reconciliation window; nonce ${nonceAdvanced ? "advanced since submission (the tx may still land)" : "unchanged since submission (the tx is not included yet)"}`,
+      sender,
+      router,
+      maxLagBlocks,
+      maxLagSeconds,
+      lagBlocks,
+      lagSeconds,
+      head,
+    });
+    await db.porosExecution.update({
+      where: { idempotencyKey },
+      data: { status: "unknown", detail: body.detail as string, response: JSON.stringify(body) },
+    });
+    return {
+      httpStatus: 503,
+      body,
+    };
+  }
+  if (receipt.status === "reverted") {
+    const body = {
+      ...pendingBody(executeId, params, payload, row, { txHash, submitNonce, sender, router, maxLagBlocks, maxLagSeconds, lagBlocks, lagSeconds, head }),
+      status: "failed",
+      blockNumber: receipt.blockNumber,
+      detail: "venue swap reverted on-chain — no funds moved; the anchor evidence and gate readings below remain the audit record",
+    };
+    await db.porosExecution.update({
+      where: { idempotencyKey },
+      data: { status: "failed", blockNumber: receipt.blockNumber, detail: body.detail as string, response: JSON.stringify(body) },
+    });
+    return { httpStatus: 200, body };
+  }
+  const body = {
+    ...pendingBody(executeId, params, payload, row, { txHash, submitNonce, sender, router, maxLagBlocks, maxLagSeconds, lagBlocks, lagSeconds, head }),
+    status: "confirmed",
+    blockNumber: receipt.blockNumber,
+  };
+  await db.porosExecution.update({
+    where: { idempotencyKey },
+    data: { status: "confirmed", blockNumber: receipt.blockNumber, response: JSON.stringify(body) },
+  });
+  return { httpStatus: 200, body };
+}
+
+/** The pending/confirmed/failed answer body — route facts + tx hash + evidence
+ *  pack (scoping §3 step 6). This exact object is stored and replayed. */
+function pendingBody(
+  executeId: string,
+  params: ExecuteVenueRouteParams,
+  payload: PorosRoutePayload,
+  row: { id: string; chainId: string; tokenIn: string; tokenOut: string },
+  extra: {
+    txHash: string;
+    submitNonce: number;
+    sender: string;
+    router: string;
+    maxLagBlocks: number;
+    maxLagSeconds: number;
+    lagBlocks: number;
+    lagSeconds: number;
+    head?: number;
+  }
+): Record<string, unknown> {
+  return {
+    executeId,
+    quoteId: row.id,
+    requestId: params.requestId,
+    status: "pending",
+    txHash: extra.txHash,
+    venueChainId: payload.venueChainIdNumeric,
+    executor: extra.sender,
+    router: extra.router,
+    amounts: { amountInRaw: payload.amountInRaw, amountOutRaw: payload.amountOutRaw },
+    route: {
+      adapter: payload.adapter,
+      tokenInAddress: payload.tokenInAddress,
+      tokenOutAddress: payload.tokenOutAddress,
+      poolAddress: payload.poolAddress,
+      feeTierBps: payload.feeTierBps,
+      blockNumber: payload.blockNumber,
+      degraded: payload.degraded,
+      probes: payload.probes,
+    },
+    anchorGate: {
+      headAtExecution: extra.head ?? null,
+      anchorBlock: payload.blockNumber,
+      lagBlocks: extra.lagBlocks,
+      maxLagBlocks: extra.maxLagBlocks,
+      lagSeconds: extra.lagSeconds,
+      maxLagSeconds: extra.maxLagSeconds,
+    },
+    note: "F-304 execution lane (design intent, scoping §3): the relayer submitted the stored venue route through SwapRouter02 after the AC-F304-a anchor gate, the AC-F304-b degraded ceiling (degraded routes only) and the AC-F304-c idempotency registration. amountOutMinimum is 0 this round (no slippage policy is spec'd yet — deferred, not dropped).",
+    recipient: params.recipient,
+  };
+}
+
+/** The UNKNOWN answer body — carries every reconciliation input (txHash,
+ *  submission nonce, gate readings) so the replay path can resolve WITHOUT a
+ *  second submission. */
+function unknownBody(
+  executeId: string,
+  params: ExecuteVenueRouteParams,
+  payload: PorosRoutePayload,
+  row: { id: string; chainId: string; tokenIn: string; tokenOut: string },
+  extra: {
+    txHash: string | null;
+    submitNonce: number;
+    detail: string;
+    sender: string;
+    router: string;
+    maxLagBlocks: number;
+    maxLagSeconds: number;
+    lagBlocks: number;
+    lagSeconds: number;
+    head?: number;
+  }
+): Record<string, unknown> {
+  return {
+    // pendingBody's txHash slot is immediately overwritten by the nullable
+    // one below (UNKNOWN may carry no hash at all) — the "" keeps the
+    // pendingBody signature honest for the resolved paths that do carry one.
+    ...pendingBody(executeId, params, payload, row, { ...extra, txHash: extra.txHash ?? "" }),
+    status: "unknown",
+    txHash: extra.txHash,
+    submitNonce: extra.submitNonce,
+    detail: extra.detail,
+  };
+}
+
+/** Reconcile a stored pending/unknown row: receipt FIRST (txHash when one was
+ *  observed), then the nonce reading as evidence. Updates the stored row in
+ *  place and returns it — never re-submits (AC-F304-c). */
+async function reconcileStoredRow(
+  client: PublicClient,
+  sender: string,
+  storedRow: {
+    idempotencyKey: string;
+    txHash: string | null;
+    submitNonce: number | null;
+    response: string;
+  }
+): Promise<{ status: string; response: string }> {
+  if (storedRow.txHash) {
+    const receipt = await awaitReceipt(client, storedRow.txHash, 12_000);
+    if (receipt) {
+      const prior = JSON.parse(storedRow.response) as Record<string, unknown>;
+      const resolved =
+        receipt.status === "success"
+          ? { ...prior, status: "confirmed", blockNumber: receipt.blockNumber, txHash: storedRow.txHash }
+          : {
+              ...prior,
+              status: "failed",
+              blockNumber: receipt.blockNumber,
+              txHash: storedRow.txHash,
+              detail: "venue swap reverted on-chain (resolved by receipt reconciliation)",
+            };
+      await db.porosExecution.update({
+        where: { idempotencyKey: storedRow.idempotencyKey },
+        data: { status: receipt.status === "success" ? "confirmed" : "failed", blockNumber: receipt.blockNumber, response: JSON.stringify(resolved) },
+      });
+      return { status: resolved.status as string, response: JSON.stringify(resolved) };
+    }
+  }
+  if (storedRow.submitNonce !== null) {
+    const nonceNow = await client.getTransactionCount({ address: sender as `0x${string}`, blockTag: "latest" });
+    if (nonceNow <= storedRow.submitNonce) {
+      // The nonce has NOT advanced: nothing from this sender has been included
+      // since submission — honest evidence the tx is not on chain YET.
+      const prior = JSON.parse(storedRow.response) as Record<string, unknown>;
+      const refreshed = {
+        ...prior,
+        status: "unknown",
+        detail: `${(prior.detail as string) ?? ""} | reconciled: nonce unchanged at ${nonceNow} — the submission is not included yet; keep re-presenting the same request to reconcile, never blind-resubmit (AC-F304-c).`,
+      };
+      await db.porosExecution.update({
+        where: { idempotencyKey: storedRow.idempotencyKey },
+        data: { response: JSON.stringify(refreshed) },
+      });
+      return { status: "unknown", response: JSON.stringify(refreshed) };
+    }
+  }
+  return { status: "unknown", response: storedRow.response };
+}
