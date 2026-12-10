@@ -401,8 +401,8 @@ assertIncludes(phaseJson, "invoice-1", "x-phase-gating carries the invoice-1 row
 assertIncludes(phaseJson, "SERVED (round-13", "the invoice-1 phase row states the SERVED posture (round-13 (A))");
 
 const chainIdParam = doc.components?.parameters?.ChainIdParam;
-assertIncludes(chainIdParam?.description ?? "", "Twelve keys are wire-accepted", "ChainIdParam states TWELVE keys (round-13 (E) B-6 — the fossil count retired)");
-assertIncludes(chainIdParam?.description ?? "", "eight live", "ChainIdParam states EIGHT live (matches SkiaChainId + x-testnet)");
+assertIncludes(chainIdParam?.description ?? "", "Thirteen keys are wire-accepted", "ChainIdParam states THIRTEEN keys (round-13 (E) B-6, updated round-14 — the count tracks SkiaChainId)");
+assertIncludes(chainIdParam?.description ?? "", "nine live", "ChainIdParam states NINE live (round-14: matches SkiaChainId; the x-testnet unichain row rides the next spec:sync-testnet run)");
 assertIncludes(chainIdParam?.description ?? "", "four dormant", "ChainIdParam states FOUR dormant (taiko/bsc/polygon/hyperevm)");
 assertIncludes(raw, "D-INV-1 INVOICE-CLAIM", "CV-1's re-bind list names the D-INV-1 invoice-claim domain (round-13 (F) G-1 — pre-rekey claimHashes break, disclosed)");
 
