@@ -929,10 +929,15 @@ info:
         entryStatus: live
       - code: QUOTE_EXPIRED
         status: 400
-        retryable: false
-        when: The referenced quote has expired before commit.
+        retryable: true
+        when: "The referenced quote's wall-clock expiry has passed (row.expiry < now) — refused BEFORE any
+          further gate on BOTH rails: commit on the relayer rail, and the F-304 execute path (uniform
+          TTL law — the anchor gate's seconds axis is a freshness policy, never a de-facto TTL).
+          Recovery is a re-quote: a fresh quote re-anchors every probe read; the SAME request never
+          succeeds."
         cites:
           - src/app/api/commit/route.ts
+          - src/lib/server/poros/execute.ts
         entryStatus: live
       - code: QUOTE_MISMATCH
         status: 400
@@ -1226,12 +1231,15 @@ info:
         retryable: true
         when: "Layer burst/day limit exceeded (Retry-After present). Commit: 1000/60s
           (commit/route.ts:51-57); Sovereign quote per-Tor-circuit; Edge quote 100/min; Registry read:
-          100/min per IP (registry/route.ts — public reads, honest 429). Reveal throttle is queued
-          (SV-4) — the 429 response is pre-declared on /api/reveal per the forward-contract rule."
+          100/min per IP (registry/route.ts — public reads, honest 429); F-304 execute: 10/min per
+          bearer (poros/execute/route.ts — the tightest limiter on the API: execution spends relayer
+          inventory; red-team hardening 2026-12-10). Reveal throttle is queued (SV-4) — the 429
+          response is pre-declared on /api/reveal per the forward-contract rule."
         cites:
           - src/app/api/commit/route.ts
           - src/app/api/quote/route.ts
           - src/app/api/registry/route.ts
+          - src/app/api/poros/execute/route.ts
           - src/lib/server/rate-limit.ts
         entryStatus: live
       - code: INTERNAL
@@ -1248,11 +1256,11 @@ info:
         retryable: false
         when: "Feature-flagged surface (rebate is the live example — v1.8.0). Webhook DELIVERY is the second
           honest example: subscriptions store, no dispatcher exists (SV-9). The F-304 execute path is
-          the third: it ships gated OFF (POROS_EXECUTE_ENABLED unset) until the operator economics
-          decision (scoping §7) and the funded desk run (§8) land, and it refuses 501 for a venue
-          chain with no pinned anchor-freshness policy and for a degraded pair whose ceiling cannot be
-          evaluated from the quote's own amounts (no second price feed) — fail-closed in every
-          unstated case."
+          the third: it ships gated OFF (POROS_EXECUTE_ENABLED unset) until enablement — the economics
+          decision is RECORDED (scoping §7, 2026-12-10) and the funded desk run (§8) is the remaining
+          operator gate — and it refuses 501 for a venue chain with no pinned anchor-freshness policy
+          and for a degraded pair whose ceiling cannot be evaluated from the quote's own amounts (no
+          second price feed) — fail-closed in every unstated case."
         cites:
           - src/app/api/rebate/route.ts
           - src/lib/server/poros/execute.ts
@@ -1300,7 +1308,8 @@ info:
           axis the clock cannot see) or lagSeconds (now − quote createdAt; catches what a fast block
           cadence over-trusts). The message names both readings. The head was reachable (distinct from
           UPSTREAM_UNREACHABLE — that is a transport UNKNOWN; this is a measured freshness refusal)
-          and distinct from QUOTE_EXPIRED (the wall-clock commit deadline on the relayer rail).
+          and distinct from QUOTE_EXPIRED (the wall-clock quote deadline — enforced on both rails,
+          commit on the relayer rail AND the F-304 execute path, and ordered BEFORE this gate).
           Requires a re-quote: a fresh quote re-anchors every probe read."
         cites:
           - src/lib/server/poros/execute.ts

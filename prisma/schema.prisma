@@ -110,11 +110,14 @@ model IdempotencyKey {
 }
 
 // F-304 execution ledger (AC-F304-c): ONE stored execution row per idempotency
-// key — sha256(sender + recipient + amountInRaw + requestId), SetPay's pattern
-// (change-list §7). Mirrors the IdempotencyKey discipline above: a replayed
-// requestId returns the STORED outcome and never re-executes; UNKNOWN
-// submissions (status "unknown") carry the tx hash + submission nonce so the
-// replay path reconciles by receipt, then nonce — never blind-resubmits.
+// key — sha256(sender + quoteId + recipient + amountInRaw + requestId), SetPay's
+// pattern (change-list §7; red-team hardening: the QUOTE is bound into the
+// preimage). Mirrors the IdempotencyKey discipline above: a replayed requestId
+// returns the STORED outcome and never re-executes; the row is CLAIMED before
+// submission, so the unique constraint is the once-only gate for concurrent
+// same-key requests (the loser replays the winner's row); UNKNOWN submissions
+// (status "unknown") carry the tx hash + submission nonce so the replay path
+// reconciles by receipt, then nonce — never blind-resubmits.
 model PorosExecution {
   idempotencyKey String   @id
   quoteId        String // the stored venue-route row this execution came from (qt_...)

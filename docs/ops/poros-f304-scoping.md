@@ -31,6 +31,13 @@ docs/ops/poros-fallback-change-list.md ("§" below) and named source files.
   §5) — no Skia contract changes.
 - Target chain: Unichain (Skia's first mainnet target, §8 preamble) —
   testnet 1301 first, per the §5 funded-desk-run gate.
+- Executor authorization boundary (recorded at the 2026-12-10 red-team
+  pass): the execute route authenticates the bearer but does NOT bind it
+  to the quote — any valid bearer can execute any stored venue-route row
+  and direct the output to any recipient. Correct under the F2 economics
+  (every wallet is operator-owned) and the concrete reason any third-party
+  caller (F3) gates on F-305 plus the external-debtor Phase-2 work (§7) —
+  recorded here so the gate has teeth, not just a label.
 
 ## 2. Ground truth the executor stands on (cites)
 
@@ -89,6 +96,13 @@ PorosRoute):
   convention at implementation"); distinct from QUOTE_EXPIRED (wall-clock
   commitment deadline, live), NO_ROUTE (verified absence, live) and
   UPSTREAM_UNREACHABLE (venue UNKNOWN, live) — all §7.
+- Wall-clock TTL gate FIRST (hardened at the 2026-12-10 red-team pass):
+  row.expiry < now refuses QUOTE_EXPIRED (400 — same code, field and
+  re-quote recovery as the commit path) BEFORE the anchor gate. The anchor
+  gate's seconds axis is a freshness policy, never a de-facto TTL: with the
+  proposed 45s threshold the two coincide, and an operator who later pins a
+  looser lagSeconds must not silently legalize expired quotes ("a
+  commitment cannot outlive its evidence", §7).
 - PROPOSED thresholds (unichain) — to be pinned by the MEASURED cadence at
   the desk run, per §8 ("measured per-chain values are to be pinned at F-304
   scoping, not asserted here"; the relayed ~1s cadence is an ESTIMATE, not a
@@ -119,16 +133,47 @@ PorosRoute):
   trigger at F3, not a volume setting (§7).
 - Scope (ground truth + §8): the ceiling gates EXECUTION AUTHORIZATION only,
   never quote issuance — quotes stay honest and un-gated (§8 scope bullet).
+- RECORDED DECISION DUE (2026-12-10 red-team pass; gate: before F3, NOT
+  before the desk run): the ceiling lift is PAIR-SCOPED, has NO TTL, and
+  scans an arbitrary window (the last 100 rows) — a small clean quote
+  anywhere in recent history authorizes a large degraded execution later,
+  i.e. degraded evidence riding clean evidence's authorization. Harmless
+  for the desk run (operator-owned quotes end to end). Before F3 the
+  operator decides: DROP the lift (recommended — per-quote honesty: a
+  degraded quote is capped, full stop; uncapped size means executing a
+  clean quote of that size), or bind it to amount-and-recency. Either way
+  this amends the §8 recorded decision, the CEILING_EXCEEDED when-text and
+  its spec rows — recorded in change-list §10 so it cannot stand
+  unexamined. Same pass, hygiene debt recorded: usdNotionalFromQuote's
+  Number() on decimal strings is float math on a money field (nil at dust
+  scale; the house-style fix is integer base-units comparison against a
+  base-units-expressed ceiling).
 
 ## 6. AC-F304-c — execution idempotency (DESIGN INTENT; new AC, cites §7's deferral)
 
 - Recorded here from §7's deferred paragraph as a named acceptance criterion:
-  the idempotency key is sha256(sender + recipient + amountInRaw +
-  requestId) (SetPay's pattern, §7); one stored execution row per key;
+  the idempotency key is sha256(sender + quoteId + recipient + amountInRaw +
+  requestId) (SetPay's pattern, §7; hardened at the 2026-12-10 red-team
+  pass — the QUOTE is bound into the preimage, so a reused requestId across
+  two quotes names two attempts, and a replay's stored outcome can only
+  ever be the presented quote's outcome); one stored execution row per key;
   nonce/receipt reconciliation BEFORE any second attempt; UNKNOWN outcomes
   are resolved by reconciliation, never by re-submission. The invoice lane's
   existing discipline (per-invoice idempotency keys, single-fire reveal —
   §7) is the pattern to mirror.
+- Claim-first (hardened at the 2026-12-10 red-team pass — closes the
+  check-then-insert race): the execution row is CREATED before submission
+  and the unique constraint is the once-only gate; a concurrent same-key
+  loser's create conflicts (P2002) and takes the replay path against the
+  winner's row — the reveal lane's claim discipline (guarded updateMany,
+  SV-2) shaped for a create-gated key. Gates stay ahead of the claim, so a
+  refused request burns no idempotency key. A claim that never submits
+  (crash before writeContract) answers UNKNOWN forever — never a verified
+  negative; the caller re-presents with a NEW requestId.
+- Confirmation bar (recorded so no future patch lowers it): RECEIPT-ONLY
+  confirmation. An advancing submission nonce is reconciliation evidence
+  ("the tx may still land"), never a promotion to confirmed — the nonce
+  cannot distinguish our tx from another tx by the same sender.
 
 ## 7. Economics — DECIDED (operator decision recorded 2026-12-10)
 

@@ -11,7 +11,13 @@
  *   501 NOT_IMPLEMENTED    — path gated off (POROS_EXECUTE_ENABLED) / no
  *                            anchor policy pinned / unevaluatable ceiling.
  *   403 FORBIDDEN          — dev relayer key on a public venue net.
+ *   429 RATE_LIMITED       — per-bearer execution limiter, 10/min (the
+ *                            tightest on the API: execution spends relayer
+ *                            inventory; quote is 100/min, commit 1000/min).
  *   404 QUOTE_NOT_FOUND    — unknown quoteId.
+ *   400 QUOTE_EXPIRED      — the stored quote's wall-clock TTL has passed
+ *                            (same code, field and recovery as the commit
+ *                            path — uniform across lanes; re-quote).
  *   400 QUOTE_NOT_EXECUTABLE — row is not a stored venue-route row (relayer
  *                            signed quotes belong to commit/reveal, §5).
  *   503 ANCHOR_STALE       — AC-F304-a: anchor lag over either axis; re-quote.
@@ -27,14 +33,15 @@
  * ("confirmed" | "failed") — the outcome is a resolved fact, and the body
  * carries the route facts + tx hash + evidence pack (scoping §3 step 6).
  *
- * DESIGN INTENT throughout (poros-f304-scoping.md §3); the operator gates
- * (economics §7, funded desk run §8) remain OPEN — the endpoint refuses
- * fail-closed until POROS_EXECUTE_ENABLED is set on an operator-controlled
- * deployment.
+ * Enablement remains operator-gated: the funded desk run (§8) is the open
+ * gate; the economics decision is recorded in scoping §7 (2026-12-10). The
+ * endpoint refuses fail-closed until POROS_EXECUTE_ENABLED is set on an
+ * operator-controlled deployment.
  */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { errorResponse, getBearerAddress, unauthorized } from "@/lib/server/auth";
+import { checkRateLimit, rateLimitHeaders } from "@/lib/server/rate-limit";
 import { ChainError } from "@/lib/server/chain/errors";
 import { executeVenueRoute } from "@/lib/server/poros/execute";
 import { UpstreamUnreachableError } from "@/lib/server/poros/route-adapter";
@@ -45,9 +52,25 @@ const schema = z.object({
   requestId: z.string().min(1).max(200),
 });
 
+const EXECUTE_WINDOW_MS = 60_000;
+/** Execution spends relayer inventory — the tightest limiter on the API
+ *  (red-team hardening, 2026-12-10): quote runs 100/min, commit 1000/min;
+ *  execute is 10/min per bearer. UNKNOWN reconciliation replays (re-present
+ *  the SAME request with backoff) fit comfortably inside the window. */
+const EXECUTE_BURST_LIMIT = 10;
+
 export async function POST(req: NextRequest) {
   const bearer = getBearerAddress(req);
   if (!bearer) return unauthorized();
+
+  const rl = checkRateLimit(`poros-execute:${bearer.toLowerCase()}`, EXECUTE_BURST_LIMIT, EXECUTE_WINDOW_MS);
+  const rlHeaders = rateLimitHeaders(rl);
+  if (!rl.ok) {
+    return errorResponse(429, "RATE_LIMITED", `Execution rate limit exceeded (${EXECUTE_BURST_LIMIT}/min per bearer) — execution spends relayer inventory. Retry after the window.`, {
+      retryable: true,
+      headers: { ...rlHeaders, "Retry-After": String(rl.retryAfter) },
+    });
+  }
 
   let body: unknown;
   try {
@@ -69,7 +92,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const answer = await executeVenueRoute(parsed.data);
-    return NextResponse.json(answer.body, { status: answer.httpStatus });
+    return NextResponse.json(answer.body, { status: answer.httpStatus, headers: rlHeaders });
   } catch (err) {
     if (err instanceof UpstreamUnreachableError) {
       // Defensive: adapter-layer UNKNOWN mapped to the registry row (the
