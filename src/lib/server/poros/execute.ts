@@ -9,7 +9,15 @@
  *   AC-F304-c idempotency FIRST for replays: a stored outcome is returned
  *   verbatim and NEVER re-executed (a replay of an UNKNOWN submission is
  *   reconciled — receipt first, then nonce — never blind-resubmitted;
- *   SetPay's double-execution rule, §7).
+ *   SetPay's double-execution rule, §7). The key binds the QUOTE (a reused
+ *   requestId across two quotes names two attempts), and the row is CLAIMED
+ *   before submission — the unique constraint is the once-only gate for
+ *   concurrent same-key requests (red-team hardening, 2026-12-10).
+ *
+ *   QUOTE_EXPIRED TTL gate BEFORE the anchor gate: the quote's wall-clock
+ *   expiry refuses this path exactly as it refuses commit — the anchor
+ *   gate's seconds axis is a freshness policy, never a de-facto TTL
+ *   (red-team hardening, 2026-12-10).
  *
  *   AC-F304-a anchor freshness: the venue head is re-read at execution and the
  *   stored anchor's lag is measured on BOTH axes — blocks (head −
@@ -30,9 +38,9 @@
  *   AUTHORIZATION only — never quote issuance (§8 scope bullet).
  *
  * Posture (all DESIGN INTENT, per the scoping):
- *   - The endpoint ships gated OFF (POROS_EXECUTE_ENABLED) — the economics
- *     decision (scoping §7) and the funded desk run (scoping §8) are operator
- *     gates that are still OPEN; no economics code is decided here.
+ *   - The endpoint ships gated OFF (POROS_EXECUTE_ENABLED) — enablement is
+ *     operator-gated on the funded desk run (scoping §8); the economics
+ *     decision is recorded in scoping §7 (2026-12-10).
  *   - The Anvil dev relayer key refuses on the venue path (fail-closed,
  *     mirroring the dev-key-on-public-settlement-net refusal in
  *     order-crypto.ts — that guard keys off the SETTLEMENT network setting
@@ -52,6 +60,7 @@
  * §5 second bullet) and no new on-chain surface is introduced (the swap
  * targets the EXISTING public SwapRouter02 pinned in the adapter config).
  */
+import { Prisma } from "@prisma/client";
 import { createWalletClient, defineChain, http, parseAbi, type Chain, type PublicClient } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { db } from "@/lib/db";
@@ -286,9 +295,14 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
 
   const sender = relayerAddress();
   const amountInRaw = BigInt(payload.amountInRaw);
-  // AC-F304-c key: sha256(sender + recipient + amountInRaw + requestId)
-  // (SetPay's pattern, §7). Delimited concat — deterministic by construction.
-  const idempotencyKey = sha256Hex(`${sender}:${params.recipient}:${amountInRaw.toString()}:${params.requestId}`);
+  // AC-F304-c key: sha256(sender + quoteId + recipient + amountInRaw + requestId)
+  // (SetPay's pattern, §7; red-team hardening: the QUOTE is bound into the
+  // preimage — a reused requestId across two quotes names two attempts, and a
+  // replay's stored outcome can only ever be the presented quote's outcome).
+  // Delimited concat — deterministic by construction.
+  const idempotencyKey = sha256Hex(
+    `${sender}:${params.quoteId}:${params.recipient}:${amountInRaw.toString()}:${params.requestId}`
+  );
 
   const client = venuePublicClient(row.chainId as ChainId);
   if (!client) {
@@ -304,23 +318,26 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
 
   // AC-F304-c FIRST for replays: a stored outcome is returned verbatim —
   // never re-executed, never re-gated (the gates authorized that submission).
-  if (storedRow && (storedRow.status === "confirmed" || storedRow.status === "failed")) {
-    return { httpStatus: 200, body: { ...JSON.parse(storedRow.response), replayed: true } };
-  }
-  if (storedRow && (storedRow.status === "pending" || storedRow.status === "unknown")) {
-    // UNKNOWN outcome replay: receipt reconciliation, then nonce — NEVER a
-    // blind second submission (AC-F304-c; SetPay's double-execution rule).
-    const evidence = await reconcileStoredRow(client, sender, storedRow);
-    if (evidence.status === "confirmed" || evidence.status === "failed") {
-      return { httpStatus: 200, body: { ...JSON.parse(evidence.response), replayed: true } };
-    }
-    return {
-      httpStatus: 503,
-      body: { ...JSON.parse(evidence.response), replayed: true },
-    };
+  if (storedRow) {
+    return replayStoredRow(client, sender, storedRow);
   }
 
-  // Step 2 — AC-F304-a anchor gate (§4).
+  // Step 2 — wall-clock TTL gate (QUOTE_EXPIRED), BEFORE the anchor gate: the
+  // anchor gate's seconds axis is a freshness policy, never a de-facto TTL —
+  // with the proposed 45s threshold the two coincide, and an operator who
+  // later pins a looser lagSeconds must not silently legalize expired quotes
+  // (red-team hardening: uniform with the commit path — same code, same
+  // field, same re-quote recovery).
+  if (row.expiry.getTime() < Date.now()) {
+    throw new ChainError(
+      400,
+      "QUOTE_EXPIRED",
+      `Quote ${row.id} expired at ${row.expiry.toISOString()} — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.`,
+      true
+    );
+  }
+
+  // Step 3 — AC-F304-a anchor gate (§4).
   const maxLagBlocks = cfg.anchorMaxLagBlocks;
   const maxLagSeconds = cfg.anchorMaxLagSeconds;
   if (!maxLagBlocks || !maxLagSeconds) {
@@ -357,7 +374,7 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
     );
   }
 
-  // Step 3 — AC-F304-b ceiling gate, degraded routes only (§5).
+  // Step 4 — AC-F304-b ceiling gate, degraded routes only (§5).
   if (payload.degraded) {
     const lifted = await ceilingLiftedByCleanQuote(row.chainId, row.tokenIn, row.tokenOut);
     if (!lifted) {
@@ -442,6 +459,57 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
   });
   const submitNonce = await client.getTransactionCount({ address: account.address, blockTag: "pending" });
   const executeId = newId("px");
+
+  // CLAIM-FIRST (red-team hardening — closes the check-then-insert race): the
+  // idempotency row is created BEFORE the submission, so the unique constraint
+  // on idempotencyKey is the once-only gate. Two concurrent same-key requests
+  // can no longer both pass a findUnique-and-submit race: the loser's create
+  // conflicts (P2002) and takes the replay path against the winner's stored
+  // row — the claim discipline of the reveal lane's guarded updateMany (SV-2),
+  // shaped for a create-gated key. Gates stay AHEAD of the claim, so a refused
+  // request burns no idempotency key. A claim that never submits (crash before
+  // writeContract) answers UNKNOWN forever — never a verified negative; the
+  // caller re-presents with a NEW requestId.
+  const claimBody = unknownBody(executeId, params, payload, row, {
+    txHash: null,
+    submitNonce,
+    detail: "idempotency claim registered — submission in flight; if this row never resolves, re-present with a NEW requestId",
+    sender,
+    router,
+    maxLagBlocks,
+    maxLagSeconds,
+    lagBlocks,
+    lagSeconds,
+  });
+  try {
+    await db.porosExecution.create({
+      data: {
+        idempotencyKey,
+        quoteId: row.id,
+        chainId: row.chainId,
+        tokenIn: row.tokenIn,
+        tokenOut: row.tokenOut,
+        recipient: params.recipient,
+        requestId: params.requestId,
+        submitNonce,
+        status: "pending",
+        txHash: null,
+        detail: claimBody.detail as string,
+        response: JSON.stringify(claimBody),
+      },
+    });
+  } catch (err) {
+    if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
+      // Lost the claim race to a concurrent same-key request: its row is the
+      // replay source. Reconcile against it — never a second submission.
+      const winnersRow = await db.porosExecution.findUnique({ where: { idempotencyKey } });
+      if (winnersRow) {
+        return replayStoredRow(client, sender, winnersRow);
+      }
+    }
+    throw err;
+  }
+
   let txHash: string | null = null;
   try {
     txHash = await walletClient.writeContract({
@@ -478,21 +546,9 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
       lagBlocks,
       lagSeconds,
     });
-    await db.porosExecution.create({
-      data: {
-        idempotencyKey,
-        quoteId: row.id,
-        chainId: row.chainId,
-        tokenIn: row.tokenIn,
-        tokenOut: row.tokenOut,
-        recipient: params.recipient,
-        requestId: params.requestId,
-        submitNonce,
-        status: "unknown",
-        txHash: null,
-        detail: body.detail as string,
-        response: JSON.stringify(body),
-      },
+    await db.porosExecution.update({
+      where: { idempotencyKey },
+      data: { status: "unknown", detail: body.detail as string, response: JSON.stringify(body) },
     });
     throw new ChainError(
       503,
@@ -502,20 +558,14 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
     );
   }
 
-  // Hash observed: store the pending row BEFORE reconciling, so a crash leaves
-  // a reconcilable record (the replay path resolves it — never re-executes).
-  await db.porosExecution.create({
+  // Hash observed: record the hash + the pending evidence body on the claim
+  // row BEFORE reconciling, so a crash leaves a reconcilable record (the
+  // replay path resolves it — never re-executes).
+  await db.porosExecution.update({
+    where: { idempotencyKey },
     data: {
-      idempotencyKey,
-      quoteId: row.id,
-      chainId: row.chainId,
-      tokenIn: row.tokenIn,
-      tokenOut: row.tokenOut,
-      recipient: params.recipient,
-      requestId: params.requestId,
-      submitNonce,
-      status: "pending",
       txHash,
+      detail: null,
       response: JSON.stringify(
         pendingBody(executeId, params, payload, row, { txHash, submitNonce, sender, router, maxLagBlocks, maxLagSeconds, lagBlocks, lagSeconds, head })
       ),
@@ -658,6 +708,35 @@ function unknownBody(
     txHash: extra.txHash,
     submitNonce: extra.submitNonce,
     detail: extra.detail,
+  };
+}
+
+/** Replay a stored execution row: reconcile when unresolved, then answer the
+ *  STORED outcome — never a re-execution, never re-gated (AC-F304-c). Used by
+ *  the early-replay path AND by the claim-race loser (P2002). */
+async function replayStoredRow(
+  client: PublicClient,
+  sender: string,
+  storedRow: {
+    idempotencyKey: string;
+    status: string;
+    txHash: string | null;
+    submitNonce: number | null;
+    response: string;
+  }
+): Promise<ExecuteAnswer> {
+  if (storedRow.status === "confirmed" || storedRow.status === "failed") {
+    return { httpStatus: 200, body: { ...JSON.parse(storedRow.response), replayed: true } };
+  }
+  // UNKNOWN outcome replay: receipt reconciliation, then nonce — NEVER a
+  // blind second submission (AC-F304-c; SetPay's double-execution rule).
+  const evidence = await reconcileStoredRow(client, sender, storedRow);
+  if (evidence.status === "confirmed" || evidence.status === "failed") {
+    return { httpStatus: 200, body: { ...JSON.parse(evidence.response), replayed: true } };
+  }
+  return {
+    httpStatus: 503,
+    body: { ...JSON.parse(evidence.response), replayed: true },
   };
 }
 

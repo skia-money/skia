@@ -499,3 +499,72 @@ the 58 pre-existing baseline (zero new diagnostics, none in the touched
 files), and `next build`'s standalone output carries
 deployments/<network>.json — the original failure reproducible-then-fixed
 by construction.
+
+## 10. F-304 execute-lane red-team hardening (2026-12-10): the pre-enablement gate lands
+
+The red-team pass on src/lib/server/poros/execute.ts + the route handler
+(the gate set before enablement) confirmed the lane's posture — three-state
+discipline holds, fail-closed gates are real, reconciliation-never-
+resubmit is correctly implemented — and found two defects that matter
+before the desk run plus one rate-limit gap. All three are fixed in this
+commit; the ceiling-lift design gap is RECORDED as a decision due before
+F3, not before the desk run (scoping §5).
+
+Fixes (ground truth, each with its file):
+   - Idempotency key binds the QUOTE (execute.ts; finding 1a):
+     sha256(sender + quoteId + recipient + amountInRaw + requestId). A
+     reused requestId across two quotes now names two attempts — a
+     replay's stored outcome can only ever be the presented quote's
+     outcome, so the cross-quote receipt mismatch the pass found is
+     structurally impossible. Formula cites synced (schema.prisma comment,
+     scoping §6); the spec yamls never pinned the formula (verified).
+   - Claim-first once-only (execute.ts; finding 1b): the PorosExecution
+     row is CREATED before submission — the unique constraint on
+     idempotencyKey is the once-only gate. The prior findUnique → gates →
+     submit → create window let two concurrent same-key requests both
+     submit, and the second create threw AFTER the swap was on-chain. The
+     loser's create now conflicts (P2002) and takes the replay path
+     against the winner's row — the reveal lane's claim discipline
+     (guarded updateMany, SV-2) shaped for a create-gated key. Gates stay
+     AHEAD of the claim: a refused request burns no idempotency key. A
+     claim that never submits (crash before writeContract) answers
+     UNKNOWN forever — never a verified negative; the caller re-presents
+     with a NEW requestId.
+   - QUOTE_EXPIRED on the execute path (execute.ts; finding 2): row.expiry
+     < now refuses BEFORE the anchor gate — same code, field and re-quote
+     recovery as the commit path. The anchor seconds-axis (45s proposed)
+     coincided with the 90s TTL by accident, not contract; an operator who
+     later pins a looser lagSeconds must not silently legalize expired
+     quotes ("a commitment cannot outlive its evidence"). Registry row
+     amended: both rails in the when-text, cites + execute.ts, and the
+     retryable flag false → true — matching what the commit route has
+     ALWAYS emitted and the MCP guidance (re-quote once); the row now
+     matches the code's actual emission.
+   - Per-bearer 10/min rate limit (poros/execute/route.ts): execution
+     spends relayer inventory and was the only money-adjacent surface
+     without a limiter (quote 100/min, commit 1000/min).
+     RATE_LIMITED when-text + cites extended. UNKNOWN reconciliation
+     replays (the SAME request re-presented with backoff) fit the window.
+   - 501 wording refresh (execute.ts, route header, NOT_IMPLEMENTED row):
+     the economics decision is recorded (scoping §7, 2026-12-10); the
+     funded desk run (§8) is the remaining enablement gate.
+
+Recorded, NOT fixed here — the ceiling lift (scoping §5): pair-scoped, no
+TTL, arbitrary 100-row window — degraded evidence can ride clean
+evidence's authorization from any point in recent history. Harmless for
+the desk run (operator-owned quotes end to end); before F3 the operator
+decides drop-vs-amount-and-recency (drop recommended). Hygiene debt
+recorded in the same pass: usdNotionalFromQuote's Number() on decimal
+strings (nil at dust scale; house fix = integer base-units comparison).
+Bearer-unbound execution is recorded in scoping §1 — the concrete reason
+F3 gates on F-305 + the external-debtor Phase-2 work. The receipt-only
+confirmation bar is recorded in scoping §6 so no future patch promotes
+nonce-advance to confirmed.
+
+Regression scenarios prescribed for the desk battery (documented here,
+not committed as test files): (1) concurrent same-key submits — exactly
+one submission lands, the loser replays the winner's row; (2) expired-
+quote execute — 400 QUOTE_EXPIRED before the anchor gate; (3) cross-quote
+requestId reuse — two distinct attempts, each receipt bound to its own
+quoteId; (4) rate limit — 429 + Retry-After after the 11th execution in a
+window per bearer.
