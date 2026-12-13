@@ -138,10 +138,28 @@ const UNICHAIN_SEPOLIA: UniswapChainConfig = {
   // F-304 execution lane (poros-f304-scoping.md §1): the venue swap targets the
   // EXISTING public SwapRouter02 — zero new on-chain surface.
   swapRouter02: "0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166",
-  // AC-F304-a PROPOSED anchor-freshness policy (scoping §4): lagBlocks ≤ 30 AND
-  // lagSeconds ≤ 45. Pinned by the MEASURED desk-run cadence before first live
-  // execution — the ~1s relayed cadence is an estimate, not a measurement.
-  anchorMaxLagBlocks: 30,
+  // AC-F304-a anchor-freshness policy, PINNED by the measured desk-run cadence
+  // (runbook §5 Phase C, 2026-12-13, verdict RECORDED — zero UNKNOWN rows;
+  // evidence tool-results/poros-desk-run-2026-12-13/cadence-1797131448588.json,
+  // desk scratch, house convention): venue head 59.991 blocks/min over 40
+  // samples / 593 s (mean 1.000 s/block, no backward head, no unreadable head);
+  // advisory anchorLag min/median/max 2/7/9 blocks across 10/10 poros quotes,
+  // 0 degraded, 0 advisory-absent. lagBlocks = maxObserved 9 + blocks produced
+  // during the 90 s quote TTL at the measured cadence (ceil(59.991/60 × 90) =
+  // 90) + stated margin 1 = 99 (runbook §5.4): a quote that passed the TTL gate
+  // is no longer refused for block-lag the TTL itself produced (the PROPOSED 30
+  // would misfire ≈ 90 blocks in at 1 s/block); the axis remains
+  // reorg/partition protection — lagBlocks < 0 still refuses (backward head
+  // across the anchor, execute.ts Step 3). lagSeconds stays the PROPOSED 45,
+  // CONFIRMED by the measurement (§5.4: the ~1s cadence estimate measured
+  // 59.991 blocks/min; observed issue-side lag ≤ 9 s = the max advisory): the
+  // axis is quote-age (now − createdAt, execute.ts Step 3) and catches what the
+  // blocks axis cannot — a stalled venue clock reads fresh on blocks while the
+  // quote ages. Hard bound 90 (the TTL; QUOTE_EXPIRED is ordered BEFORE this
+  // gate, 691dfce) recorded here; a re-pin ≤ 90 follows measured battery
+  // latencies if a leg ever approaches 45 s; ANCHOR_STALE recurring on FRESH
+  // quotes is the §9 re-pin trigger (stop → Phase C → re-pin → resume).
+  anchorMaxLagBlocks: 99,
   anchorMaxLagSeconds: 45,
   sources: [
     "Uniswap docs repo, content/protocols/v3/deployments/v3-unichain-deployments.mdx — Factory 0x1F98431c8aD98523631AE4a59f267346ea31F984, QuoterV2 0x6Dd37329A1A225a6Fca658265D460423DCafBF89, WETH 0x4200000000000000000000000000000000000006 (Unichain Sepolia column)",
