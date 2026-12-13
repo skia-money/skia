@@ -33,6 +33,8 @@
     "ops:funding-probe": "bun scripts/funding-probe.ts",
     "ops:sponsor-budget": "bun scripts/sponsor-budget.ts",
     "ops:chaos": "bun tool-results/chaos-suite.ts",
+    "poros:cadence": "bun scripts/poros-cadence.ts",
+    "poros:desk-battery": "bun scripts/poros-desk-battery.ts",
     "conformance": "bun tool-results/conformance.ts",
     "lint:tld": "bun scripts/lint-tld.ts"
   },
