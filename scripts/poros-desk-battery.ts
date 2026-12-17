@@ -90,6 +90,7 @@
  *      POROS_RELAYER_ADDRESS (enables on-chain nonce-delta evidence;
  *      --relayer overrides; ADDRESS ONLY — never a key).
  */
+import { mkdirSync, writeFileSync } from "node:fs";
 import { venuePublicClient } from "@/lib/server/poros/uniswap-v3";
 import type { ChainId } from "@/lib/wallet-types";
 
@@ -225,12 +226,19 @@ function requireCond(name: string, cond: boolean, detail = ""): void {
   }
 }
 
-async function writeEvidenceAndExit(code: number, verdict: string): Promise<never> {
+// Receipt-grade halts are SYNCHRONOUS: the halt writes its evidence and exits
+// BEFORE control can continue past the failed check. Lesson of battery-
+// 1797191115775 (2026-12-13): the halt was async fire-and-forget, the sync
+// continuation ran on, dereferenced the undefined replay-loser (withReplay
+// was empty — a 404 refusal carries no replayed flag) and threw BEFORE
+// process.exit(1) fired. A §9 halt must file, not segfault. Same shape as
+// fail() above: a never-returning body ending in process.exit.
+function writeEvidenceAndExit(code: number, verdict: string): never {
   const dirName = `poros-desk-run-${new Date().toISOString().slice(0, 10)}`;
   const outDir = new URL(`../tool-results/${dirName}/`, import.meta.url).pathname;
-  await Bun.$`mkdir -p ${outDir}`.quiet();
+  mkdirSync(outDir, { recursive: true });
   const outFile = `${outDir}battery-${Date.now()}.json`;
-  await Bun.write(
+  writeFileSync(
     outFile,
     JSON.stringify(
       {
@@ -432,7 +440,9 @@ async function scenario1(args: Args, tokenIn: string, tokenOut: string): Promise
   requireCond(
     "S1: exactly one claim-winner and one claim-loser in the pair",
     withReplay.length === 1 && withoutReplay.length === 1,
-    `replayed flags: ${[a, b].map((r) => String(r.body.replayed ?? "absent")).join(",")} statuses ${a.httpStatus}/${b.httpStatus} — both-replayed means the key was NOT fresh; both-fresh is the pre-hardening race alive`,
+    `replayed flags: ${[a, b].map((r) => String(r.body.replayed ?? "absent")).join(",")} statuses ${a.httpStatus}/${b.httpStatus} legs ${[a, b]
+      .map((r) => `${r.httpStatus}:${String(r.body.code ?? (r.body.replayed === true ? "replayed" : "resolved"))}`)
+      .join(",")} — both-replayed means the key was NOT fresh; both-fresh is the pre-hardening race alive; a mapped refusal (e.g. QUOTE_NOT_FOUND) on ONE leg means the loser never reached the idempotency gate — the quote row was invisible to the instance that answered (multi-instance topology drift: SQLite is per-machine and the §7 pacing law presupposes ONE instance — fly scale --min=1 --max=1, then re-run; §9 stop-read-file)`,
   );
 
   const winner = withoutReplay[0];
