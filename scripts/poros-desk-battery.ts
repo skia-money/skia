@@ -24,6 +24,20 @@
  * refused request burns a key). Dust default is 5 USDC per leg — strictly
  * below the approved 10 USD degraded ceiling (AC-F304-b band).
  *
+ * ON-CHAIN EVIDENCE (lesson of battery-1797530083212, 2026-12-17): the S1
+ * winner tx is verified by its RECEIPT — mined, successful, signed by the
+ * relayer, mined inside the pair window — never by an instant tx-count
+ * snapshot. That run resolved per contract (one winner, one loser, one
+ * hash, verbatim replay) and the chain carried the tx (mined 17:54:42Z,
+ * block 70677654), but the instant `latest` count read still answered the
+ * pre-pair value on the load-balanced public RPC (4 -> 4) and halted a
+ * clean run: at ~1 block/s a few seconds of node lag is a few blocks, and
+ * a laggy read must never outrank a receipt (scoping §6's receipt-only
+ * confirmation bar, mirrored client-side). The count read remains in the
+ * check as a CORROBORATOR with a bounded poll; a count delta >= 2 still
+ * halts — an extra relayer tx inside the pair window is unexplained money
+ * movement.
+ *
  * PACING LAW FIRST (runbook §7): the execute limiter is per-bearer 10/min,
  * FIXED-WINDOW, IN-PROCESS (src/lib/server/rate-limit.ts) — the window is
  * anchored at the FIRST request and every POST counts, refused ones included,
@@ -428,6 +442,7 @@ async function scenario1(args: Args, tokenIn: string, tokenOut: string): Promise
   const quote = await freshQuote(args, tokenIn, tokenOut);
   const rid = requestId("s1");
   const nonceBefore = args.relayer ? await readNonce(args.relayer) : null;
+  const blockBefore = args.relayer ? await readChainHead() : 0;
 
   // TWO identical concurrent POSTs — one idempotency key, one claim race.
   const [a, b] = await Promise.all([
@@ -474,12 +489,47 @@ async function scenario1(args: Args, tokenIn: string, tokenOut: string): Promise
     `replayed=${String(loserFinal.body.replayed)} txHashMatch=${String(loserFinal.body.txHash) === String(winnerFinal.body.txHash)}`,
   );
   if (nonceBefore !== null) {
-    const nonceAfter = await readNonce(args.relayer as string);
+    const relayer = args.relayer as string;
+    // The winner's txHash is a string here: the ONE-distinct-hash check above
+    // halts unless exactly one string hash spans the pair, and the
+    // same-txHash check equates the two legs' values.
+    const winnerTxHash = winnerFinal.body.txHash as string;
+    // RECEIPT-FIRST (header note): the winner tx must be mined, successful,
+    // signed by the relayer, and mined INSIDE the pair window (blockNumber
+    // past the pre-pair head). The tx-count read is the corroborator, never
+    // the verdict — battery-1797530083212 halted a clean run on a lagging
+    // instant read while the receipt sat on chain one second earlier.
+    const receipt = await awaitReceiptEvidence(winnerTxHash);
     requireCond(
-      "S1: relayer tx-count delta = 1 across the pair (on-chain evidence, runbook §7)",
-      nonceAfter - nonceBefore === 1,
-      `nonce ${nonceBefore} -> ${nonceAfter}`,
+      "S1: the winner txHash is a mined, successful relayer tx inside the pair window (receipt evidence, runbook §7)",
+      !!receipt && receipt.status === "success" && receipt.from.toLowerCase() === relayer.toLowerCase() && receipt.blockNumber > blockBefore,
+      receipt
+        ? `tx ${winnerTxHash} block ${receipt.blockNumber} status ${receipt.status} from ${receipt.from} (pre-pair head ${blockBefore})`
+        : `no receipt visible to the venue RPC within the hunt window for ${winnerTxHash} — cross-check uniscan before any re-run (§9 stop-read-file)`,
     );
+    let nonceAfter = nonceBefore;
+    for (let i = 0; i < 6; i++) {
+      nonceAfter = await readNonce(relayer);
+      if (nonceAfter > nonceBefore) break;
+      await sleep(5_000);
+    }
+    if (nonceAfter - nonceBefore >= 2) {
+      requireCond(
+        "S1: no unexplained relayer tx inside the pair window",
+        false,
+        `tx-count moved ${nonceBefore} -> ${nonceAfter} with ONE distinct pair hash ${winnerTxHash} — an extra relayer tx in the window is unexplained money movement (§9)`,
+      );
+    }
+    if (nonceAfter - nonceBefore === 1) {
+      ok("S1: relayer tx-count corroborates the receipt (delta = 1 across the pair)", `nonce ${nonceBefore} -> ${nonceAfter}`);
+    } else if (nonceAfter - nonceBefore <= 0) {
+      // The receipt above is confirmed; the bounded count read still trails
+      // it. The instrument is the read, not the chain — record, don't fail.
+      ok(
+        "S1: relayer tx-count read trails the confirmed receipt — receipt is the authority",
+        `nonce ${nonceBefore} -> ${nonceAfter} after the bounded poll; receipt block ${receipt?.blockNumber} carries the winner tx ${winnerTxHash} — record the uniscan link in the §10 pack`,
+      );
+    }
   } else {
     check("S1: relayer tx-count delta — SKIPPED (no --relayer address; capture the explorer evidence manually)", true);
   }
@@ -594,6 +644,50 @@ async function scenario4(args: Args, expired: { quoteId: string }, tokenIn: stri
 }
 
 /* -------------------------------------------- optional on-chain evidence */
+
+/** Venue head at a moment — the pair-window anchor for the receipt evidence
+ *  (a winner tx mined INSIDE the pair must land at a block past this head). */
+async function readChainHead(): Promise<number> {
+  const client = venuePublicClient("unichain" as ChainId);
+  requireCond("head evidence: venue client available for 1301", !!client, "uniswap-v3.ts venuePublicClient");
+  try {
+    return Number(await (client as NonNullable<typeof client>).getBlockNumber());
+  } catch (err) {
+    requireCond(
+      "head evidence: venue head read on 1301",
+      false,
+      `transport fault — the anchor is UNKNOWN, never a guessed number: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
+/** Receipt hunt with a bounded window (the lag lesson applies to the receipt
+ *  read too — same load-balanced RPC): null means "not visible to this
+ *  instrument within the window" — UNKNOWN, never a verified negative. */
+async function awaitReceiptEvidence(
+  txHash: string,
+  tries = 10,
+): Promise<{ status: "success" | "reverted"; from: string; blockNumber: number } | null> {
+  const client = venuePublicClient("unichain" as ChainId);
+  requireCond("receipt evidence: venue client available for 1301", !!client, "uniswap-v3.ts venuePublicClient");
+  for (let i = 0; i < tries; i++) {
+    try {
+      const receipt = await (client as NonNullable<typeof client>).getTransactionReceipt({ hash: txHash as `0x${string}` });
+      if (receipt) {
+        return {
+          status: receipt.status === "success" || receipt.status === "0x1" ? "success" : "reverted",
+          from: receipt.from,
+          blockNumber: Number(receipt.blockNumber),
+        };
+      }
+    } catch {
+      // transport fault — never laundered into a verified negative (§7
+      // three-state contract); keep hunting inside the window.
+    }
+    await sleep(4_000);
+  }
+  return null;
+}
 
 async function readNonce(address: string): Promise<number> {
   const client = venuePublicClient("unichain" as ChainId);
