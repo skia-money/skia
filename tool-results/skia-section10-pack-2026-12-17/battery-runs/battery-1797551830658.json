@@ -1,0 +1,817 @@
+{
+  "tool": "poros-desk-battery",
+  "capturedAt": "2026-12-17T23:53:30.107Z",
+  "verdict": "all scenarios expected-matched",
+  "lane": "F-304 desk-run runbook Phase E (runbook §7 = change-list §10)",
+  "scenarioVerdicts": {
+    "S1 concurrent same-key submits": "expected-matched",
+    "S2 expired-quote execute": "expected-matched",
+    "S3 cross-quote requestId reuse": "expected-matched",
+    "S4 rate-limit probe": "expected-matched"
+  },
+  "summary": {
+    "passed": 34,
+    "failed": 0,
+    "failures": []
+  },
+  "posts": [
+    {
+      "at": "2026-12-17T23:53:31.111Z",
+      "label": "pair#b",
+      "scenario": 1,
+      "quoteId": "qt_7a5fafa77a88c109",
+      "requestId": "dr20261217s1",
+      "httpStatus": 503,
+      "body": {
+        "executeId": "px_0c62f1ea9333eed1",
+        "quoteId": "qt_7a5fafa77a88c109",
+        "requestId": "dr20261217s1",
+        "status": "unknown",
+        "txHash": null,
+        "venueChainId": 1301,
+        "executor": "0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437",
+        "router": "0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166",
+        "amounts": {
+          "amountInRaw": "5000000",
+          "amountOutRaw": "189040455356106"
+        },
+        "route": {
+          "adapter": "uniswap-v3",
+          "tokenInAddress": "0x31d0220469e10c4E71834a79b1f276d740d3768F",
+          "tokenOutAddress": "0x4200000000000000000000000000000000000006",
+          "poolAddress": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+          "feeTierBps": 100,
+          "blockNumber": 70699179,
+          "degraded": false,
+          "probes": [
+            {
+              "stage": "discovery",
+              "feeTierBps": 1,
+              "pool": "0xE87b0A6C6611119deCF5C4e9203E1c46F561BdAE",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 5,
+              "pool": "0xBeAD5792bB6C299AB11Eaa425aC3fE11ebA47b3B",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 30,
+              "pool": "0x8F463126bBEA80A10DF9Bf6FF5455B6B0292B34e",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 100,
+              "pool": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 1,
+              "pool": "0xE87b0A6C6611119deCF5C4e9203E1c46F561BdAE",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 5,
+              "pool": "0xBeAD5792bB6C299AB11Eaa425aC3fE11ebA47b3B",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 30,
+              "pool": "0x8F463126bBEA80A10DF9Bf6FF5455B6B0292B34e",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 100,
+              "pool": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+              "outcome": "quoted"
+            }
+          ]
+        },
+        "anchorGate": {
+          "headAtExecution": null,
+          "anchorBlock": 70699179,
+          "lagBlocks": 2,
+          "maxLagBlocks": 99,
+          "lagSeconds": 0,
+          "maxLagSeconds": 45
+        },
+        "note": "F-304 execution lane (design intent, scoping §3): the relayer submitted the stored venue route through SwapRouter02 after the AC-F304-a anchor gate, the AC-F304-b degraded ceiling (degraded routes only) and the AC-F304-c idempotency registration. amountOutMinimum is 0 this round (no slippage policy is spec'd yet — deferred, not dropped).",
+        "recipient": "0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437",
+        "submitNonce": 6,
+        "detail": "idempotency claim registered — submission in flight; if this row never resolves, re-present with a NEW requestId | reconciled: nonce unchanged at 6 — the submission is not included yet; keep re-presenting the same request to reconcile, never blind-resubmit (AC-F304-c).",
+        "replayed": true
+      },
+      "retryAfter": null,
+      "rlRemaining": "8",
+      "rlLimit": "10"
+    },
+    {
+      "at": "2026-12-17T23:53:31.111Z",
+      "label": "pair#a",
+      "scenario": 1,
+      "quoteId": "qt_7a5fafa77a88c109",
+      "requestId": "dr20261217s1",
+      "httpStatus": 200,
+      "body": {
+        "executeId": "px_0c62f1ea9333eed1",
+        "quoteId": "qt_7a5fafa77a88c109",
+        "requestId": "dr20261217s1",
+        "status": "confirmed",
+        "txHash": "0x607a5db121a37091797574ba437136f138ea560a0333e8fd956f8a34ed62ec32",
+        "venueChainId": 1301,
+        "executor": "0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437",
+        "router": "0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166",
+        "amounts": {
+          "amountInRaw": "5000000",
+          "amountOutRaw": "189040455356106"
+        },
+        "route": {
+          "adapter": "uniswap-v3",
+          "tokenInAddress": "0x31d0220469e10c4E71834a79b1f276d740d3768F",
+          "tokenOutAddress": "0x4200000000000000000000000000000000000006",
+          "poolAddress": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+          "feeTierBps": 100,
+          "blockNumber": 70699179,
+          "degraded": false,
+          "probes": [
+            {
+              "stage": "discovery",
+              "feeTierBps": 1,
+              "pool": "0xE87b0A6C6611119deCF5C4e9203E1c46F561BdAE",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 5,
+              "pool": "0xBeAD5792bB6C299AB11Eaa425aC3fE11ebA47b3B",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 30,
+              "pool": "0x8F463126bBEA80A10DF9Bf6FF5455B6B0292B34e",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 100,
+              "pool": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 1,
+              "pool": "0xE87b0A6C6611119deCF5C4e9203E1c46F561BdAE",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 5,
+              "pool": "0xBeAD5792bB6C299AB11Eaa425aC3fE11ebA47b3B",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 30,
+              "pool": "0x8F463126bBEA80A10DF9Bf6FF5455B6B0292B34e",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 100,
+              "pool": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+              "outcome": "quoted"
+            }
+          ]
+        },
+        "anchorGate": {
+          "headAtExecution": 70699181,
+          "anchorBlock": 70699179,
+          "lagBlocks": 2,
+          "maxLagBlocks": 99,
+          "lagSeconds": 0,
+          "maxLagSeconds": 45
+        },
+        "note": "F-304 execution lane (design intent, scoping §3): the relayer submitted the stored venue route through SwapRouter02 after the AC-F304-a anchor gate, the AC-F304-b degraded ceiling (degraded routes only) and the AC-F304-c idempotency registration. amountOutMinimum is 0 this round (no slippage policy is spec'd yet — deferred, not dropped).",
+        "recipient": "0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437",
+        "blockNumber": 70699184
+      },
+      "retryAfter": null,
+      "rlRemaining": "9",
+      "rlLimit": "10"
+    },
+    {
+      "at": "2026-12-17T23:53:33.414Z",
+      "label": "pair#loser reconcile#1",
+      "scenario": 1,
+      "quoteId": "qt_7a5fafa77a88c109",
+      "requestId": "dr20261217s1",
+      "httpStatus": 200,
+      "body": {
+        "executeId": "px_0c62f1ea9333eed1",
+        "quoteId": "qt_7a5fafa77a88c109",
+        "requestId": "dr20261217s1",
+        "status": "confirmed",
+        "txHash": "0x607a5db121a37091797574ba437136f138ea560a0333e8fd956f8a34ed62ec32",
+        "venueChainId": 1301,
+        "executor": "0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437",
+        "router": "0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166",
+        "amounts": {
+          "amountInRaw": "5000000",
+          "amountOutRaw": "189040455356106"
+        },
+        "route": {
+          "adapter": "uniswap-v3",
+          "tokenInAddress": "0x31d0220469e10c4E71834a79b1f276d740d3768F",
+          "tokenOutAddress": "0x4200000000000000000000000000000000000006",
+          "poolAddress": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+          "feeTierBps": 100,
+          "blockNumber": 70699179,
+          "degraded": false,
+          "probes": [
+            {
+              "stage": "discovery",
+              "feeTierBps": 1,
+              "pool": "0xE87b0A6C6611119deCF5C4e9203E1c46F561BdAE",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 5,
+              "pool": "0xBeAD5792bB6C299AB11Eaa425aC3fE11ebA47b3B",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 30,
+              "pool": "0x8F463126bBEA80A10DF9Bf6FF5455B6B0292B34e",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 100,
+              "pool": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 1,
+              "pool": "0xE87b0A6C6611119deCF5C4e9203E1c46F561BdAE",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 5,
+              "pool": "0xBeAD5792bB6C299AB11Eaa425aC3fE11ebA47b3B",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 30,
+              "pool": "0x8F463126bBEA80A10DF9Bf6FF5455B6B0292B34e",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 100,
+              "pool": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+              "outcome": "quoted"
+            }
+          ]
+        },
+        "anchorGate": {
+          "headAtExecution": 70699181,
+          "anchorBlock": 70699179,
+          "lagBlocks": 2,
+          "maxLagBlocks": 99,
+          "lagSeconds": 0,
+          "maxLagSeconds": 45
+        },
+        "note": "F-304 execution lane (design intent, scoping §3): the relayer submitted the stored venue route through SwapRouter02 after the AC-F304-a anchor gate, the AC-F304-b degraded ceiling (degraded routes only) and the AC-F304-c idempotency registration. amountOutMinimum is 0 this round (no slippage policy is spec'd yet — deferred, not dropped).",
+        "recipient": "0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437",
+        "blockNumber": 70699184,
+        "replayed": true
+      },
+      "retryAfter": null,
+      "rlRemaining": "7",
+      "rlLimit": "10"
+    },
+    {
+      "at": "2026-12-17T23:55:05.888Z",
+      "label": "expired",
+      "scenario": 2,
+      "quoteId": "qt_8364e930d93a35b0",
+      "requestId": "dr20261217s2",
+      "httpStatus": 400,
+      "body": {
+        "code": "QUOTE_EXPIRED",
+        "message": "Quote qt_8364e930d93a35b0 expired at 2026-12-17T23:55:03.882Z — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.",
+        "retryable": true
+      },
+      "retryAfter": null,
+      "rlRemaining": null,
+      "rlLimit": null
+    },
+    {
+      "at": "2026-12-17T23:55:05.921Z",
+      "label": "expired#same-key",
+      "scenario": 2,
+      "quoteId": "qt_8364e930d93a35b0",
+      "requestId": "dr20261217s2",
+      "httpStatus": 400,
+      "body": {
+        "code": "QUOTE_EXPIRED",
+        "message": "Quote qt_8364e930d93a35b0 expired at 2026-12-17T23:55:03.882Z — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.",
+        "retryable": true
+      },
+      "retryAfter": null,
+      "rlRemaining": null,
+      "rlLimit": null
+    },
+    {
+      "at": "2026-12-17T23:55:06.291Z",
+      "label": "Q3",
+      "scenario": 3,
+      "quoteId": "qt_bcc6d7386e04e5d8",
+      "requestId": "dr20261217s3a",
+      "httpStatus": 200,
+      "body": {
+        "executeId": "px_de7b847bc18e2c74",
+        "quoteId": "qt_bcc6d7386e04e5d8",
+        "requestId": "dr20261217s3a",
+        "status": "confirmed",
+        "txHash": "0xcb4ee19855f3d858ff101749afa8b0d547eb705618e2fd96996512b205fa184b",
+        "venueChainId": 1301,
+        "executor": "0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437",
+        "router": "0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166",
+        "amounts": {
+          "amountInRaw": "5000000",
+          "amountOutRaw": "189030275581673"
+        },
+        "route": {
+          "adapter": "uniswap-v3",
+          "tokenInAddress": "0x31d0220469e10c4E71834a79b1f276d740d3768F",
+          "tokenOutAddress": "0x4200000000000000000000000000000000000006",
+          "poolAddress": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+          "feeTierBps": 100,
+          "blockNumber": 70699274,
+          "degraded": false,
+          "probes": [
+            {
+              "stage": "discovery",
+              "feeTierBps": 1,
+              "pool": "0xE87b0A6C6611119deCF5C4e9203E1c46F561BdAE",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 5,
+              "pool": "0xBeAD5792bB6C299AB11Eaa425aC3fE11ebA47b3B",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 30,
+              "pool": "0x8F463126bBEA80A10DF9Bf6FF5455B6B0292B34e",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 100,
+              "pool": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 1,
+              "pool": "0xE87b0A6C6611119deCF5C4e9203E1c46F561BdAE",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 5,
+              "pool": "0xBeAD5792bB6C299AB11Eaa425aC3fE11ebA47b3B",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 30,
+              "pool": "0x8F463126bBEA80A10DF9Bf6FF5455B6B0292B34e",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 100,
+              "pool": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+              "outcome": "quoted"
+            }
+          ]
+        },
+        "anchorGate": {
+          "headAtExecution": 70699276,
+          "anchorBlock": 70699274,
+          "lagBlocks": 2,
+          "maxLagBlocks": 99,
+          "lagSeconds": 0,
+          "maxLagSeconds": 45
+        },
+        "note": "F-304 execution lane (design intent, scoping §3): the relayer submitted the stored venue route through SwapRouter02 after the AC-F304-a anchor gate, the AC-F304-b degraded ceiling (degraded routes only) and the AC-F304-c idempotency registration. amountOutMinimum is 0 this round (no slippage policy is spec'd yet — deferred, not dropped).",
+        "recipient": "0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437",
+        "blockNumber": 70699279
+      },
+      "retryAfter": null,
+      "rlRemaining": "7",
+      "rlLimit": "10"
+    },
+    {
+      "at": "2026-12-17T23:55:08.889Z",
+      "label": "Q4-same-R",
+      "scenario": 3,
+      "quoteId": "qt_1c18543fc9db285c",
+      "requestId": "dr20261217s3a",
+      "httpStatus": 200,
+      "body": {
+        "executeId": "px_b347f6ced817aaab",
+        "quoteId": "qt_1c18543fc9db285c",
+        "requestId": "dr20261217s3a",
+        "status": "confirmed",
+        "txHash": "0x42239a23b86e42e5dd0b56d76b32fbf86ea2e4935e86e4ed7160ab08979e95be",
+        "venueChainId": 1301,
+        "executor": "0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437",
+        "router": "0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166",
+        "amounts": {
+          "amountInRaw": "5000000",
+          "amountOutRaw": "189030275581673"
+        },
+        "route": {
+          "adapter": "uniswap-v3",
+          "tokenInAddress": "0x31d0220469e10c4E71834a79b1f276d740d3768F",
+          "tokenOutAddress": "0x4200000000000000000000000000000000000006",
+          "poolAddress": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+          "feeTierBps": 100,
+          "blockNumber": 70699274,
+          "degraded": false,
+          "probes": [
+            {
+              "stage": "discovery",
+              "feeTierBps": 1,
+              "pool": "0xE87b0A6C6611119deCF5C4e9203E1c46F561BdAE",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 5,
+              "pool": "0xBeAD5792bB6C299AB11Eaa425aC3fE11ebA47b3B",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 30,
+              "pool": "0x8F463126bBEA80A10DF9Bf6FF5455B6B0292B34e",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 100,
+              "pool": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 1,
+              "pool": "0xE87b0A6C6611119deCF5C4e9203E1c46F561BdAE",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 5,
+              "pool": "0xBeAD5792bB6C299AB11Eaa425aC3fE11ebA47b3B",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 30,
+              "pool": "0x8F463126bBEA80A10DF9Bf6FF5455B6B0292B34e",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 100,
+              "pool": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+              "outcome": "quoted"
+            }
+          ]
+        },
+        "anchorGate": {
+          "headAtExecution": 70699276,
+          "anchorBlock": 70699274,
+          "lagBlocks": 2,
+          "maxLagBlocks": 99,
+          "lagSeconds": 0,
+          "maxLagSeconds": 45
+        },
+        "note": "F-304 execution lane (design intent, scoping §3): the relayer submitted the stored venue route through SwapRouter02 after the AC-F304-a anchor gate, the AC-F304-b degraded ceiling (degraded routes only) and the AC-F304-c idempotency registration. amountOutMinimum is 0 this round (no slippage policy is spec'd yet — deferred, not dropped).",
+        "recipient": "0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437",
+        "blockNumber": 70699282
+      },
+      "retryAfter": null,
+      "rlRemaining": "6",
+      "rlLimit": "10"
+    },
+    {
+      "at": "2026-12-17T23:55:11.175Z",
+      "label": "Q3-replay",
+      "scenario": 3,
+      "quoteId": "qt_bcc6d7386e04e5d8",
+      "requestId": "dr20261217s3a",
+      "httpStatus": 200,
+      "body": {
+        "executeId": "px_de7b847bc18e2c74",
+        "quoteId": "qt_bcc6d7386e04e5d8",
+        "requestId": "dr20261217s3a",
+        "status": "confirmed",
+        "txHash": "0xcb4ee19855f3d858ff101749afa8b0d547eb705618e2fd96996512b205fa184b",
+        "venueChainId": 1301,
+        "executor": "0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437",
+        "router": "0xd1AAE39293221B77B0C71fBD6dCb7Ea29Bb5B166",
+        "amounts": {
+          "amountInRaw": "5000000",
+          "amountOutRaw": "189030275581673"
+        },
+        "route": {
+          "adapter": "uniswap-v3",
+          "tokenInAddress": "0x31d0220469e10c4E71834a79b1f276d740d3768F",
+          "tokenOutAddress": "0x4200000000000000000000000000000000000006",
+          "poolAddress": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+          "feeTierBps": 100,
+          "blockNumber": 70699274,
+          "degraded": false,
+          "probes": [
+            {
+              "stage": "discovery",
+              "feeTierBps": 1,
+              "pool": "0xE87b0A6C6611119deCF5C4e9203E1c46F561BdAE",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 5,
+              "pool": "0xBeAD5792bB6C299AB11Eaa425aC3fE11ebA47b3B",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 30,
+              "pool": "0x8F463126bBEA80A10DF9Bf6FF5455B6B0292B34e",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "discovery",
+              "feeTierBps": 100,
+              "pool": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+              "outcome": "liquid"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 1,
+              "pool": "0xE87b0A6C6611119deCF5C4e9203E1c46F561BdAE",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 5,
+              "pool": "0xBeAD5792bB6C299AB11Eaa425aC3fE11ebA47b3B",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 30,
+              "pool": "0x8F463126bBEA80A10DF9Bf6FF5455B6B0292B34e",
+              "outcome": "quoted"
+            },
+            {
+              "stage": "quote",
+              "feeTierBps": 100,
+              "pool": "0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D",
+              "outcome": "quoted"
+            }
+          ]
+        },
+        "anchorGate": {
+          "headAtExecution": 70699276,
+          "anchorBlock": 70699274,
+          "lagBlocks": 2,
+          "maxLagBlocks": 99,
+          "lagSeconds": 0,
+          "maxLagSeconds": 45
+        },
+        "note": "F-304 execution lane (design intent, scoping §3): the relayer submitted the stored venue route through SwapRouter02 after the AC-F304-a anchor gate, the AC-F304-b degraded ceiling (degraded routes only) and the AC-F304-c idempotency registration. amountOutMinimum is 0 this round (no slippage policy is spec'd yet — deferred, not dropped).",
+        "recipient": "0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437",
+        "blockNumber": 70699279,
+        "replayed": true
+      },
+      "retryAfter": null,
+      "rlRemaining": "5",
+      "rlLimit": "10"
+    },
+    {
+      "at": "2026-12-17T23:56:07.889Z",
+      "label": "expired#1",
+      "scenario": 4,
+      "quoteId": "qt_8364e930d93a35b0",
+      "requestId": "dr20261217s401",
+      "httpStatus": 400,
+      "body": {
+        "code": "QUOTE_EXPIRED",
+        "message": "Quote qt_8364e930d93a35b0 expired at 2026-12-17T23:55:03.882Z — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.",
+        "retryable": true
+      },
+      "retryAfter": null,
+      "rlRemaining": null,
+      "rlLimit": null
+    },
+    {
+      "at": "2026-12-17T23:56:07.924Z",
+      "label": "expired#2",
+      "scenario": 4,
+      "quoteId": "qt_8364e930d93a35b0",
+      "requestId": "dr20261217s402",
+      "httpStatus": 400,
+      "body": {
+        "code": "QUOTE_EXPIRED",
+        "message": "Quote qt_8364e930d93a35b0 expired at 2026-12-17T23:55:03.882Z — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.",
+        "retryable": true
+      },
+      "retryAfter": null,
+      "rlRemaining": null,
+      "rlLimit": null
+    },
+    {
+      "at": "2026-12-17T23:56:07.947Z",
+      "label": "expired#3",
+      "scenario": 4,
+      "quoteId": "qt_8364e930d93a35b0",
+      "requestId": "dr20261217s403",
+      "httpStatus": 400,
+      "body": {
+        "code": "QUOTE_EXPIRED",
+        "message": "Quote qt_8364e930d93a35b0 expired at 2026-12-17T23:55:03.882Z — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.",
+        "retryable": true
+      },
+      "retryAfter": null,
+      "rlRemaining": null,
+      "rlLimit": null
+    },
+    {
+      "at": "2026-12-17T23:56:07.971Z",
+      "label": "expired#4",
+      "scenario": 4,
+      "quoteId": "qt_8364e930d93a35b0",
+      "requestId": "dr20261217s404",
+      "httpStatus": 400,
+      "body": {
+        "code": "QUOTE_EXPIRED",
+        "message": "Quote qt_8364e930d93a35b0 expired at 2026-12-17T23:55:03.882Z — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.",
+        "retryable": true
+      },
+      "retryAfter": null,
+      "rlRemaining": null,
+      "rlLimit": null
+    },
+    {
+      "at": "2026-12-17T23:56:07.998Z",
+      "label": "expired#5",
+      "scenario": 4,
+      "quoteId": "qt_8364e930d93a35b0",
+      "requestId": "dr20261217s405",
+      "httpStatus": 400,
+      "body": {
+        "code": "QUOTE_EXPIRED",
+        "message": "Quote qt_8364e930d93a35b0 expired at 2026-12-17T23:55:03.882Z — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.",
+        "retryable": true
+      },
+      "retryAfter": null,
+      "rlRemaining": null,
+      "rlLimit": null
+    },
+    {
+      "at": "2026-12-17T23:56:08.021Z",
+      "label": "expired#6",
+      "scenario": 4,
+      "quoteId": "qt_8364e930d93a35b0",
+      "requestId": "dr20261217s406",
+      "httpStatus": 400,
+      "body": {
+        "code": "QUOTE_EXPIRED",
+        "message": "Quote qt_8364e930d93a35b0 expired at 2026-12-17T23:55:03.882Z — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.",
+        "retryable": true
+      },
+      "retryAfter": null,
+      "rlRemaining": null,
+      "rlLimit": null
+    },
+    {
+      "at": "2026-12-17T23:56:08.048Z",
+      "label": "expired#7",
+      "scenario": 4,
+      "quoteId": "qt_8364e930d93a35b0",
+      "requestId": "dr20261217s407",
+      "httpStatus": 400,
+      "body": {
+        "code": "QUOTE_EXPIRED",
+        "message": "Quote qt_8364e930d93a35b0 expired at 2026-12-17T23:55:03.882Z — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.",
+        "retryable": true
+      },
+      "retryAfter": null,
+      "rlRemaining": null,
+      "rlLimit": null
+    },
+    {
+      "at": "2026-12-17T23:56:08.072Z",
+      "label": "expired#8",
+      "scenario": 4,
+      "quoteId": "qt_8364e930d93a35b0",
+      "requestId": "dr20261217s408",
+      "httpStatus": 400,
+      "body": {
+        "code": "QUOTE_EXPIRED",
+        "message": "Quote qt_8364e930d93a35b0 expired at 2026-12-17T23:55:03.882Z — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.",
+        "retryable": true
+      },
+      "retryAfter": null,
+      "rlRemaining": null,
+      "rlLimit": null
+    },
+    {
+      "at": "2026-12-17T23:56:08.093Z",
+      "label": "expired#9",
+      "scenario": 4,
+      "quoteId": "qt_8364e930d93a35b0",
+      "requestId": "dr20261217s409",
+      "httpStatus": 400,
+      "body": {
+        "code": "QUOTE_EXPIRED",
+        "message": "Quote qt_8364e930d93a35b0 expired at 2026-12-17T23:55:03.882Z — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.",
+        "retryable": true
+      },
+      "retryAfter": null,
+      "rlRemaining": null,
+      "rlLimit": null
+    },
+    {
+      "at": "2026-12-17T23:56:08.114Z",
+      "label": "expired#10",
+      "scenario": 4,
+      "quoteId": "qt_8364e930d93a35b0",
+      "requestId": "dr20261217s410",
+      "httpStatus": 400,
+      "body": {
+        "code": "QUOTE_EXPIRED",
+        "message": "Quote qt_8364e930d93a35b0 expired at 2026-12-17T23:55:03.882Z — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.",
+        "retryable": true
+      },
+      "retryAfter": null,
+      "rlRemaining": null,
+      "rlLimit": null
+    },
+    {
+      "at": "2026-12-17T23:56:08.590Z",
+      "label": "fresh#11th",
+      "scenario": 4,
+      "quoteId": "qt_8f11cc89ff67e55e",
+      "requestId": "dr20261217s411",
+      "httpStatus": 429,
+      "body": {
+        "code": "RATE_LIMITED",
+        "message": "Execution rate limit exceeded (10/min per bearer) — execution spends relayer inventory. Retry after the window.",
+        "retryable": true
+      },
+      "retryAfter": "60",
+      "rlRemaining": "0",
+      "rlLimit": "10"
+    },
+    {
+      "at": "2026-12-17T23:57:10.615Z",
+      "label": "expired#recovery",
+      "scenario": 4,
+      "quoteId": "qt_8364e930d93a35b0",
+      "requestId": "dr20261217s4rec",
+      "httpStatus": 400,
+      "body": {
+        "code": "QUOTE_EXPIRED",
+        "message": "Quote qt_8364e930d93a35b0 expired at 2026-12-17T23:55:03.882Z — a commitment cannot outlive its evidence. Request a fresh quote; a fresh quote re-anchors every probe read.",
+        "retryable": true
+      },
+      "retryAfter": null,
+      "rlRemaining": null,
+      "rlLimit": null
+    }
+  ]
+}

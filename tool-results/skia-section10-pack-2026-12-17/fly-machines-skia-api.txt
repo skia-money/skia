@@ -1,0 +1,7 @@
+1 machines have been retrieved from app skia-api.
+View them in the UI here (​https://fly.io/apps/skia-api/machines/)
+
+[1mskia-api[0m
+ ID             │ NAME                 │ STATE   │ CHECKS │ REGION │ ROLE │ IMAGE                                          │ IP ADDRESS                    │ VOLUME │ CREATED              │ LAST UPDATED         │ PROCESS GROUP │ SIZE                 
+ 81624df962ee78 │ wandering-smoke-6755 │ started │ 1/1    │ ewr    │      │ skia-api:deployment-01M9REHJW1RM1TZQW7F1J0H1AV │ fdaa:134:1c8:a7b:b:d38:82db:2 │        │ 2026-12-04T19:33:33Z │ 2026-12-13T19:43:19Z │ app           │ shared-cpu-1x:1024MB 
+
