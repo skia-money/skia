@@ -1,6 +1,8 @@
 # Poros F-304 desk-run runbook — the §8 live proof, operationalized
 
-Date: 2026-12-11. Owner: z.ai build. Status: READY-PENDING-MEASUREMENT-AND-FUNDING.
+Date: 2026-12-11. Owner: z.ai build. Status: EXECUTED 2026-12-18 — the §8
+gate is CLOSED (closure record: §8 item 8 below; distilled record:
+change-list §10 + scoping §8).
 Lane: unichain (venue chain 1301, Unichain Sepolia TESTNET) — 130 (Unichain
 mainnet) is Phase 2–3 and is NOT touched by this document. Chain-name
 discipline: every address and read below is a 1301 fact.
@@ -216,6 +218,24 @@ The refusal oracle for every scenario is the route header's table
 7. The §8 gate closes when: one confirmed execution + its evidence pack +
    the replay proof are archived (§10) and the battery outcomes are
    recorded (§10's distilled patch).
+8. CLOSED 2026-12-18: the drill ran as written — quote qt_858ec988c5ab0847
+   (anchor 70704668, degraded=false) → probe cross-check at the anchor
+   (outcome=route, all eight probes reproduced, head = anchor + 1 block on
+   the measured ~1s cadence) → execute px_d89e4de052eaa636 → 200
+   confirmed, tx
+   0xf8e780c30cd53eefb84fb77317a8b1254d6907b2592b086bd469560bb785657b at
+   block 70704675 under the anchor gate (lagBlocks 2/99, lagSeconds 1/45)
+   → replay proof: the SAME request → 200 replayed:true, same executeId,
+   same txHash. Evidence pack archived on main (tool-results/poros-desk-
+   run-2026-12-18/, PR #15, 4af2a2e); battery outcomes recorded
+   (change-list §10); the receipt independently decoded at the venue RPC
+   for the §11 review — zero discrepancies. The UNKNOWN drills (items
+   5–6) were not triggered: no transport UNKNOWN and no stranded claim
+   occurred; branch (a)'s in-flight variant carries field evidence from
+   the 2026-12-17 battery (503 unknown replayed:true, reconciled by
+   re-presentation). Standing drills, not gate-blocking: the
+   fixed-harness battery re-run and the fly single-instance evidence
+   capture (change-list §10).
 
 ## 9. Abort criteria (any one stops the run)
 

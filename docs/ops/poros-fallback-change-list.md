@@ -568,3 +568,97 @@ quote execute — 400 QUOTE_EXPIRED before the anchor gate; (3) cross-quote
 requestId reuse — two distinct attempts, each receipt bound to its own
 quoteId; (4) rate limit — 429 + Retry-After after the 11th execution in a
 window per bearer.
+
+### Battery outcomes + the funded desk run (2026-12-13 → 2026-12-18) — the §8 gate CLOSED
+
+The distilled record runbook §10 named. Receipt locations: the desk-run
+pack is archived on main (tool-results/poros-desk-run-2026-12-18/, PR #15,
+4af2a2e); the 2026-12-13/17 battery receipts remain desk scratch (house
+convention), cited by the harness commits 56ebf4e and 5bf8c463.
+
+- S1 concurrent same-key submits — RUN, expected-MATCHED at the contract
+  level. Two 2026-12-17 runs (17:43Z and 17:54Z, skia-api.fly.dev @
+  c9c8eda) each resolved the pair per contract: one claim-winner, one
+  claim-loser, ONE distinct txHash, verbatim replay, replayed:true on
+  reconcile — 0xc2509c4f…ec2f6 (block 70676965) and 0x35f1d912…4f977
+  (block 70677654; full hashes in 5bf8c463's message), each a fresh
+  5-USDC leg decoding identical to the lane's own submission (selector
+  0x04e45aaf exactInputSingle, router 0xd1aae392…b166, USDC→WETH fee
+  10000, pool 0xa88bf2bf…f12D, amountIn 5000000, amountOutMinimum 0,
+  status 0x1). Both halts were correct as halts and wrong as verdicts:
+  the harness's once-per-side nonce-count check lost to read lag on the
+  load-balanced public RPC while the winners' receipts sat on chain. The
+  instrument is fixed receipt-first (5bf8c463, PR #14): the winner
+  receipt (mined, success, relayer-signed, block past the pair-window
+  head) is the S1 authority, the tx-count read is a bounded corroborator,
+  delta ≥ 2 still halts. The fixed-harness S1 re-run is a standing drill
+  (below), not a gate.
+- S2 expired-quote execute — NOT YET RUN: every recorded battery halted
+  at S1 before reaching it (2026-12-13 the split-brain 404 divergence,
+  56ebf4e; 2026-12-17 x2 the count-lag false positives, 5bf8c463).
+  Zero-cost drill; expectation unchanged (400 QUOTE_EXPIRED, retryable,
+  naming the expiry, BEFORE any anchor-gate text; no row burned).
+- S3 cross-quote requestId reuse — NOT YET RUN (same halts). Two-leg
+  drill; expectation unchanged (Q4 executes its OWN swap — own txHash,
+  own quoteId, no replayed flag; Q3's receipt never migrates).
+- S4 rate-limit probe — NOT YET RUN (same halts). Zero-inventory drill;
+  expectation unchanged (10 refused attempts all count; the 11th — a
+  FRESH quote — answers 429 RATE_LIMITED with Retry-After and
+  X-RateLimit-Remaining: 0; recovery rides the real Retry-After).
+- UNKNOWN reconciliation, branch (a) — field-evidenced on live traffic:
+  the 2026-12-17 in-flight pair legs answered 503 unknown replayed:true
+  (execute.ts's documented in-flight branch) and re-presenting the SAME
+  request reconciled to the winner's receipt — re-present, never
+  re-submit, exercised. Branch (b) (a claim that never submits) never
+  occurred; the semantics stand as recorded (scoping §6).
+- Phase F §8 funded desk run — RUN, expected-MATCHED, the gate's own
+  proof (runbook §8 items 1–4, item 8). On 1301, 2026-12-18: quote
+  qt_858ec988c5ab0847 (anchor 70704668, 100bps pool
+  0xa88bF2bF5583b386B19E73D1a26A5Ab0Fa90f12D, degraded=false, 5 USDC →
+  0.000189009918499452 WETH, all four tiers liquid + quoted); the anchor
+  probe re-presented at the quote's anchor — outcome=route, all eight
+  probes reproduced with the same winners, degraded=false, actual head
+  70704669 = anchor + 1 block: the measured ~1s cadence advancing between
+  quote and probe — the evidence REPRODUCED (runbook §8 item 1's re-quote
+  guidance targets evidence non-reproduction, not cadence drift;
+  ANCHOR_STALE never fired, and the authoritative gate is the execute-path
+  anchor gate); execute px_d89e4de052eaa636 (requestId dr20261218d1)
+  answered 200 confirmed — tx
+  0xf8e780c30cd53eefb84fb77317a8b1254d6907b2592b086bd469560bb785657b,
+  block 70704675, anchor gate lagBlocks 2/99 and lagSeconds 1/45,
+  recipient 0x7F1ae3b7129aDd1E7F18d86084ea3d10aD6a4437, amountOut
+  189009918499452 raw = the quote's quoted amount to the wei; AC-F304-c
+  happy path: the SAME request re-presented → 200 replayed:true, same
+  executeId, same txHash, stored outcome verbatim (desk-replay.json).
+  On-chain sender = execute-row executor = recipient = the desk relayer
+  wallet: §7's relayer-fronts mechanism (a) exercised verbatim. Explorer:
+  https://sepolia.uniscan.xyz/tx/0xf8e780c30cd53eefb84fb77317a8b1254d6907b2592b086bd469560bb785657b
+- The §11 review is INDEPENDENT, not desk-side self-attestation: the
+  receipt was decoded at the venue RPC (eth_getTransactionByHash +
+  eth_getTransactionReceipt against sepolia.unichain.org, 2026-12-18) —
+  status 0x1, block 70704675, exactInputSingle to SwapRouter02 from the
+  desk executor; USDC Transfer 5000000 desk wallet → pool; WETH Transfer
+  189009918499452 pool → desk wallet (byte-exact against the quoted
+  amountOut); Swap event on the 100bps pool with sender = the router and
+  recipient = the desk wallet. ZERO discrepancies against the archived
+  pack — the archived evidence and the chain say the same thing at every
+  field.
+- Wallet posture across ALL executed legs: four 5-USDC legs (2026-12-13
+  one, 2026-12-17 two, 2026-12-18 one) = 20 USDC against the 50-USDC
+  allowance approved for the drill — 30 USDC of headroom covers the
+  standing battery re-run (≤ 15 USDC) with margin. No unexplained money
+  movement on any leg.
+- FILED, carried — NOT fixed here: (1) the replay-lookup-behind-quote-
+  gate coupling (56ebf4e): the deployment-side single-instance remedy
+  stands, and its `fly machines list` / `fly scale show` capture (expect
+  EXACTLY 1 machine — the §7 in-process pacing-law presupposition) is a
+  PENDING §10 evidence item; (2) the ceiling-lift decision and the
+  usdNotionalFromQuote float-math hygiene debt (scoping §5) — both due
+  before F3, neither before Phase 2 planning.
+- Gate arithmetic (runbook §8 item 7): one confirmed execution + its
+  evidence pack + the replay proof archived (4af2a2e) + battery outcomes
+  recorded (this subsection) = the §8 gate CLOSES. §11 posture: receipts
+  archived AND reviewed (above); Phase 2 planning may OPEN; the Phase 2
+  key ceremony stays LOCKED; F3 still gates on F-305 + external-debtor
+  Phase-2 TOGETHER; the ceiling stays 10 USD with its F3 review trigger;
+  amountOutMinimum stays 0n (the mainnet blocker).

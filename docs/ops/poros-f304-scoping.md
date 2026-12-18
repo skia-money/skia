@@ -3,8 +3,11 @@
 Date: 2026-12-09. Owner: z.ai build. Status:
 DESIGN-INTENT SCOPING — docs-only; nothing implemented, registered, or on the
 wire by this document. Operator decision recorded 2026-12-10: the §7
-economics question is DECIDED and the §5 dust ceiling is APPROVED; §4's
-anchor thresholds remain pending the measured cadence.
+economics question is DECIDED and the §5 dust ceiling is APPROVED. §4's
+anchor thresholds were PINNED from the measured cadence 2026-12-13 (99
+blocks / 45 s — c9c8eda) BEFORE the first live execution. §8's funded desk
+run EXECUTED 2026-12-18 — the gate is CLOSED (closure record: §8 below;
+evidence: tool-results/poros-desk-run-2026-12-18/, 4af2a2e).
 
 This is the in-repo PRD section for F-304 (chunk-plan item 5, change-list §8:
 "scoped separately with its own PRD section"). It scopes the EXECUTION leg —
@@ -261,6 +264,26 @@ decision names — scoped, not built.
 - Smoke path: the poros-probe evidence pack (chunk 3 CLI) at the anchor →
   execute → receipt + reconciliation evidence — extends the §7
   reproducibility claim from quoting to execution.
+- GATE CLOSED (2026-12-18): the live proof ran end to end and its evidence
+  is archived (tool-results/poros-desk-run-2026-12-18/, PR #15, 4af2a2e).
+  Quote qt_858ec988c5ab0847 (anchor 70704668, 100bps pool, degraded=false)
+  → probe cross-check reproduced the evidence at the anchor (head =
+  anchor + 1 block: the measured ~1s cadence, not staleness) → execute
+  px_d89e4de052eaa636 → tx
+  0xf8e780c30cd53eefb84fb77317a8b1254d6907b2592b086bd469560bb785657b
+  confirmed at block 70704675 under the AC-F304-a gate (lagBlocks 2/99,
+  lagSeconds 1/45); AC-F304-b never engaged (degraded=false, 5 USDC below
+  the 10-USD bound); AC-F304-c replayed the stored outcome verbatim (200
+  replayed:true, same executeId, same txHash). The receipt was
+  INDEPENDENTLY decoded at the venue RPC for the §11 review — zero
+  discrepancies against the archived pack. Battery outcomes recorded per
+  runbook §10 (change-list §10): S1 contract-MATCHED on the 2026-12-17
+  runs with the instrument corrected receipt-first (5bf8c463); S2–S4 NOT
+  YET RUN, recorded honestly as standing drills. Standing captures: the
+  fixed-harness battery re-run and the fly single-instance evidence
+  (change-list §10). §11 posture: Phase 2 planning may OPEN; the key
+  ceremony stays LOCKED; F3 still gates on F-305 + external-debtor
+  Phase-2 TOGETHER; amountOutMinimum stays 0n.
 
 ## 9. Chunk-5 sequencing (ground truth)
 
