@@ -175,7 +175,7 @@ export function usdValue(amount: number, symbol: TokenSymbol): number {
 /* any supported stable = $1) and the envelope is measured in exactly the      */
 /* units the chain and treasury reconcile (taker cost vs 1:1 = fee + spread).  */
 /* The reference-rate table stays display-only (tier volume, portfolio); a     */
-/* per-pair ref mark can layer ON TOP of the envelope later without touching   */
+/* per-pair ref mark can layer ON TOP of the envelope later without touching    */
 /* the envelope itself. One numéraire, zero phantom edges, sweeps always       */
 /* positive.                                                                   */
 /* ------------------------------------------------------------------ */
