@@ -306,11 +306,14 @@ export class SkiaClient {
   /** Sovereign-layer quote — free, anonymous-capable. */
   async getQuote(params: QuoteParams): Promise<QuoteResponse> {
     this.assertQuoteInput(params);
+    // SP-05 amount law: canonicalize ONCE here and forward byte-exact — the
+    // server quotes and stores exactly the string the caller typed.
+    const amountIn = canonicalAmount(params.amountIn);
     const qs = new URLSearchParams({
       chainId: params.chainId,
       tokenIn: params.tokenIn,
       tokenOut: params.tokenOut,
-      amountIn: String(params.amountIn),
+      amountIn,
     });
     if (params.expiry) qs.set("expiry", params.expiry);
     return this.request<QuoteResponse>("GET", `/api/quote?${qs.toString()}`, { auth: "optional" });
@@ -330,7 +333,8 @@ export class SkiaClient {
       chainId: params.chainId,
       tokenIn: params.tokenIn,
       tokenOut: params.tokenOut,
-      amountIn: String(params.amountIn),
+      // SP-05 amount law: canonicalized + byte-exact (see canonicalAmount).
+      amountIn: canonicalAmount(params.amountIn),
       ...(params.expiry ? { expiry: params.expiry } : {}),
     };
     try {
@@ -385,7 +389,8 @@ export class SkiaClient {
       chainId: params.chainId,
       tokenIn: params.tokenIn,
       tokenOut: params.tokenOut,
-      amountIn: String(params.amountIn),
+      // SP-05 amount law: canonicalized + byte-exact (see canonicalAmount).
+      amountIn: canonicalAmount(params.amountIn),
       ...(params.expiry ? { expiry: params.expiry } : {}),
     };
     try {
@@ -917,10 +922,12 @@ export class SkiaClient {
     if (params.tokenIn.toUpperCase() === params.tokenOut.toUpperCase()) {
       throw new InvalidParamError("tokenIn and tokenOut must differ.");
     }
-    const amount = Number(params.amountIn);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      throw new InvalidParamError("amountIn must be a positive decimal string.");
-    }
+    // SP-05 amount law: the shared integer-law predicate (canonicalAmount —
+    // a string-exact mirror of the server's isValidDecimalAmount) replaces
+    // the Number() float check. Each amount-consuming call site canonicalizes
+    // the SAME string and forwards it byte-exact (trimmed) — no float
+    // round-trip on either side of the wire.
+    canonicalAmount(params.amountIn);
   }
 
   private async request<T>(
@@ -992,6 +999,26 @@ function fromBaseUnits(units: string, decimals: number): string {
   const fracPart = decimals > 0 ? padded.slice(padded.length - decimals).replace(/0+$/, "") : "";
   const result = fracPart ? `${intPart}.${fracPart}` : intPart;
   return negative && parseFloat(result) !== 0 ? `-${result}` : result;
+}
+
+/**
+ * SP-05 amount law — STRING-EXACT mirror of the server's `isValidDecimalAmount`
+ * (src/lib/server/quote-math.ts): a positive decimal string — digits only, at
+ * most one dot, 1–77 integer digits, 1–36 fraction digits, at least one
+ * nonzero digit. The SDK refuses exactly what the API refuses and forwards the
+ * TRIMMED string byte-exact, so the amount the server quotes and stores is the
+ * amount the caller typed — no Number() float round-trip on either side of the
+ * wire (parity-by-construction, same discipline as the fromBaseUnits mirror).
+ * Returns the canonical (trimmed) amount.
+ */
+function canonicalAmount(raw: string, field = "amountIn"): string {
+  const amount = String(raw).trim();
+  if (!/^\d{1,77}(\.\d{1,36})?$/.test(amount) || !/[1-9]/.test(amount)) {
+    throw new InvalidParamError(
+      `${field} must be a positive decimal string (digits, optional fraction — e.g. "100", "0.0001"); received ${JSON.stringify(String(raw))}.`
+    );
+  }
+  return amount;
 }
 
 /** Compare a requested token ref (symbol OR address) against a trade-record symbol. */
