@@ -421,8 +421,8 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
 
   // Step 4 — AC-F304-b ceiling gate, degraded routes only (§5). SP-05: the
   // comparison is INTEGER base units end to end — the stable leg's raw
- *   venue-side base units (exact BigInt) against the ceiling converted by
- *   pure string math (deterministic ROUND-DOWN) — no float anywhere.
+  // venue-side base units (exact BigInt) against the ceiling converted by
+  // pure string math (deterministic ROUND-DOWN) — no float anywhere.
   if (payload.degraded) {
     const lifted = await ceilingLiftedByCleanQuote(row.chainId, row.tokenIn, row.tokenOut);
     if (!lifted) {
@@ -431,7 +431,7 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
         throw new ChainError(
           501,
           "NOT_IMPLEMENTED",
-          `Degraded-evidence ceiling cannot be evaluated for ${row.tokenIn} -> ${row.tokenOut} on ${row.chainId}: neither leg is a USD-reference stable (${USD_REFERENCE_SYMBOLS.join(",")}), or the stable leg's venue decimals/raw units are unresolvable — and no second price feed is introduced (scoping §5). Refusing fail-closed.`,
+          `Degraded-evidence ceiling cannot be evaluated for ${row.tokenIn} -> ${row.tokenOut} on ${row.chainId}: neither leg is a USD-reference stable (${USD_REFERENCE_SYMBOLS.join(", ")}), or the stable leg's venue decimals/raw units are unresolvable — and no second price feed is introduced (scoping §5). Refusing fail-closed.`,
           false
         );
       }
