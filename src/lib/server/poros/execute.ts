@@ -78,7 +78,7 @@ import {
   venuePublicClient,
 } from "@/lib/server/poros/uniswap-v3";
 import { porosTokenDecimals } from "@/lib/server/poros/router";
-import { fromBaseUnits, isValidDecimalAmount, toBaseUnits } from "@/lib/server/quote-math";
+import { fromBaseUnits, isValidDecimalAmount, toBaseUnits, truncateToDecimals } from "@/lib/server/quote-math";
 import type { ChainId } from "@/lib/wallet-types";
 
 /** SwapRouter02 exact-input (SwapRouter02 interface — no deadline parameter;
@@ -118,10 +118,14 @@ function bpsToFeeUnits(bps: number): number {
  *  predicate every surface validates amounts against; "1e1"-style floats and
  *  JSON-number semantics are refused, never parsed). */
 function degradedCeilingUnits(decimals: number): bigint {
-  const fallback = () => BigInt(toBaseUnits("10", decimals));
+  // truncateToDecimals FIRST (explicit round-down): the ceiling may bind at
+  // sub-unit dust — under-authorize, never over (the recorded semantics) —
+  // while the strict parser behind it still refuses any shape it cannot
+  // represent exactly.
+  const fallback = () => BigInt(toBaseUnits(truncateToDecimals("10", decimals), decimals));
   const raw = (process.env.POROS_DEGRADED_CEILING_USD ?? "10").trim();
   if (!isValidDecimalAmount(raw)) return fallback();
-  return BigInt(toBaseUnits(raw, decimals));
+  return BigInt(toBaseUnits(truncateToDecimals(raw, decimals), decimals));
 }
 
 /** The stored venue-route payload (quote-service.ts `routePayload`, §2). */
