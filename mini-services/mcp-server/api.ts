@@ -197,7 +197,7 @@ interface LayerInfoPayload {
   supportedChains: { name: string; chainIdNumeric: number }[];
   supportedTokens: string[];
   xTestnet?: {
-    settlementNetwork?: { key: string; chainIdNumeric: number; rpc: string; explorer: string | null; deployedAt: string };
+    settlementNetwork?: { key: string; chainIdNumeric: number; rpc: string; explorer: string | null; deployedAt: string; registrySource: string };
     canonicalSet?: {
       release: string;
       canonicalAddresses: { factory: string; swapErc20: string; paymaster: string | null };
@@ -267,16 +267,24 @@ async function resolveChainLabel(chainId: unknown): Promise<{ label: string; num
 }
 
 function decimalString(value: unknown, field: string): string {
-  if (typeof value !== "string" || !/^[0-9]+(\.[0-9]+)?$/.test(value.trim())) {
+  const v = typeof value === "string" ? value.trim() : "";
+  // SP-05 identical-predicate law: STRING-EXACT mirror of the server's
+  // isValidDecimalAmount (src/lib/server/quote-math.ts) — a positive decimal
+  // string, digits only, at most one dot, 1–77 integer digits, 1–36 fraction
+  // digits, at least one nonzero digit. This surface now refuses exactly what
+  // the API and SDK refuse (the old regex also passed "0"/"00.000" and
+  // arbitrary-length integers — refused downstream) and the trimmed string is
+  // forwarded BYTE-EXACT — no float normalization anywhere.
+  if (!/^\d{1,77}(\.\d{1,36})?$/.test(v) || !/[1-9]/.test(v)) {
     throw new SkiaToolError(
       "INVALID_AMOUNT",
-      `${field} must be a decimal STRING such as "100.5" — never a JSON number (float coercion corrupts token amounts).`,
+      `${field} must be a positive decimal STRING such as "100" or "0.0001" — never a JSON number, never exponent/bare-dot forms (float coercion corrupts token amounts).`,
       false,
       `Pass ${field} as a string: "100", "100.5", "0.0001".`,
       400
     );
   }
-  return value.trim();
+  return v;
 }
 
 function addressString(value: unknown, field: string): string {
