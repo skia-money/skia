@@ -37,6 +37,12 @@
  *   lifts the ceiling (§8 recorded decision). The ceiling gates EXECUTION
  *   AUTHORIZATION only — never quote issuance (§8 scope bullet).
  *
+ *   SP-05 (notional hygiene, 2026-12-18): the ceiling comparison is INTEGER
+ *   base units end to end — the stable leg's RAW venue-side base units (exact
+ *   BigInt) against the ceiling converted by pure string math with
+ *   deterministic ROUND-DOWN truncation. No Number() float touches the
+ *   authorization path (the §10 recorded hygiene debt, closed).
+ *
  * Posture (all DESIGN INTENT, per the scoping):
  *   - The endpoint ships gated OFF (POROS_EXECUTE_ENABLED) — enablement is
  *     operator-gated on the funded desk run (scoping §8); the economics
@@ -71,6 +77,8 @@ import {
   venueExecutionConfig,
   venuePublicClient,
 } from "@/lib/server/poros/uniswap-v3";
+import { porosTokenDecimals } from "@/lib/server/poros/router";
+import { fromBaseUnits, isValidDecimalAmount, toBaseUnits } from "@/lib/server/quote-math";
 import type { ChainId } from "@/lib/wallet-types";
 
 /** SwapRouter02 exact-input (SwapRouter02 interface — no deadline parameter;
@@ -94,11 +102,26 @@ function bpsToFeeUnits(bps: number): number {
   return bps * 100;
 }
 
-/** Degraded-evidence ceiling in USD (AC-F304-b). Default 10 per scoping §5;
- *  an invalid override falls back to the recorded default. */
-function degradedCeilingUsd(): number {
-  const raw = Number(process.env.POROS_DEGRADED_CEILING_USD ?? "10");
-  return Number.isFinite(raw) && raw > 0 ? raw : 10;
+/** SP-05 (notional hygiene): the AC-F304-b ceiling is INTEGER base units end
+ *  to end — the stable leg's RAW venue-side base units (exact BigInt, zero
+ *  float) against the ceiling converted to the SAME units by pure string math
+ *  (toBaseUnits) with deterministic ROUND-DOWN truncation at the leg's
+ *  decimals: a ceiling may under-authorize by a sub-unit dust margin, never
+ *  over-authorize. The old Number() float read of the stored DECIMAL strings
+ *  (usdNotionalFromQuote + degradedCeilingUsd) was nil at dust scale but
+ *  non-deterministic for large/precise strings (IEEE-754 round-trip) — the
+ *  hygiene debt recorded in poros-fallback-change-list.md §10, now closed. */
+
+/** Degraded-evidence ceiling in the stable leg's OWN base units (AC-F304-b).
+ *  Default 10 per scoping §5; a malformed or non-positive override falls back
+ *  to the recorded default (decimal-STRING law — the same isValidDecimalAmount
+ *  predicate every surface validates amounts against; "1e1"-style floats and
+ *  JSON-number semantics are refused, never parsed). */
+function degradedCeilingUnits(decimals: number): bigint {
+  const fallback = () => BigInt(toBaseUnits("10", decimals));
+  const raw = (process.env.POROS_DEGRADED_CEILING_USD ?? "10").trim();
+  if (!isValidDecimalAmount(raw)) return fallback();
+  return BigInt(toBaseUnits(raw, decimals));
 }
 
 /** The stored venue-route payload (quote-service.ts `routePayload`, §2). */
@@ -211,11 +234,33 @@ function loadVenueRoutePayload(row: {
 }
 
 /** USD notional from the quote's OWN quoted amounts (scoping §5): the stable
- *  leg of the stored pair prices it. Null when neither leg is a stable. */
-function usdNotionalFromQuote(tokenIn: string, tokenOut: string, amountIn: string, amountOut: string): number | null {
-  if (USD_REFERENCE_SYMBOLS.includes(tokenIn.toUpperCase())) return Number(amountIn);
-  if (USD_REFERENCE_SYMBOLS.includes(tokenOut.toUpperCase())) return Number(amountOut);
-  return null;
+ *  leg of the stored pair prices it — measured as the RAW VENUE-SIDE BASE
+ *  UNITS carried in the stored payload (amountInRaw/amountOutRaw — the exact
+ *  integers the QuoterV2 read and the swap will submit; SP-05 integer
+ *  hygiene). Null when neither leg is a USD-reference stable, the stable
+ *  leg's venue decimals are unresolvable (the same porosTokenDecimals table
+ *  that priced the raws at quote time), or the stored raw is malformed —
+ *  fail-closed; the caller refuses NOT_IMPLEMENTED. */
+function stableLegUnits(
+  chainId: ChainId,
+  tokenIn: string,
+  tokenOut: string,
+  amountInRaw: string,
+  amountOutRaw: string
+): { units: bigint; decimals: number } | null {
+  const inSym = tokenIn.toUpperCase();
+  const outSym = tokenOut.toUpperCase();
+  const stable = USD_REFERENCE_SYMBOLS.includes(inSym) ? inSym : USD_REFERENCE_SYMBOLS.includes(outSym) ? outSym : null;
+  if (!stable) return null;
+  const decimals = porosTokenDecimals(chainId, stable);
+  if (decimals === null) return null;
+  const raw = inSym === stable ? amountInRaw : amountOutRaw;
+  try {
+    const units = BigInt(raw);
+    return units >= 0n ? { units, decimals } : null;
+  } catch {
+    return null;
+  }
 }
 
 /** AC-F304-b lift check: a NON-degraded venue-route quote for the same
@@ -374,25 +419,28 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
     );
   }
 
-  // Step 4 — AC-F304-b ceiling gate, degraded routes only (§5).
+  // Step 4 — AC-F304-b ceiling gate, degraded routes only (§5). SP-05: the
+  // comparison is INTEGER base units end to end — the stable leg's raw
+  // venue-side base units (exact BigInt) against the ceiling converted by
+  // pure string math (deterministic ROUND-DOWN) — no float anywhere.
   if (payload.degraded) {
     const lifted = await ceilingLiftedByCleanQuote(row.chainId, row.tokenIn, row.tokenOut);
     if (!lifted) {
-      const notional = usdNotionalFromQuote(row.tokenIn, row.tokenOut, row.amountIn, row.amountOut);
-      if (notional === null) {
+      const leg = stableLegUnits(row.chainId as ChainId, row.tokenIn, row.tokenOut, payload.amountInRaw, payload.amountOutRaw);
+      if (leg === null) {
         throw new ChainError(
           501,
           "NOT_IMPLEMENTED",
-          `Degraded-evidence ceiling cannot be evaluated for ${row.tokenIn} -> ${row.tokenOut} on ${row.chainId}: neither leg is a USD-reference stable (${USD_REFERENCE_SYMBOLS.join(", ")}), and no second price feed is introduced (scoping §5). Refusing fail-closed.`,
+          `Degraded-evidence ceiling cannot be evaluated for ${row.tokenIn} -> ${row.tokenOut} on ${row.chainId}: neither leg is a USD-reference stable (${USD_REFERENCE_SYMBOLS.join(", ")}), or the stable leg's venue decimals/raw units are unresolvable — and no second price feed is introduced (scoping §5). Refusing fail-closed.`,
           false
         );
       }
-      const ceiling = degradedCeilingUsd();
-      if (notional > ceiling) {
+      const ceilingUnits = degradedCeilingUnits(leg.decimals);
+      if (leg.units > ceilingUnits) {
         throw new ChainError(
           400,
           "CEILING_EXCEEDED",
-          `Degraded-route execution notional ${notional} USD exceeds the dust ceiling ${ceiling} USD for ${row.tokenIn} -> ${row.tokenOut} on ${row.chainId}. Reduce the amount, or obtain a NON-degraded quote for the pair — a clean quote lifts the ceiling (§8).`,
+          `Degraded-route execution notional ${leg.units} ${row.tokenIn.toUpperCase()} base units (${fromBaseUnits(leg.units.toString(), leg.decimals)} USD-equivalent) exceeds the dust ceiling ${fromBaseUnits(ceilingUnits.toString(), leg.decimals)} USD-equivalent for ${row.tokenIn} -> ${row.tokenOut} on ${row.chainId}. Reduce the amount, or obtain a NON-degraded quote for the pair — a clean quote lifts the ceiling (§8).`,
           false
         );
       }

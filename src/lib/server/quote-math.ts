@@ -82,6 +82,33 @@ export function toBaseUnits(amount: string | number, decimals: number): string {
   return (negative ? "-" : "") + digits;
 }
 
+/** SP-05 amount law (notional hygiene): TRUE iff `s` is a positive decimal
+ *  amount string — digits only, at most one dot, at least one nonzero digit.
+ *  THE one predicate every surface (API / SDK / both MCP servers) validates
+ *  amounts against, so a given input is accepted or refused IDENTICALLY
+ *  everywhere and reaches the quote row byte-exact. Callers trim whitespace
+ *  before calling; the predicate never mutates its input.
+ *
+ *  Why this is a CORRUPTION fix, not just hygiene: /api/quote used to
+ *  validate with Number() and forward String(Number(raw.amountIn)) — values
+ *  ≥ 1e21 normalize to SCIENTIFIC NOTATION ("1e+21"), which toBaseUnits then
+ *  silently mangles by stripping non-digits ("1e+21" → int "121" → base
+ *  units "121000000"): a 1e21 quote priced as 121 atomic units. "1e-7"
+ *  became 17 USDC. Exponent forms, signs, and bare-dot shapes are refused
+ *  here so no float ever touches the wire.
+ *
+ *  Bounds: 1–77 integer digits (a 77-digit integer always fits uint256's
+ *  78-digit budget, so BigInt parsing stays bounded) and 1–36 fraction
+ *  digits (2× the widest supported decimals, 18 — deeper precision is
+ *  sub-base-unit dust that toBaseUnits would truncate deterministically
+ *  anyway). uint256 fit for the SPECIFIC token stays the order-signing
+ *  fail-closed check (unchanged).
+ *  Rejected shapes: "1e5", "1e+21", ".5", "100.", "+1", "-1", "0x10", "",
+ *  "0", "00.000" (non-positive). Accepted: "100", "100.5", "0100", "0.0001". */
+export function isValidDecimalAmount(s: string): boolean {
+  return /^\d{1,77}(\.\d{1,36})?$/.test(s) && /[1-9]/.test(s);
+}
+
 /** uint256 base-unit string -> exact decimal string (pure string math, no float loss). */
 export function fromBaseUnits(units: string, decimals: number): string {
   const negative = units.startsWith("-");
