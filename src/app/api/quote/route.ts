@@ -12,7 +12,7 @@ import {
 } from "@/lib/wallet-types";
 import { errorResponse, getBearerAddress, unauthorized } from "@/lib/server/auth";
 import { checkRateLimit, rateLimitHeaders } from "@/lib/server/rate-limit";
-import { isChainId, resolveTokenInput } from "@/lib/server/quote-math";
+import { isChainId, isValidDecimalAmount, resolveTokenInput } from "@/lib/server/quote-math";
 import { porosSymbolsFor } from "@/lib/server/poros/router";
 import {
   bumpTierAfterPaidQuote,
@@ -105,11 +105,21 @@ function validateQuoteInput(
       response: errorResponse(400, "SAME_TOKEN", "tokenIn and tokenOut must differ."),
     };
   }
-  const amountInNumber = Number(raw.amountIn);
-  if (!Number.isFinite(amountInNumber) || amountInNumber <= 0) {
+  // SP-05 (notional hygiene): the caller's amount string is validated against
+  // the shared integer-law predicate (quote-math.isValidDecimalAmount — the
+  // SAME predicate the SDK and both MCP surfaces run) and forwarded TRIMMED
+  // but BYTE-EXACT. The Number() float round-trip that used to live here
+  // silently rewrote amounts ("1e5" → "100000", "100.500" → "100.5") and
+  // normalized values ≥ 1e21 to SCIENTIFIC NOTATION ("1e+21"), which
+  // toBaseUnits then mangled by stripping non-digits — a 1e21 quote priced as
+  // 121 atomic units; "1e-7" became 17 USDC. Precise decimals were truncated
+  // ("10.000000000000000001" → "10") before the quote row, the signed order
+  // or the venue execution ever saw them. No float touches the wire.
+  const amountIn = raw.amountIn.trim();
+  if (!isValidDecimalAmount(amountIn)) {
     return {
       ok: false,
-      response: errorResponse(400, "INVALID_AMOUNT", "amountIn must be a positive decimal string."),
+      response: errorResponse(400, "INVALID_AMOUNT", 'amountIn must be a positive decimal string (digits, optional fraction — e.g. "100", "0.0001").'),
     };
   }
   return {
@@ -118,7 +128,7 @@ function validateQuoteInput(
       chainId,
       tokenIn,
       tokenOut,
-      amountIn: String(amountInNumber),
+      amountIn,
       expiry: raw.expiry,
     },
   };
