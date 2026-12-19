@@ -34,7 +34,7 @@ import { erc4337Info, getNetwork } from "@/lib/server/chain/network";
 import { SKIA_PAYMASTER_ABI, sponsorDailyCapWei } from "@/lib/server/chain/smart-account";
 import { publicClient, sponsorAddress, sponsorWalletClient } from "@/lib/server/chain/clients";
 import { ChainError } from "@/lib/server/chain/errors";
-import { toBaseUnits } from "@/lib/server/quote-math";
+import { toBaseUnits, truncateToDecimals } from "@/lib/server/quote-math";
 
 /* ------------------------------------------------------------------ */
 /* Policy                                                              */
@@ -181,7 +181,10 @@ async function drawToday(): Promise<{ totalWei: bigint; wallets: number; top: { 
   for (const r of rows) {
     // ethSponsored is a decimal-ETH string — convert EXACTLY via string math
     // (a parseFloat round-trip would inject float dust into the audit numbers).
-    const wei = BigInt(toBaseUnits(r.ethSponsored || "0", 18));
+    // SP-05: stored records round down EXPLICITLY via truncateToDecimals —
+    // same recorded semantics; malformed shapes now REFUSE instead of
+    // silently mangling the audit numbers.
+    const wei = BigInt(toBaseUnits(truncateToDecimals(r.ethSponsored || "0", 18), 18));
     total += wei;
     per.set(r.walletId, (per.get(r.walletId) ?? 0n) + wei);
   }

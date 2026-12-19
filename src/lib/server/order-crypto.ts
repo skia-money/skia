@@ -101,17 +101,24 @@ function requireAddress(value: string, label: string): `0x${string}` {
   return value as `0x${string}`;
 }
 
+/** uint256 ceiling (2^256 − 1) — EXPLICIT at the commitment layer (SP-05):
+ *  the quote lane already guarantees post-conversion fit (strict toBaseUnits)
+ *  and viem's encoder fails closed at signing; this check makes the bound
+ *  explicit and diagnosable at the exact layer that hashes amounts. */
+const MAX_UINT256 = (1n << 256n) - 1n;
+
 function requireUint256(value: string, label: string): bigint {
   if (!/^\d+$/.test(value)) {
     throw new OrderCryptoError("INVALID_PARAM", `${label} must be a base-unit uint256 integer string (no decimals, no sign).`);
   }
-  try {
-    const v = BigInt(value);
-    if (v < BigInt(0)) throw new Error("negative");
-    return v;
-  } catch {
-    throw new OrderCryptoError("INVALID_PARAM", `${label} is not a valid uint256: "${value}".`);
+  const v = BigInt(value);
+  if (v > MAX_UINT256) {
+    throw new OrderCryptoError(
+      "INVALID_PARAM",
+      `${label} exceeds uint256 (${value.length} digits > 78) — refusing fail-closed before any value moves (SP-05 post-conversion bounds).`
+    );
   }
+  return v;
 }
 
 /**

@@ -69,17 +69,96 @@ export function isChainId(value: string): value is ChainId {
   return (CHAIN_IDS as string[]).includes(value);
 }
 
-/** Decimal string/number -> uint256 base-unit string (pure string math, no float loss). */
-export function toBaseUnits(amount: string | number, decimals: number): string {
-  const s = String(amount);
-  const negative = s.startsWith("-");
-  const clean = negative ? s.slice(1) : s;
-  const [intRaw, fracRaw = ""] = clean.split(".");
-  const int = (intRaw || "0").replace(/[^0-9]/g, "") || "0";
-  const frac = fracRaw.replace(/[^0-9]/g, "");
-  const scaled = (frac + "0".repeat(decimals)).slice(0, decimals);
-  const digits = `${int}${scaled}`.replace(/^0+(?=\d)/, "");
-  return (negative ? "-" : "") + digits;
+/** uint256 ceiling (2^256 − 1): every base-unit conversion must respect the
+ *  order layer's widest integer. The commitment/signing layer
+ *  (order-crypto.ts) enforces the same bound explicitly. */
+const MAX_UINT256 = (1n << 256n) - 1n;
+
+/** SP-05 amount law — DECIMAL STRING -> uint256 base-unit string. STRICT:
+ *  the parser REFUSES (throws) anything it cannot represent EXACTLY — it
+ *  never mutates, never strips, never rounds:
+ *    - canonical shape only: /^\d+(\.\d+)?$/ — no sign, no exponent, no
+ *      whitespace, no bare dot (callers trim; the parser never does);
+ *    - fraction longer than `decimals` -> THROW: a monetary instruction the
+ *      token cannot represent is refused, never silently rewritten (the
+ *      old `.slice` truncation moved to truncateToDecimals — explicit,
+ *      greppable, and reserved for internal draws/ceilings/records);
+ *    - scaled value > MAX_UINT256 -> THROW (post-conversion uint256 bounds
+ *      at quote time, before any signature or value moves);
+ *    - "0"/"0.0" is representable and returns "0" — positivity is the
+ *      SHARED predicate's job (isValidDecimalAmount), not the parser's.
+ *  Why strict: the old parser silently stripped non-digits, so any
+ *  exponent string that reached it ("1e+21") became digits ("121") — a
+ *  1e21 quote priced as 121 atomic units, with neither the signing-time
+ *  uint256 check nor the envelope gate catching it (a mangled amount reads
+ *  as a ~100% POSITIVE spread: healthy, not corrupt). Throwing at the
+ *  parser closes every corruption path — input AND output — instead of
+ *  playing whack-a-mole at call sites. */
+export function toBaseUnits(amount: string, decimals: number): string {
+  if (!/^\d+(\.\d+)?$/.test(amount)) {
+    throw new RangeError(
+      `toBaseUnits: "${amount}" is not a canonical unsigned decimal string (digits, optional fraction — no sign, exponent, or whitespace).`
+    );
+  }
+  const [int, frac = ""] = amount.split(".");
+  if (frac.length > decimals) {
+    throw new RangeError(
+      `toBaseUnits: "${amount}" carries ${frac.length} fraction digits beyond the token's ${decimals} decimals — refusing to silently truncate (SP-05 precision law; internal draws/ceilings/records round down EXPLICITLY via truncateToDecimals first).`
+    );
+  }
+  const digits = `${int}${(frac + "0".repeat(decimals)).slice(0, decimals)}`.replace(/^0+(?=\d)/, "");
+  if (BigInt(digits) > MAX_UINT256) {
+    throw new RangeError(
+      `toBaseUnits: "${amount}" scales beyond uint256 at ${decimals} decimals — refusing (post-conversion bounds; ${digits.length} digits > 78).`
+    );
+  }
+  return digits;
+}
+
+/** SP-05 — deterministic ROUND-DOWN of a canonical unsigned decimal string
+ *  to at most `decimals` fraction digits (pure string math, byte-exact
+ *  prefix). The EXPLICIT rounding gate for the conversions that legitimately
+ *  cannot preserve every digit: the envelope draw's sub-atomic dust, the
+ *  operator ceiling, stored records. Shape-strict — refuses sign/exponent/
+ *  non-canonical forms (never strips; that stripping IS the corruption
+ *  class SP-05 closed). Caller-supplied amounts never pass through here:
+ *  they go strict toBaseUnits and are REFUSED, not rounded. */
+export function truncateToDecimals(amount: string, decimals: number): string {
+  if (!/^\d+(\.\d+)?$/.test(amount)) {
+    throw new RangeError(
+      `truncateToDecimals: "${amount}" is not a canonical unsigned decimal string (no sign, exponent, or whitespace).`
+    );
+  }
+  const [int, frac = ""] = amount.split(".");
+  const cut = frac.slice(0, decimals);
+  return cut ? `${int}.${cut}` : int;
+}
+
+/** SP-05 token-aware choke: REFUSE a caller amount the token cannot
+ *  represent EXACTLY (more fraction digits than `decimals`) or that scales
+ *  beyond uint256 — BEFORE any quote is priced or any order signed. Throws
+ *  ChainError(400, INVALID_AMOUNT) so every surface answers identically
+ *  (the API enforces it where the token is resolved; the SDK and both MCP
+ *  surfaces inherit through the API — parity by construction). */
+export function assertAmountConvertsToBaseUnits(amount: string, decimals: number, field = "amountIn"): void {
+  if (!isValidDecimalAmount(amount)) {
+    throw new ChainError(
+      400,
+      "INVALID_AMOUNT",
+      `${field} must be a positive decimal string (digits, optional fraction — e.g. "100", "0.0001").`,
+      false
+    );
+  }
+  try {
+    toBaseUnits(amount, decimals);
+  } catch (err) {
+    throw new ChainError(
+      400,
+      "INVALID_AMOUNT",
+      `${field} cannot be represented in this token's base units: ${err instanceof Error ? err.message : String(err)}`,
+      false
+    );
+  }
 }
 
 /** SP-05 amount law (notional hygiene): TRUE iff `s` is a positive decimal
@@ -120,9 +199,29 @@ export function fromBaseUnits(units: string, decimals: number): string {
   return negative && parseFloat(result) !== 0 ? `-${result}` : result;
 }
 
-/** Trim to a stable display precision without float dust. */
+/** Trim to a stable display precision without float dust. NEVER emits
+ *  scientific notation: for n ≥ 1e21, Number#toFixed returns EXPONENTIAL
+ *  form ("1e+21"), which used to flow into buildQuoteFields and corrupt the
+ *  OUTPUT path (toBaseUnits used to strip "1e+21" -> "121" — the mangled
+ *  signerAmount the merged review caught; the strict parser now throws on
+ *  it, and this fix removes the source).
+ *  Precision boundary (the merged review's exactness check): this renders
+ *  the float's ACTUAL precision, not more. BigInt(Math.round(n)) is the
+ *  float's exact integer VALUE — e.g. the double nearest 1e30 is
+ *  ...0019884624838656, low-order digits the float does not meaningfully
+ *  carry — so the ≥1e21 branch trims to 15 significant digits (pure string
+ *  math: a float round-trip here would re-emit exponential form, since
+ *  String() of anything ≥ 1e21 is exponential). Trailing zeros are
+ *  VALUE-BEARING in an integer string and are never stripped. */
 export function formatDecimal(n: number): string {
   if (!Number.isFinite(n)) return "0";
+  if (n >= 1e21 || n <= -1e21) {
+    const exact = BigInt(Math.round(n)).toString();
+    const neg = exact.startsWith("-");
+    const digits = neg ? exact.slice(1) : exact;
+    const trimmed = digits.length <= 15 ? digits : digits.slice(0, 15) + "0".repeat(digits.length - 15);
+    return neg ? `-${trimmed}` : trimmed;
+  }
   return String(parseFloat(n.toFixed(12)));
 }
 
@@ -209,10 +308,6 @@ export const MIN_SPREAD_BPS: number = Math.min(
 export const SPREAD_TARGET_MIN_BPS = Math.max(DESIGNED_SPREAD_MIN_BPS, MIN_SPREAD_BPS);
 export const SPREAD_TARGET_MAX_BPS = Math.max(DESIGNED_SPREAD_MAX_BPS, SPREAD_TARGET_MIN_BPS);
 
-/** Float tolerance for the wei-exact re-verification (formatDecimal trims at
- *  12dp ⇒ worst-case drift ~1e-8 bps; 1e-4 bps leaves four orders of slack). */
-const ENVELOPE_TOLERANCE_BPS = 1e-4;
-
 /** Dynamic fee (bps) that realizes `targetSpreadBps` net spread given the
  *  realized market jitter — the envelope equation solved for f. */
 export function deriveFeeBpsForTargetSpread(
@@ -235,7 +330,11 @@ export interface SpreadEnvelopeInput {
 /** Realized net spread of a BUILT quote, in bps of notional, par-stable
  *  numéraire (1 unit of any supported stable = $1 — the same units the
  *  money-path E2E reconciles on-chain): (valueIn − valueOut − fee) /
- *  valueIn × 1e4. This is the desk's P&L measure — pair-independent. */
+ *  valueIn × 1e4. This is the desk's P&L measure — pair-independent.
+ *  DIAGNOSTIC ONLY since SP-05: the authorization DECISION is the INTEGER
+ *  gate in buildQuoteFields (exact BigInt cross-multiplication, zero
+ *  tolerance); this float estimate renders error messages and off-path
+ *  diagnostics only — it is never the authorization. */
 export function realizedNetSpreadBps(p: SpreadEnvelopeInput): number {
   const inValue = p.amountInDisplay;
   const outValue = Number(fromBaseUnits(p.signerAmount, p.decimalsOut));
@@ -257,7 +356,44 @@ export interface QuoteMathResult {
  *  rate = par with ±4 bps market jitter; the dynamic fee is DERIVED from a
  *  drawn 4–8 bps target net spread so the desk's realized spread is the
  *  target exactly. A negative-spread (subsidizing) quote is structurally
- *  inexpressible; buildQuoteFields re-verifies it fail-closed. */
+ *  inexpressible; buildQuoteFields re-verifies it fail-closed.
+ *
+ *  PRECISION BOUNDARY (SP-05 record — the merged review's exactness check):
+ *  the DRAW stays float (Task 22 design). IEEE-754 carries ~15–17
+ *  significant digits, so — precisely:
+ *    - The CALLER's instruction never passes through the draw:
+ *      senderAmount is strict toBaseUnits over the caller's exact STRING
+ *      and the quote row stores it byte-exact — no amount-dependent step
+ *      can silently alter the economic value the agent requested.
+ *    - The desk's OFFER (amountOut → signerAmount) is base-unit exact
+ *      while the amount stays under ~2^50 base units (~1.1e15 — for
+ *      6-decimals stables, ≈ $1.1B notional, four orders above the
+ *      institutional $5M bar); beyond that, signerAmount carries float
+ *      noise bounded at ~3e-16 RELATIVE. For 18-decimals tokens the
+ *      12-dp display render quantizes the output at 1e6-wei granules —
+ *      deterministic and pre-existing (this is why a blanket "refuse
+ *      imprecise amounts" bound would break every DAI quote: the render
+ *      resolution IS the honest precision boundary, recorded here).
+ *    - AUTHORIZATION is immune to all of the above: the integer gate
+ *      decides on the FINAL base units, and float noise (~3e-16
+ *      relative) sits twelve orders of magnitude below the 4-bps floor
+ *      (~4e-4 relative) — no honest quote can flip on draw dust.
+ *    - SP-05 therefore claims exactness of INSTRUCTIONS, STORAGE and
+ *      AUTHORIZATION — not of the float draw. Named economics
+ *      follow-up: an integer envelope engine (Task 22 scope), at which
+ *      point this boundary closes.
+ *
+ *  PAR BASIS BOUNDARY (SP-05 record — the merged review's parity check):
+ *  the envelope prices on the desk-model-v2 PAR basis (1 unit of any
+ *  supported stable = $1). buildQuoteFields REFUSES any pair outside
+ *  SUPPORTED_TOKENS (fail-closed 501) so the formula can never price a
+ *  pair without an approved common valuation basis. The par basis is a
+ *  DESK MODEL for the stable set — off-peg marks (LUSD/GHO/USDS/PYUSD
+ *  trade away from $1 in the wild) are the named economics follow-up:
+ *  per-pair ref marks layer ON TOP of the envelope, outside it. The
+ *  narrower USD_REFERENCE_SYMBOLS (USDC/USDT/DAI) in poros/execute.ts is
+ *  a DIFFERENT law — the degraded ceiling's USD-notional measure — not
+ *  the pricing basis. */
 export function computeQuoteMath(
   tokenIn: TokenSymbol,
   tokenOut: TokenSymbol,
@@ -303,26 +439,76 @@ export function buildQuoteFields(params: {
   rate: number;
   feeBps: number;
 }): BuiltQuote {
+  // SP-05 valuation-basis guard (the merged review's parity check): the
+  // envelope — float draw AND integer gate — prices on the PAR basis
+  // (1 unit of any supported stable = $1, desk model v2). Exact arithmetic
+  // over a wrong valuation assumption is still wrong, so the gate REFUSES
+  // any pair outside the approved stable set, fail-closed: 501
+  // NOT_IMPLEMENTED (the same code the degraded ceiling uses for "cannot be
+  // evaluated"). Today only SUPPORTED_TOKENS stables reach the relayer lane
+  // (issueQuote's isSupportedToken fall-through) and the Poros venue lane
+  // bypasses the envelope entirely (the pool price IS the quote; no parity
+  // assumed) — this is the math-layer backstop that keeps it that way: any
+  // future non-stable pair must bring an approved valuation method BEFORE
+  // this gate can price it (recorded execution-enablement blocker).
+  if (
+    !(SUPPORTED_TOKENS as readonly string[]).includes(params.tokenIn) ||
+    !(SUPPORTED_TOKENS as readonly string[]).includes(params.tokenOut)
+  ) {
+    throw new ChainError(
+      501,
+      "NOT_IMPLEMENTED",
+      `The parity envelope prices the supported USD-stable set only (${SUPPORTED_TOKENS.join(", ")}); ${params.tokenIn} -> ${params.tokenOut} has no approved common valuation basis — refusing fail-closed until a valuation method exists (desk model v2).`,
+      false
+    );
+  }
+
   const decimalsIn = TOKEN_DECIMALS[params.tokenIn];
   const decimalsOut = TOKEN_DECIMALS[params.tokenOut];
-  const amountOut = formatDecimal(params.amountOut);
+  // SP-05: the draw's sub-atomic dust is rounded DOWN EXPLICITLY at the draw
+  // site, so the display amountOut and the signed signerAmount are the SAME
+  // number — the old formatDecimal tail ("100.123456789012" on a 6-decimals
+  // token) carried digits the signed amount never reflected.
+  const amountOut = truncateToDecimals(formatDecimal(params.amountOut), decimalsOut);
+  // STRICT conversions — precision/uint256 violations THROW here as the last
+  // line of defense (the lane chokes assert first and answer 400).
   const signerAmount = toBaseUnits(amountOut, decimalsOut);
+  const senderAmount = toBaseUnits(params.amountIn, decimalsIn);
 
-  // Envelope enforcement, FAIL-CLOSED (Task 22): re-verify the net spread from
-  // the FINAL base-unit integers — the last line of defense against any future
-  // edit to the math, per-chain fee overrides, or a new rounding path. A quote
-  // below the revenue floor is refused, never issued at a subsidy.
-  const realizedBps = realizedNetSpreadBps({
-    amountInDisplay: Number(params.amountIn),
-    signerAmount,
-    protocolFeeBps: PROTOCOL_FEE_BPS,
-    decimalsOut,
-  });
-  if (realizedBps < MIN_SPREAD_BPS - ENVELOPE_TOLERANCE_BPS) {
+  // Envelope enforcement, FAIL-CLOSED and INTEGER-EXACT (SP-05): the
+  // authorization decision is pure BigInt cross-multiplication over the
+  // FINAL base units — no float, no tolerance (the old 1e-4 bps tolerance
+  // existed only for float drift, which exact integers do not have; the
+  // honest path always lands ≥ floor, so no previously-issuing quote can
+  // flip). Par numéraire: 1 display unit of any supported stable = $1, so
+  // value ratios are display-unit ratios — both legs scaled to a common
+  // decimals count S and cross-multiplied (NO division anywhere, so no
+  // truncation):
+  //
+  //   realized ≥ floor  ⇔  (IN − OUT·(1e4+pf)/1e4)·1e4 ≥ IN·floor
+  //                     ⇔  IN·(1e4 − floor) ≥ OUT·(1e4 + pf)
+  //
+  // where IN/OUT are the FINAL base units scaled to S — the exact arithmetic
+  // realizedNetSpreadBps expressed in floats, now exact. The valuation basis
+  // is the PAR basis guarded above (desk model v2).
+  const S = Math.max(decimalsIn, decimalsOut);
+  const inScaled = BigInt(senderAmount) * 10n ** BigInt(S - decimalsIn);
+  const outScaled = BigInt(signerAmount) * 10n ** BigInt(S - decimalsOut);
+  if (
+    inScaled === 0n ||
+    inScaled * BigInt(10_000 - MIN_SPREAD_BPS) < outScaled * BigInt(10_000 + PROTOCOL_FEE_BPS)
+  ) {
+    // Diagnostic estimate ONLY — the DECISION above is the integer gate.
+    const diagnosticBps = realizedNetSpreadBps({
+      amountInDisplay: Number(params.amountIn),
+      signerAmount,
+      protocolFeeBps: PROTOCOL_FEE_BPS,
+      decimalsOut,
+    });
     throw new ChainError(
       500,
       "QUOTE_BELOW_SPREAD_FLOOR",
-      `Built quote nets ${realizedBps.toFixed(4)} bps, below the ${MIN_SPREAD_BPS} bps revenue floor — quote refused (fail-closed envelope).`,
+      `Built quote nets ${Number.isFinite(diagnosticBps) ? `${diagnosticBps.toFixed(4)} bps` : "a non-finite float estimate (integer gate verdict: below floor)"}, below the ${MIN_SPREAD_BPS} bps revenue floor — quote refused (fail-closed integer envelope).`,
       false
     );
   }
@@ -339,7 +525,7 @@ export function buildQuoteFields(params: {
     signerToken: resolveTokenAddress(params.chainId, params.tokenOut),
     signerAmount,
     senderToken: resolveTokenAddress(params.chainId, params.tokenIn),
-    senderAmount: toBaseUnits(params.amountIn, decimalsIn),
+    senderAmount,
     protocolFee: String(PROTOCOL_FEE_BPS),
   };
 }

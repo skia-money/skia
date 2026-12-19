@@ -7,7 +7,7 @@ import { activeChainFacts, resolveCurrencyToken } from "@/lib/server/payment-int
 import { enforceIssuanceGate } from "@/lib/server/issuance-gate";
 import { invoiceClaimDigest, signInvoiceClaim, verifyInvoiceClaimSignature } from "@/lib/server/invoice-claim";
 import { relayerAddress, relayerPrivateKey } from "@/lib/server/order-crypto";
-import { toBaseUnits } from "@/lib/server/quote-math";
+import { toBaseUnits, truncateToDecimals } from "@/lib/server/quote-math";
 import { newId } from "@/lib/server/ids";
 import type { InvoiceClaimFields } from "@/lib/server/invoice-fold";
 
@@ -69,9 +69,14 @@ export async function POST(req: NextRequest) {
   try {
     const chain = activeChainFacts();
     const token = resolveCurrencyToken(chain.chainId, parsed.data.currency);
+    // SP-05: explicit round-down through truncateToDecimals — the demo schema
+    // caps humanAmount at 8 fraction digits and a token may carry fewer
+    // decimals; the recorded truncate semantics are preserved, but the
+    // conversion is now an explicit, greppable rounding decision (and the
+    // strict parser behind it refuses malformed shapes instead of mangling).
     const amountAtomic = parsed.data.amount
       ? parsed.data.amount
-      : toBaseUnits(parsed.data.humanAmount!, token.decimals);
+      : toBaseUnits(truncateToDecimals(parsed.data.humanAmount!, token.decimals), token.decimals);
     if (BigInt(amountAtomic) <= 0n) {
       return errorResponse(400, "INVOICE_AMOUNT_INVALID", "face amount must be a positive integer in atomic units.");
     }

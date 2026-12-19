@@ -5,6 +5,7 @@ import {
   UnsignedIntent,
   TierName,
   TOKEN_REFERENCE_RATE,
+  TOKEN_DECIMALS,
   SUPPORTED_TOKENS,
   ZERO_ADDRESS,
 } from "@/lib/wallet-types";
@@ -12,6 +13,7 @@ import { newId } from "@/lib/server/ids";
 import { buildSignedOrder, relayerAddress } from "@/lib/server/order-crypto";
 import {
   BuiltQuote,
+  assertAmountConvertsToBaseUnits,
   buildQuoteFields,
   computeQuoteMath,
   fromBaseUnits,
@@ -98,6 +100,14 @@ export async function issueQuote(params: QuoteIssueParams): Promise<{
     // Stable pair with no venue route: fall through to the pre-Poros honest lanes.
   }
 
+  // SP-05 token-aware choke (relayer lane): refuse an amount the token cannot
+  // represent EXACTLY (fraction deeper than the token's decimals) or that
+  // scales beyond uint256 — BEFORE the envelope prices it. 400 INVALID_AMOUNT
+  // on every surface (the SDK and both MCP surfaces inherit through the API).
+  // The old behavior silently TRUNCATED these amounts in the signed order
+  // while displaying the caller's full-precision string — a quiet divergence
+  // between what the caller saw and what the order demanded.
+  assertAmountConvertsToBaseUnits(params.amountIn, TOKEN_DECIMALS[params.tokenIn as never], "amountIn");
   const { amountOut, rate, feeBps } = computeQuoteMath(
     params.tokenIn as never,
     params.tokenOut as never,
@@ -279,6 +289,11 @@ async function issuePorosQuote(params: QuoteIssueParams): Promise<{
   const decimalsIn = porosTokenDecimals(params.chainId, params.tokenIn);
   const decimalsOut = porosTokenDecimals(params.chainId, params.tokenOut);
   if (decimalsIn === null || decimalsOut === null) return null;
+  // SP-05 token-aware choke (venue lane): the SAME refusal law under the
+  // venue's own decimals table. A precision/uint256 violation REFUSES with
+  // 400 INVALID_AMOUNT — it must never silently fall through to the relayer
+  // lane with a rewritten amount, and must never arrive at the venue mangled.
+  assertAmountConvertsToBaseUnits(params.amountIn, decimalsIn, "amountIn");
   const amountInRaw = BigInt(toBaseUnits(params.amountIn, decimalsIn));
   if (amountInRaw <= 0n) return null;
   const route = await findPorosRoute({
