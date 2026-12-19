@@ -197,7 +197,7 @@ interface LayerInfoPayload {
   supportedChains: { name: string; chainIdNumeric: number }[];
   supportedTokens: string[];
   xTestnet?: {
-    settlementNetwork?: { key: string; chainIdNumeric: number; rpc: string; explorer: string | null; deployedAt: string; registrySource: string };
+    settlementNetwork?: { key: string; chainIdNumeric: number; rpc: string; explorer: string | null; deployedAt: string };
     canonicalSet?: {
       release: string;
       canonicalAddresses: { factory: string; swapErc20: string; paymaster: string | null };
