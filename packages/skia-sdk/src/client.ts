@@ -157,7 +157,7 @@ export interface RevealParams {
 
 export interface SwapParams extends QuoteParams {
   senderWallet: string;
-  /** Sovereign by default; edge triggers the x402-style payment flow. */
+  /** Sovereign by default; edge triggers Skia's CUSTOM pay-and-resubmit payment flow (NOT x402 — see payment.ts and the README delta table). */
   layer?: "sovereign" | "edge";
   idempotencyKey?: string;
 }
