@@ -57,9 +57,21 @@
  *   - SP-03 / MG1-5 (2026-12-19): amountOutMinimum is computed from the
  *     quote's OWN pinned amountOutRaw — floor(amountOutRaw · (10_000 − bps) /
  *     10_000), BigInt-exact, no second price feed — with the applied policy
- *     recorded in the evidence pack (slippageGate, MG1-8). Desk default 50
- *     bps; the caller may tighten freely and may loosen at most to the
- *     500-bps server cap; out-of-range values are refused, never clamped.
+ *     recorded in the evidence pack (slippageGate, MG1-8). Desk policy =
+ *     POROS_SLIPPAGE_BPS, else 50 bps: it is BOTH the default (omitted
+ *     override) AND the caller-override ceiling — tighten-only (SP-03b,
+ *     Gemini post-merge audit): an override may never exceed the stated
+ *     desk tolerance, so the 500 constant is the env's own validation cap,
+ *     never a caller-reachable loosening window; out-of-range values are
+ *     refused, never clamped.
+ *   - SP-03b replay discipline (Gemini post-merge audit, condition 2): a
+ *     replay is answered from the STORED row and never re-gated
+ *     (AC-F304-c), so a re-presented slippageBps override — even a
+ *     different or malformed one — cannot change execution. When a
+ *     re-presentation carries an override that DIFFERS from the stored
+ *     slippageGate.slippageBpsApplied, the answer gains an additive
+ *     replaySlippageOverride note (presented vs applied); the stored
+ *     evidence is never rewritten.
  *   - A transport fault AFTER a hash was observed (or before one was) is an
  *     UNKNOWN outcome: stored under the idempotency key with the submission
  *     nonce, answered UPSTREAM_UNREACHABLE (retryable), resolved by
@@ -146,20 +158,30 @@ function degradedCeilingUnits(decimals: number): bigint {
  *  deterministic round-down — no tolerance, no float on the authorization
  *  path (the SP-05 law).
  *
- *  Policy surface (tighten-only override, server-enforced cap):
- *    - Desk default 50 bps. POROS_SLIPPAGE_BPS overrides the default and is
- *      INTEGER-VALIDATED: a malformed (fractional, negative, over-cap) env
- *      value refuses fail-closed 501 NOT_IMPLEMENTED — an unstated or
- *      unparseable policy is never guessed (the anchor-policy precedent;
- *      the MIN_SPREAD_BPS lesson: a fractional override must not explode
- *      inside the math).
- *    - Caller override slippageBps (optional request field): may tighten
- *      freely (any integer ≥ 0) and may loosen AT MOST to the 500-bps
- *      server cap. Anything outside [0, 500] — fractional, negative,
- *      over-cap — is REFUSED 400 INVALID_PARAM (non-retryable), never
- *      clamped: the server does not rewrite a stated tolerance (the SP-05
- *      rejection law), and the cap cannot be bypassed by submitting a
- *      larger tolerance.
+ *  Policy surface (tighten-only override — SP-03b, Gemini post-merge audit):
+ *    - Desk policy: POROS_SLIPPAGE_BPS, else SLIPPAGE_BPS_DEFAULT (50 bps).
+ *      ONE knob, TWO roles: it is the DEFAULT applied when the caller omits
+ *      the override AND the CEILING the caller may never exceed. The env is
+ *      INTEGER-VALIDATED within [0, SLIPPAGE_BPS_CAP]: a malformed
+ *      (fractional, negative, over-cap) env value refuses fail-closed 501
+ *      NOT_IMPLEMENTED — an unstated or unparseable policy is never guessed
+ *      (the anchor-policy precedent; the MIN_SPREAD_BPS lesson: a
+ *      fractional override must not explode inside the math).
+ *    - Caller override slippageBps (optional request field): TIGHTEN-ONLY —
+ *      any integer in [0, desk policy]. Loosening beyond the desk tolerance
+ *      (up to and including the 500 constant) requires an explicit operator
+ *      env change, never a silent code default (the Gemini unblock
+ *      condition: POROS_SLIPPAGE_BPS=25 must not be bypassable by a
+ *      slippageBps: 500 request). Anything outside [0, desk policy] —
+ *      fractional, negative, over-cap — is REFUSED 400 INVALID_PARAM
+ *      (non-retryable), never clamped: the server does not rewrite a
+ *      stated tolerance (the SP-05 rejection law), and the policy cannot
+ *      be bypassed by submitting a larger tolerance.
+ *    - Replay law (SP-03b): the early-replay path returns the STORED row
+ *      BEFORE any re-gating (AC-F304-c), so a replayed override — different
+ *      or even malformed — is never applied; it is only ANNOTATED when it
+ *      differs from the stored slippageGate.slippageBpsApplied
+ *      (replaySlippageOverride on the answer, stored row untouched).
  *    - The value law lives in this service layer so every surface inherits
  *      it through the route (the SP-05 choke placement). The MCP mini-
  *      service and SDK 0.4.2 have no execute surface today — they ride the
@@ -214,33 +236,41 @@ function deskSlippageBps(): number {
   return Number(v);
 }
 
-/** 400 for a caller override outside the enforceable policy. */
-function refusedSlippageOverride(submitted: unknown): ChainError {
+/** 400 for a caller override outside the enforceable policy. The ceiling is
+ *  the DESK POLICY (SP-03b) — tighten-only relative to POROS_SLIPPAGE_BPS,
+ *  never the raw SLIPPAGE_BPS_CAP constant. */
+function refusedSlippageOverride(submitted: unknown, deskBps: number): ChainError {
   return new ChainError(
     400,
     "INVALID_PARAM",
-    `slippageBps ${JSON.stringify(submitted) ?? "unknown"} is outside the enforceable policy: an integer in [0, ${SLIPPAGE_BPS_CAP}] — callers may tighten freely and may loosen at most to the ${SLIPPAGE_BPS_CAP}-bps server cap; larger tolerances are REFUSED, never clamped (a caller cannot bypass the maximum by submitting a bigger tolerance). Omit the field for the desk default.`,
+    `slippageBps ${JSON.stringify(submitted) ?? "unknown"} is outside the enforceable policy: an integer in [0, ${deskBps}] — tighten-only relative to the desk policy (POROS_SLIPPAGE_BPS, else ${SLIPPAGE_BPS_DEFAULT}); loosening beyond the desk tolerance requires an explicit operator env change (SP-03b). Out-of-policy values are REFUSED, never clamped (a caller cannot bypass the ceiling by submitting a bigger tolerance). Omit the field to ride the desk policy exactly.`,
     false
   );
 }
 
 /** Resolve the effective bps for this execution: the caller's override when
- *  one was submitted (integer in [0, SLIPPAGE_BPS_CAP] — tighten freely,
- *  loosen at most to the cap; refused otherwise), else the desk default
- *  (env-gated). Accepts a JSON number or a decimal-digit string (surfaces
- *  differ in how they carry integers); the VALUE law is identical. */
+ *  one was submitted, else the desk policy (POROS_SLIPPAGE_BPS, else 50).
+ *  SP-03b (Gemini post-merge audit, condition 1): the desk policy is BOTH
+ *  the default AND the override ceiling — TIGHTEN-ONLY. A caller may never
+ *  loosen beyond the stated desk tolerance; SLIPPAGE_BPS_CAP bounds the
+ *  env's own validation, and a looser tolerance is reachable only by the
+ *  operator setting the env explicitly (an explicit policy/config change,
+ *  never a silent code default). Accepts a JSON number or a decimal-digit
+ *  string (surfaces differ in how they carry integers); the VALUE law is
+ *  identical. */
 function effectiveSlippageBps(callerOverride: number | string | undefined): number {
-  if (callerOverride === undefined) return deskSlippageBps();
+  const deskBps = deskSlippageBps();
+  if (callerOverride === undefined) return deskBps;
   if (typeof callerOverride === "number") {
-    if (!Number.isSafeInteger(callerOverride) || callerOverride < 0 || callerOverride > SLIPPAGE_BPS_CAP) {
-      throw refusedSlippageOverride(callerOverride);
+    if (!Number.isSafeInteger(callerOverride) || callerOverride < 0 || callerOverride > deskBps) {
+      throw refusedSlippageOverride(callerOverride, deskBps);
     }
     return callerOverride;
   }
   const raw = callerOverride.trim();
-  if (!/^\d+$/.test(raw)) throw refusedSlippageOverride(callerOverride);
+  if (!/^\d+$/.test(raw)) throw refusedSlippageOverride(callerOverride, deskBps);
   const v = BigInt(raw);
-  if (v > BigInt(SLIPPAGE_BPS_CAP)) throw refusedSlippageOverride(callerOverride);
+  if (v > BigInt(deskBps)) throw refusedSlippageOverride(callerOverride, deskBps);
   return Number(v);
 }
 
@@ -273,10 +303,14 @@ export interface ExecuteVenueRouteParams {
   recipient: string;
   requestId: string;
   /** SP-03 / MG1-5 optional caller override: slippage tolerance in bps for
-   *  the fallback lane's amountOutMinimum. Integer in [0, 500] (number or
-   *  digit string) — tighten freely, loosen at most to the server cap;
-   *  anything else is refused INVALID_PARAM, never clamped. Omitted → the
-   *  desk default (POROS_SLIPPAGE_BPS env override, else 50). */
+   *  the fallback lane's amountOutMinimum. Integer in [0, desk policy]
+   *  (number or digit string; SP-03b: the desk policy — POROS_SLIPPAGE_BPS,
+   *  else 50 — is BOTH the default and the ceiling, tighten-only; loosening
+   *  beyond it requires an explicit operator env change). Anything outside
+   *  is refused INVALID_PARAM, never clamped. Omitted → the desk policy
+   *  exactly. On a REPLAY, a presented override is never re-applied
+   *  (AC-F304-c) — it is annotated when it differs from the stored
+   *  slippageGate.slippageBpsApplied (replaySlippageOverride, SP-03b). */
   slippageBps?: number | string;
 }
 
@@ -497,8 +531,10 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
 
   // AC-F304-c FIRST for replays: a stored outcome is returned verbatim —
   // never re-executed, never re-gated (the gates authorized that submission).
+  // SP-03b: the presented override rides along ONLY as a mismatch annotation
+  // (replaySlippageOverride) — it is never re-applied on a replay.
   if (storedRow) {
-    return replayStoredRow(client, sender, storedRow);
+    return replayStoredRow(client, sender, storedRow, params.slippageBps);
   }
 
   // Step 2 — wall-clock TTL gate (QUOTE_EXPIRED), BEFORE the anchor gate: the
@@ -696,9 +732,10 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {
       // Lost the claim race to a concurrent same-key request: its row is the
       // replay source. Reconcile against it — never a second submission.
+      // SP-03b: the loser's presented override annotates only, never re-gates.
       const winnersRow = await db.porosExecution.findUnique({ where: { idempotencyKey } });
       if (winnersRow) {
-        return replayStoredRow(client, sender, winnersRow);
+        return replayStoredRow(client, sender, winnersRow, params.slippageBps);
       }
     }
     throw err;
@@ -921,9 +958,41 @@ function unknownBody(
   };
 }
 
+/** SP-03b (Gemini post-merge audit, condition 2): a replay is NEVER re-gated
+ *  (AC-F304-c) — the stored row's authorization inputs govern, so a
+ *  re-presented slippageBps override cannot change execution. When a
+ *  re-presentation carries an override that DIFFERS from the stored
+ *  slippageGate.slippageBpsApplied, the ANSWER gains an additive
+ *  replaySlippageOverride note (presented vs applied) — ignore-and-surface,
+ *  not 409: a 409 on a retry would break the re-present-the-same-request
+ *  reconciliation posture. The STORED row is never rewritten (stored
+ *  evidence is immutable; the annotation rides the answer only). Pre-SP-03
+ *  stored rows carry no slippageGate — they replay verbatim, no note. */
+function replaySlippageOverrideNote(
+  storedResponse: Record<string, unknown>,
+  presentedSlippageBps: number | string | undefined
+): Record<string, unknown> | null {
+  if (presentedSlippageBps === undefined) return null;
+  const gate = storedResponse.slippageGate as { slippageBpsApplied?: number } | undefined;
+  const applied = gate?.slippageBpsApplied;
+  if (typeof applied !== "number") return null;
+  const same =
+    typeof presentedSlippageBps === "string"
+      ? presentedSlippageBps.trim() === String(applied)
+      : presentedSlippageBps === applied;
+  if (same) return null; // identical override re-presented — the ordinary retry; no note
+  return {
+    presented: presentedSlippageBps,
+    appliedBps: applied,
+    note: "the presented slippageBps override did NOT re-gate this replay (AC-F304-c): the stored row's authorization governs — the applied policy is slippageGate.slippageBpsApplied and the presented value was ignored; a replay answers verbatim, never re-executes",
+  };
+}
+
 /** Replay a stored execution row: reconcile when unresolved, then answer the
  *  STORED outcome — never a re-execution, never re-gated (AC-F304-c). Used by
- *  the early-replay path AND by the claim-race loser (P2002). */
+ *  the early-replay path AND by the claim-race loser (P2002). The presented
+ *  slippageBps override (SP-03b) rides along only as a mismatch annotation —
+ *  it never re-gates. */
 async function replayStoredRow(
   client: PublicClient,
   sender: string,
@@ -933,20 +1002,25 @@ async function replayStoredRow(
     txHash: string | null;
     submitNonce: number | null;
     response: string;
-  }
+  },
+  presentedSlippageBps?: number | string
 ): Promise<ExecuteAnswer> {
+  const annotate = (parsed: Record<string, unknown>): Record<string, unknown> => {
+    const note = replaySlippageOverrideNote(parsed, presentedSlippageBps);
+    return note === null ? parsed : { ...parsed, replaySlippageOverride: note };
+  };
   if (storedRow.status === "confirmed" || storedRow.status === "failed") {
-    return { httpStatus: 200, body: { ...JSON.parse(storedRow.response), replayed: true } };
+    return { httpStatus: 200, body: { ...annotate(JSON.parse(storedRow.response)), replayed: true } };
   }
   // UNKNOWN outcome replay: receipt reconciliation, then nonce — NEVER a
   // blind second submission (AC-F304-c; SetPay's double-execution rule).
   const evidence = await reconcileStoredRow(client, sender, storedRow);
   if (evidence.status === "confirmed" || evidence.status === "failed") {
-    return { httpStatus: 200, body: { ...JSON.parse(evidence.response), replayed: true } };
+    return { httpStatus: 200, body: { ...annotate(JSON.parse(evidence.response)), replayed: true } };
   }
   return {
     httpStatus: 503,
-    body: { ...JSON.parse(evidence.response), replayed: true },
+    body: { ...annotate(JSON.parse(evidence.response)), replayed: true },
   };
 }
 

@@ -5,10 +5,12 @@
  * path, the one that accepts ONLY venue-route rows.
  *
  * Request:  { quoteId, recipient, requestId } (all required); optional
- *           slippageBps (SP-03/MG1-5 caller override — integer in [0, 500],
- *           number or digit string: tighten freely, loosen at most to the
- *           server cap; refused INVALID_PARAM, never clamped; omitted =
- *           desk default, POROS_SLIPPAGE_BPS env else 50 bps).
+ *           slippageBps (SP-03/MG1-5 caller override — integer in
+ *           [0, desk policy], number or digit string; SP-03b: the desk
+ *           policy — POROS_SLIPPAGE_BPS env else 50 bps — is BOTH the
+ *           default and the ceiling, TIGHTEN-ONLY; loosening beyond it
+ *           requires an explicit operator env change; refused
+ *           INVALID_PARAM, never clamped; omitted = the desk policy).
  * Auth:     bearer (mirrors POST /quote edge-layer posture). Execution spends
  *           relayer inventory — it is never an anonymous surface.
  * Refusals (one meaning per code, per the registry):
@@ -29,8 +31,9 @@
  *                            stored amountOutRaw that is not a canonical
  *                            positive integer (SP-03 payload-integrity law).
  *   400 INVALID_PARAM      — malformed body, or slippageBps outside the
- *                            enforceable policy (integer [0, 500] — refused,
- *                            never clamped; SP-03 tighten-only override).
+ *                            enforceable policy (integer [0, desk policy —
+ *                            POROS_SLIPPAGE_BPS else 50; SP-03b
+ *                            tighten-only] — refused, never clamped).
  *   503 ANCHOR_STALE       — AC-F304-a: anchor lag over either axis; re-quote.
  *   400 CEILING_EXCEEDED   — AC-F304-b: degraded-route notional over the dust
  *                            ceiling; re-quote non-degraded or reduce size.
@@ -62,7 +65,8 @@ const schema = z.object({
   recipient: z.string().regex(/^0x[0-9a-fA-F]{40}$/, "recipient must be a 0x-prefixed 20-byte address"),
   requestId: z.string().min(1).max(200),
   // SP-03/MG1-5 optional caller override. SHAPE law here (number or digit
-  // string); the VALUE law (integer in [0, 500], tighten-only, cap-enforced)
+  // string); the VALUE law (integer in [0, desk policy — POROS_SLIPPAGE_BPS
+  // else 50; SP-03b tighten-only: the desk policy is default AND ceiling])
   // lives in the service layer so every surface inherits it (SP-05 choke
   // placement) — out-of-policy values refuse INVALID_PARAM there.
   slippageBps: z.union([z.number(), z.string()]).optional(),
