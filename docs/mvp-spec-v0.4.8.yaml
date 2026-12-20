@@ -4835,7 +4835,8 @@ components:
             hooked: { type: boolean, description: "ERC-777-style transfer hooks break reentrancy assumptions." }
             permitSupported: { type: boolean }
         deployment: { $ref: "#/components/schemas/DeploymentTier" }
-        listingStatus: { type: string, enum: [proposed, attested, deprecated] }
+        # PH0-1: additive members (schema v0.3.0) — fixture = Skia mock contract behind the row; testnet = accepted-symbol thin row (nothing on-chain). Mocks are NEVER "attested".
+        listingStatus: { type: string, enum: [proposed, attested, deprecated, fixture, testnet] }
         deprecatedAt: { type: [string, "null"], description: "Deprecated rows are NEVER deleted (dormancy precedent)." }
         lastUpdatedAt: { type: string, description: "unix-seconds string." }
         freshnessClass: { $ref: "#/components/schemas/FreshnessClass" }

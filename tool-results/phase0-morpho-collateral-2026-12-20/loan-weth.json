@@ -1,0 +1,411 @@
+{
+ "query": "markets(first:100, where:{chainId_in:[1], loanAssetAddress_in:[\"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2\"]})",
+ "chainId": 1,
+ "countTotal": 99,
+ "summedMarkets": 99,
+ "pageLimited": false,
+ "sums": {
+  "collateralAssetsUsd": "0.00",
+  "supplyAssetsUsd": "90231187.92",
+  "borrowAssetsUsd": "0.00"
+ },
+ "rows": [
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 5952.67
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.76
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.64
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 3.01
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 69.29
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.19
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 78.62
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 5.24
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 9032159.26
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.1
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 247039.52
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 42.29
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 9305131.37
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 64.42
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 1.54
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 24230.41
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.16
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.81
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 5.21
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.78
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 58673511.84
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 8.51
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 3.33
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 16.08
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.27
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.94
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 926.47
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 5.22
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 3.08
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.78
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 1.93
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 81.69
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 210.12
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 16.16
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 87.7
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 3.13
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 1.55
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 9144.61
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 1867.18
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.46
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 1678.33
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 357.64
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.01
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 93259.27
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 1583.87
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 973417.94
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 3.51
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.87
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 16961.98
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 15.99
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 1.55
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.66
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 9.59
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 7210934.78
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 2.67
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 111168.69
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 3.09
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 7.99
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 141.52
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.31
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.31
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.91
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 1.55
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 25.48
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.91
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 9.24
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.93
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.13
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.81
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 117293.84
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.67
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.18
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 4403587.13
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 32.64
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.89
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.94
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.02
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 3.12
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.63
+  }
+ ],
+ "retrievedAt": "1797783854"
+}

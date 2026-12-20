@@ -1,0 +1,219 @@
+{
+ "query": "markets(first:100, where:{chainId_in:[1], collateralAssetAddress_in:[\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"]})",
+ "chainId": 1,
+ "countTotal": 34,
+ "summedMarkets": 34,
+ "pageLimited": false,
+ "sums": {
+  "collateralAssetsUsd": "19213.96",
+  "supplyAssetsUsd": "31808.75",
+  "borrowAssetsUsd": "13171.57"
+ },
+ "rows": [
+  {
+   "loanAsset": "CRNC",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "JPYC",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "tGBP",
+   "collateralAssetsUsd": 4.5,
+   "supplyAssetsUsd": 0.97,
+   "borrowAssetsUsd": 0.87
+  },
+  {
+   "loanAsset": "JPYC",
+   "collateralAssetsUsd": 0.3,
+   "supplyAssetsUsd": 4.5,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "CHYUSD",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "USDC",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "CRNC",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "EURe",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 2.13,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "PT-mAPOLLO-29JAN2026",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "USDCV",
+   "collateralAssetsUsd": 1.82,
+   "supplyAssetsUsd": 1.5,
+   "borrowAssetsUsd": 1.36
+  },
+  {
+   "loanAsset": "USDC",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "CRNC",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "CRNC",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "wBRL",
+   "collateralAssetsUsd": 0.29,
+   "supplyAssetsUsd": 17380.01,
+   "borrowAssetsUsd": 0.19
+  },
+  {
+   "loanAsset": "ARSs",
+   "collateralAssetsUsd": 11.39,
+   "supplyAssetsUsd": 0.0,
+   "borrowAssetsUsd": 0.0
+  },
+  {
+   "loanAsset": "EURCV",
+   "collateralAssetsUsd": 0.03,
+   "supplyAssetsUsd": 0.02,
+   "borrowAssetsUsd": 0.02
+  },
+  {
+   "loanAsset": "USDC",
+   "collateralAssetsUsd": 17.98,
+   "supplyAssetsUsd": 0.0,
+   "borrowAssetsUsd": 0.0
+  },
+  {
+   "loanAsset": "wARS",
+   "collateralAssetsUsd": 216.95,
+   "supplyAssetsUsd": 220.03,
+   "borrowAssetsUsd": 161.1
+  },
+  {
+   "loanAsset": "CRNC",
+   "collateralAssetsUsd": 10.0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "USDC",
+   "collateralAssetsUsd": 0.02,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "USDU",
+   "collateralAssetsUsd": 16.59,
+   "supplyAssetsUsd": 1.28,
+   "borrowAssetsUsd": 1.28
+  },
+  {
+   "loanAsset": "EURCV",
+   "collateralAssetsUsd": 8.58,
+   "supplyAssetsUsd": 6.06,
+   "borrowAssetsUsd": 5.48
+  },
+  {
+   "loanAsset": "USDT",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0.1,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "apxUSD",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "pmUSD",
+   "collateralAssetsUsd": 12.82,
+   "supplyAssetsUsd": 3.42,
+   "borrowAssetsUsd": 1.71
+  },
+  {
+   "loanAsset": "EURCV",
+   "collateralAssetsUsd": 8.26,
+   "supplyAssetsUsd": 1.55,
+   "borrowAssetsUsd": 0.24
+  },
+  {
+   "loanAsset": "LBTC",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "PT-mAPOLLO-29JAN2026",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "JPYC",
+   "collateralAssetsUsd": 0.23,
+   "supplyAssetsUsd": 3.16,
+   "borrowAssetsUsd": 0.06
+  },
+  {
+   "loanAsset": "wARS",
+   "collateralAssetsUsd": 18401.25,
+   "supplyAssetsUsd": 14175.65,
+   "borrowAssetsUsd": 12997.18
+  },
+  {
+   "loanAsset": "PENDLE-LPT",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "EURe",
+   "collateralAssetsUsd": 2.84,
+   "supplyAssetsUsd": 2.17,
+   "borrowAssetsUsd": 1.96
+  },
+  {
+   "loanAsset": "EURe",
+   "collateralAssetsUsd": 0.2,
+   "supplyAssetsUsd": 2.63,
+   "borrowAssetsUsd": 0.12
+  },
+  {
+   "loanAsset": "apxUSD",
+   "collateralAssetsUsd": 499.91,
+   "supplyAssetsUsd": 3.55,
+   "borrowAssetsUsd": 0.0
+  }
+ ],
+ "retrievedAt": "1797783854"
+}

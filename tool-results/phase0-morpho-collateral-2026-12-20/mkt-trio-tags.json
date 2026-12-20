@@ -1,0 +1,20 @@
+{
+ "query": "markets(first:100, where:{chainId_in:[1], collateralAssetAddress_in:[wstETH|WETH|USDC addresses]}) \u2014 collateralAsset.tags collected per asset",
+ "chainId": 1,
+ "tags": {
+  "wstETH": [
+   "eth",
+   "lst",
+   "simple-permit",
+   "yield"
+  ],
+  "WETH": [
+   "eth"
+  ],
+  "USDC": [
+   "simple-permit",
+   "stablecoin"
+  ]
+ },
+ "retrievedAt": "1797783854"
+}

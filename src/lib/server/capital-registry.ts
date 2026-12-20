@@ -101,7 +101,17 @@ export type RouteExecutor = "contract-direct" | "skia-desk" | "external-venue";
 export type PriceSource = "contract-rate" | "quoted" | "market";
 export type CostModel = "gas-only" | "quoted-spread" | "market-discount";
 export type FreshnessClass = "volatile" | "governance" | "code-pinned";
-export type ListingStatus = "proposed" | "attested" | "deprecated";
+export type ListingStatus =
+  | "proposed"
+  | "attested"
+  | "deprecated"
+  // PH0-1 credibility gate (additive members, schema minor bump):
+  //   fixture  — Skia MOCK contract stands behind the row (deployed testnet
+  //              mock or compiled 4626 fixture). Mocks are NEVER "attested".
+  //   testnet  — accepted-symbol thin row: the desk envelope accepts the
+  //              symbol, NOTHING on-chain exists behind it.
+  // Qwen's gate, mechanized below: "no Lido submission while the registry
+  // serves mocks labeled attested."
 
 /* ------------------------------------------------------------------ */
 /* Capability-graph enums (schema v0.2.0 — dossier R-1, 2026-11-23)     */
@@ -136,7 +146,7 @@ export type CapabilityState = "production" | "experimental" | "owner-only" | "se
  */
 export type ActivationTier = "F0" | "F1" | "F2" | "F3" | "F4";
 
-export const REGISTRY_VERSION = "0.2.0"; // RA-3: additive capability-graph extension = minor bump
+export const REGISTRY_VERSION = "0.3.0"; // RA-3: additive ListingStatus members (fixture/testnet, PH0-1) = minor bump
 
 export const ATTESTATION_TTL_SECONDS = 86_400; // RA-2: required, <= 24h
 export const VOLATILE_TTL_SECONDS = 3_600; // RA-5 SLO: yield <= 1h
@@ -518,7 +528,9 @@ export function assetRowFromVaultFacts(
       permitSupported: false,
     },
     deployment: "canonical",
-    listingStatus: "attested",
+    // PH0-1: the vaults remain SKIA MOCKS on deploy day — fixture until real
+    // vaults exist (the mapper's own counterparty field says so).
+    listingStatus: "fixture",
     deprecatedAt: null,
     lastUpdatedAt: String(nowSeconds),
     freshnessClass: "volatile",
@@ -574,7 +586,8 @@ function canonicalStableRow(
       permitSupported: false,
     },
     deployment: "canonical",
-    listingStatus: "attested",
+    // PH0-1: a testnet mock is a FIXTURE, not an attested asset.
+    listingStatus: "fixture",
     deprecatedAt: null,
     lastUpdatedAt: SEED_AS_OF,
     freshnessClass: "governance",
@@ -611,7 +624,9 @@ function thinRow(chain: ChainId, symbol: (typeof THIN_SYMBOLS)[number]): Registr
     reach: null,
     mechanics: null,
     deployment: "accepted-undeployed",
-    listingStatus: "attested",
+    // PH0-1: nothing on-chain stands behind this symbol — "testnet", never
+    // "attested" (an empty row attested would be a lie by schema).
+    listingStatus: "testnet",
     deprecatedAt: null,
     lastUpdatedAt: SEED_AS_OF,
     freshnessClass: "governance",
@@ -664,7 +679,9 @@ function fixtureRow(chain: ChainId, facts: FixtureVaultFacts): RegistryAsset {
       permitSupported: false,
     },
     deployment: "accepted-undeployed",
-    listingStatus: "proposed",
+    // PH0-1: a compiled-but-undeployed Skia mock is a FIXTURE (was "proposed"
+    // — the 4626 fixtures never faced the external-proposed pipeline).
+    listingStatus: "fixture",
     deprecatedAt: null,
     lastUpdatedAt: SEED_AS_OF,
     freshnessClass: "volatile",
@@ -1297,6 +1314,19 @@ export function assertAssetInvariants(assets: RegistryAsset[]): void {
     }
     if (a.jurisdictionRestrictions && !(a.jurisdictionRestrictions.codes.length > 0)) {
       throw new Error(`invariant violated: ${a.chainId}/${a.symbol} jurisdictionRestrictions present but empty — omit it instead (honest emptiness)`);
+    }
+    // PH0-1 credibility gate, MECHANIZED (Qwen): "no Lido submission while the
+    // registry serves mocks labeled attested."
+    //   1. "attested" requires a pinned contract address — the only exception
+    //      is protocol-truth native-gas backing (a chain's own gas asset).
+    //      Mocks and empty thin rows can never re-attest by accident.
+    if (a.listingStatus === "attested" && a.contractAddress === null && a.backing?.model !== "native-gas") {
+      throw new Error(`PH0-1 invariant violated: ${a.chainId}/${a.symbol} claims listingStatus "attested" with no pinned contract — mocks and thin rows are "fixture"/"testnet", never "attested"`);
+    }
+    //   2. skia-mock backing MUST carry the "fixture" label — a mock can
+    //      never present itself under any other listing status.
+    if (a.backing?.model === "skia-mock" && a.listingStatus !== "fixture") {
+      throw new Error(`PH0-1 invariant violated: ${a.chainId}/${a.symbol} has skia-mock backing but is not labeled "fixture"`);
     }
   }
 }

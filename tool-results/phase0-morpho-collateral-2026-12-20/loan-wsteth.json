@@ -1,0 +1,63 @@
+{
+ "query": "markets(first:100, where:{chainId_in:[1], loanAssetAddress_in:[\"0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0\"]})",
+ "chainId": 1,
+ "countTotal": 12,
+ "summedMarkets": 12,
+ "pageLimited": false,
+ "sums": {
+  "collateralAssetsUsd": "0.00",
+  "supplyAssetsUsd": "72968.31",
+  "borrowAssetsUsd": "0.00"
+ },
+ "rows": [
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 72820.59
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 26.97
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 77.22
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0.23
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 39.0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 2.05
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 2.25
+  },
+  {
+   "collateralAsset": null,
+   "supplyAssetsUsd": 0
+  }
+ ],
+ "retrievedAt": "1797783854"
+}
