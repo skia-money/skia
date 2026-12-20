@@ -1,0 +1,18 @@
+{
+  "query": "markets(first:100, skip:<paged>, where:{chainId_in:[1], collateralAssetAddress_in:[\"0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2\"]})",
+  "countTotal": 45,
+  "summedMarkets": 45,
+  "pageLimited": false,
+  "sums": {
+    "collateralAssetsUsd": "18691316.59",
+    "supplyAssetsUsd": "112688304.06",
+    "borrowAssetsUsd": "111652155.66"
+  },
+  "pages": [
+    {
+      "skip": 0,
+      "rowCount": 45,
+      "supplyAssetsUsdSum": "112688304.06"
+    }
+  ]
+}

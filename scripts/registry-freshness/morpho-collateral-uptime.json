@@ -2,9 +2,12 @@
   "surface": "GET /api/registry/morpho-collateral",
   "refresher": "scripts/morpho-collateral-refresh.ts",
   "checkCommand": "bun scripts/morpho-collateral-refresh.ts --check",
-  "slo": { "volatileTtlSeconds": 3600, "governanceTtlSeconds": 2592000 },
-  "lastSuccessAt": "1797783854",
-  "lastSuccessAtIso": "2026-12-20T16:24:14Z",
+  "slo": {
+    "volatileTtlSeconds": 3600,
+    "governanceTtlSeconds": 2592000
+  },
+  "lastSuccessAt": "1797794577",
+  "lastSuccessAtIso": "2026-12-20T19:22:57.000Z",
   "lastErrorAt": null,
   "lastError": null,
   "consecutiveFailures": 0,

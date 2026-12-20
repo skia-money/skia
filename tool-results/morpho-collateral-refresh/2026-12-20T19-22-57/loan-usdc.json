@@ -1,0 +1,53 @@
+{
+  "query": "markets(first:100, skip:<paged>, where:{chainId_in:[1], loanAssetAddress_in:[\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"]})",
+  "countTotal": 782,
+  "summedMarkets": 782,
+  "pageLimited": false,
+  "sums": {
+    "collateralAssetsUsd": "1183305053.13",
+    "supplyAssetsUsd": "107177501295.39",
+    "borrowAssetsUsd": "107086786742.69"
+  },
+  "pages": [
+    {
+      "skip": 0,
+      "rowCount": 100,
+      "supplyAssetsUsdSum": "739145463.41"
+    },
+    {
+      "skip": 100,
+      "rowCount": 100,
+      "supplyAssetsUsdSum": "1562414008.43"
+    },
+    {
+      "skip": 200,
+      "rowCount": 100,
+      "supplyAssetsUsdSum": "113336084.90"
+    },
+    {
+      "skip": 300,
+      "rowCount": 100,
+      "supplyAssetsUsdSum": "57985715885.47"
+    },
+    {
+      "skip": 400,
+      "rowCount": 100,
+      "supplyAssetsUsdSum": "90620652.09"
+    },
+    {
+      "skip": 500,
+      "rowCount": 100,
+      "supplyAssetsUsdSum": "291023502.87"
+    },
+    {
+      "skip": 600,
+      "rowCount": 100,
+      "supplyAssetsUsdSum": "926961062.55"
+    },
+    {
+      "skip": 700,
+      "rowCount": 82,
+      "supplyAssetsUsdSum": "45468284635.68"
+    }
+  ]
+}
