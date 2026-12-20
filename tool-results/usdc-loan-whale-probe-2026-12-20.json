@@ -1,0 +1,73 @@
+{
+  "purpose": "USDC loan-side whale-market identification + outlier disclosure — companion to PH0-2 batch tool-results/morpho-collateral-refresh/2026-12-20T19-22-57 (GraphQL page sums pinned in loan-usdc.json)",
+  "probedAt": "2026-12-20T19:22-20:05Z window (batch refresh 19:22:57Z; like-for-like re-pagination ~19:47Z; REST identification ~20:05Z)",
+  "loanAsset": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+  "chainIdNumeric": 1,
+  "surfacePrimary": "https://blue-api.morpho.org/graphql (Query.markets, deprecatedAt 2026-11-19, removalAt 2027-01-31)",
+  "surfaceReplacement": "https://blue-api.morpho.org/v0/blue/markets?count=1000&loan_token=1:<address> (cursor-paginated, sorted ascending by market_id; count capped at 100/page) — the API's own advertised replacement; this probe doubles as migration reconnaissance because the replacement surface answered market-identity reads during a window when the GraphQL path was CloudFront-403-blocked",
+  "pinnedBatchPageSums": {
+    "source": "tool-results/morpho-collateral-refresh/2026-12-20T19-22-57/loan-usdc.json (sha256 4ce819a4f456e25db4b10ee9ac5498274779c059e087a2cf9fa2ed7ff805dad6)",
+    "pages": [
+      { "skip": 0, "rowCount": 100, "supplySum": "739145463.41" },
+      { "skip": 100, "rowCount": 100, "supplySum": "1562414008.43" },
+      { "skip": 200, "rowCount": 100, "supplySum": "113336084.90" },
+      { "skip": 300, "rowCount": 100, "supplySum": "57985715885.47" },
+      { "skip": 400, "rowCount": 100, "supplySum": "90620652.09" },
+      { "skip": 500, "rowCount": 100, "supplySum": "291023502.87" },
+      { "skip": 600, "rowCount": 100, "supplySum": "926961062.55" },
+      { "skip": 700, "rowCount": 82, "supplySum": "45468284635.68" }
+    ],
+    "total": "107177501295.39"
+  },
+  "crossCheckRepagination": {
+    "note": "Like-for-like re-pagination at ~2026-12-20T19:47Z (same skip loop, first:100, rows ordered by marketId — deterministic pages): every pinned page sum reproduced within ~0.1%.",
+    "pages": [
+      { "skip": 0, "supplySum": "739617236.10" },
+      { "skip": 100, "supplySum": "1563699098.19" },
+      { "skip": 200, "supplySum": "113437152.31" },
+      { "skip": 300, "supplySum": "58026722384.75" },
+      { "skip": 400, "supplySum": "90694465.19" },
+      { "skip": 500, "supplySum": "291242859.79" },
+      { "skip": 600, "supplySum": "927788736.30" },
+      { "skip": 700, "supplySum": "45510282191.55" }
+    ],
+    "total": "107263484124.18",
+    "driftVsPinned": "+0.08%"
+  },
+  "whales": [
+    {
+      "page": "skip=300",
+      "marketIdPrefix": "0x8eaf7b29f0",
+      "marketIdFull": null,
+      "fullIdPendingReason": "CloudFront 403 rate-limit window blocked further retrievals from this network after the re-pagination; capture recipe below (deterministic page order makes the row trivially re-identifiable)",
+      "measuredSupplyAssetsUsd": "57913995899.91",
+      "measuredAt": "~2026-12-20T19:47Z",
+      "pageContext": "page sum 58026722384.75 over 100 rows — the whale plus 99 small markets (first-10-rows probe at ~19:52Z showed the page head rows are small: max 15465906.79; the whale sits deeper in the page)"
+    },
+    {
+      "page": "skip=700",
+      "marketIdPrefix": "0x0f9563442d",
+      "marketIdFull": "0x0f9563442d64ab3bd3bcb27058db0b0d4046a4c46f0acd811dacae9551d2b129",
+      "fullIdCapturedVia": "GET /v0/blue/markets?count=1000&loan_token=1:0xA0b8... (REST replacement surface, ~20:05Z)",
+      "identity": {
+        "chain_id": 1,
+        "loan_token": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+        "collateral_token": "0x5C5b196aBE0d54485975D1Ec29617D42D9198326",
+        "oracle_address": "0x65F9f6d537C2D628D1c2663896436817440eDB72",
+        "irm_address": "0x870aC11D48B15DB9a138Cf899d20F13F79Ba00BC",
+        "lltv_wad": "915000000000000000",
+        "creation_block_number": "21777653",
+        "creation_timestamp": 1738726607
+      },
+      "measuredSupplyAssetsUsd": "45339463828.07",
+      "measuredAt": "~2026-12-20T19:47Z",
+      "pageContext": "page sum 45510282191.55 over 82 rows — the whale plus 81 small markets (first-10-rows probe max 91086328.04)"
+    }
+  ],
+  "outlierDisclosure": "Two single markets carry ~96% of the 782-market USDC loan-side aggregate (~$103.3B of ~$107.2B). The aggregate is published as the venue measures it — twice-reproduced, page sums pinned — and the composition is published alongside it so the concentration is visible, never hidden. If the venue's USD valuations for those two markets are venue-side artifacts, they remain the venue's numbers, recomputable by anyone via the pinned queries.",
+  "captureRecipe": {
+    "graphql": "POST https://blue-api.morpho.org/graphql — markets(first:100, skip:300|700, where:{chainId_in:[1], loanAssetAddress_in:[\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"]}) { items { marketId state { supplyAssetsUsd } } } — rows ordered by marketId descending; the whale is the max-supply row of the page",
+    "rest": "GET https://blue-api.morpho.org/v0/blue/markets?count=1000&loan_token=1:0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48&cursor=<cursor> — follow the top-level cursor field; whale2 = market_id prefix 0x0f9563442d; whale1 = prefix 0x8eaf7b29f0 (pending capture)",
+    "newSurfaceStateRead": "GET https://blue-api.morpho.org/v0/blue/markets/1:<market_id>/state (pending transport window; advertised by the deprecation warnings as the Query.markets/state replacement)"
+  }
+}

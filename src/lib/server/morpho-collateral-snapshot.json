@@ -171,7 +171,7 @@
         "underlyingSymbol": "USD",
         "underlyingContractAddress": null,
         "counterparty": "Circle Internet Group (issuer)",
-        "note": "FACTS, NOT NARRATIVE: on Morpho mainnet USDC's collateral-side usage is measured and NEAR-ZERO (34 markets, $19,214.54 collateral) while its loan-side role is the DOMINANT STABLE (782 markets, $107,177,501,295.39 supplied as loan asset — full paginated sum, first production refresh; the PH0-1 seed published the first-page lower bound $737,104,930.60, flagged as such). Both numbers are published as measured — the record does not round the story in Skia's favor.",
+        "note": "FACTS, NOT NARRATIVE: on Morpho mainnet USDC's collateral-side usage is measured and NEAR-ZERO (34 markets, $19,214.54 collateral) while its loan-side role is the DOMINANT STABLE (782 markets, $107,177,501,295.39 supplied as loan asset — full paginated sum, first production refresh; the PH0-1 seed published the first-page lower bound $737,104,930.60, flagged as such). OUTLIER DISCLOSURE: the aggregate is concentration-dominated — two single markets carry ~96% of it (0x8eaf7b29f0… measured $57,913,995,899.91 and 0x0f9563442d64ab3bd3bcb27058db0b0d4046a4c46f0acd811dacae9551d2b129 measured $45,339,463,828.07 at the ~19:47Z probe; composition + replacement-surface identification pinned in tool-results/usdc-loan-whale-probe-2026-12-20.json, sha256 f715f810d9da42e130e00a41b2fbddf7f7707dcc6149669cdde5efdd92cdc93f). Both numbers are published as measured — the record does not round the story in Skia's favor, and it does not hide the composition.",
         "asOf": "1797794577",
         "source": "chain-record: re-verified at block 26673656 (tool-results/morpho-collateral-refresh/2026-12-20T19-22-57/chain-reads.json)"
       },
