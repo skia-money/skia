@@ -45,6 +45,7 @@ import {
   type Json,
 } from "./capital-registry";
 import snapshot from "./morpho-collateral-snapshot.json";
+import uptimeState from "../../../scripts/registry-freshness/morpho-collateral-uptime.json";
 
 /** Version of THIS surface's schema (independent of the capital registry's
  *  REGISTRY_VERSION — additive-only evolution, consumers ignore unknowns). */
@@ -141,8 +142,50 @@ export interface MorphoCollateralResponse {
   attestedDefinition?: string;
   stale: boolean;
   staleDetail: MorphoStaleEntry[];
+  /** PH0-2: freshness SLO state — read-computed, EXCLUDED from the
+   *  payloadHash (same exclusion class as staleDetail/notes). */
+  freshness: MorphoFreshnessBlock;
   note: string | null;
   records: MorphoCollateralRecord[];
+}
+
+/** Refresher state — scripts/registry-freshness/morpho-collateral-uptime.json,
+ *  maintained by scripts/morpho-collateral-refresh.ts (PH0-2). Committed,
+ *  not DB-tracked: config-as-code, same discipline as the registry itself. */
+interface UptimeState {
+  surface: string;
+  refresher: string;
+  checkCommand: string;
+  slo: { volatileTtlSeconds: number; governanceTtlSeconds: number };
+  lastSuccessAt: string | null;
+  lastSuccessAtIso: string | null;
+  lastErrorAt: string | null;
+  lastError: string | null;
+  consecutiveFailures: number;
+  sources: Record<string, { url: string; status: string; note?: string }>;
+  note: string | null;
+}
+
+export interface MorphoFreshnessBlock {
+  slo: { volatileTtlSeconds: number; governanceTtlSeconds: number; definitions: { volatile: string; governance: string } };
+  perRecord: Array<{
+    symbol: string;
+    usageAgeSeconds: number | null;
+    usageBreach: boolean;
+    backingAgeSeconds: number | null;
+    backingBreach: boolean;
+  }>;
+  uptime: {
+    refresher: string;
+    checkCommand: string;
+    lastSuccessAt: string | null;
+    lastSuccessAtIso: string | null;
+    lastErrorAt: string | null;
+    lastError: string | null;
+    consecutiveFailures: number;
+    sources: Record<string, { url: string; status: string; note?: string }>;
+  };
+  note: string | null;
 }
 
 export interface MorphoCollateralQuery {
@@ -169,6 +212,7 @@ interface SnapshotShape {
 }
 
 const SNAPSHOT = snapshot as unknown as SnapshotShape;
+const UPTIME = uptimeState as unknown as UptimeState;
 
 export function morphoCollateralStats(): { records: number; batchGeneratedAt: string; blockPinned: number } {
   return {
@@ -231,9 +275,46 @@ export function buildMorphoCollateralResponse(query: MorphoCollateralQuery = {})
     });
 
   // RA-1 shape: the hash covers the RETURNED payload (post-filter, post-
-  // degradation). Envelope, stale metadata and notes are excluded.
+  // degradation). Envelope, stale metadata, freshness state and notes are
+  // excluded.
   const payload = { records };
   const payloadHash = jcsPayloadHash(payload as unknown as Json);
+
+  const freshness: MorphoFreshnessBlock = {
+    slo: {
+      volatileTtlSeconds: VOLATILE_TTL_SECONDS,
+      governanceTtlSeconds: GOVERNANCE_TTL_SECONDS,
+      definitions: {
+        volatile: "venue usage (markets, USD sums, tags) — re-verified within 1h by the refresher; degrade-to-null past SLO",
+        governance: "backing facts (issuer/protocol/chain-record) — re-verified within 30d; degrade-to-null past SLO",
+      },
+    },
+    perRecord: SNAPSHOT.records
+      .filter((r) => (query.symbol ? r.symbol.toUpperCase() === query.symbol.toUpperCase() : true))
+      .filter((r) => (query.chainIdNumeric ? r.chainIdNumeric === query.chainIdNumeric : true))
+      .map((r) => {
+        const usageAge = r.usage?.asOf ? now - Number(r.usage.asOf) : null;
+        const backingAge = r.backing?.asOf ? now - Number(r.backing.asOf) : null;
+        return {
+          symbol: r.symbol,
+          usageAgeSeconds: Number.isFinite(usageAge as number) ? usageAge : null,
+          usageBreach: usageAge !== null && usageAge > VOLATILE_TTL_SECONDS,
+          backingAgeSeconds: Number.isFinite(backingAge as number) ? backingAge : null,
+          backingBreach: backingAge !== null && backingAge > GOVERNANCE_TTL_SECONDS,
+        };
+      }),
+    uptime: {
+      refresher: UPTIME.refresher,
+      checkCommand: UPTIME.checkCommand,
+      lastSuccessAt: UPTIME.lastSuccessAt,
+      lastSuccessAtIso: UPTIME.lastSuccessAtIso,
+      lastErrorAt: UPTIME.lastErrorAt,
+      lastError: UPTIME.lastError,
+      consecutiveFailures: UPTIME.consecutiveFailures,
+      sources: UPTIME.sources,
+    },
+    note: UPTIME.note,
+  };
 
   return {
     attestation: {
@@ -246,6 +327,7 @@ export function buildMorphoCollateralResponse(query: MorphoCollateralQuery = {})
     },
     stale: staleDetail.length > 0,
     staleDetail,
+    freshness,
     note:
       "Keyless interim posture: signer/signature null until RA-4 lands — trust = recompute the payloadHash (RFC 8785 JCS), not identity. Volatile venue usage degrades to null past its 1h SLO. Records verified against Ethereum mainnet (chainIdNumeric 1); Skia settlement remains testnet in Phase 1 — these are venue facts, not settlement facts.",
     records,

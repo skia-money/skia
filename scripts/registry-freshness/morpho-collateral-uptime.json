@@ -1,0 +1,24 @@
+{
+  "surface": "GET /api/registry/morpho-collateral",
+  "refresher": "scripts/morpho-collateral-refresh.ts",
+  "checkCommand": "bun scripts/morpho-collateral-refresh.ts --check",
+  "slo": { "volatileTtlSeconds": 3600, "governanceTtlSeconds": 2592000 },
+  "lastSuccessAt": "1797783854",
+  "lastSuccessAtIso": "2026-12-20T16:24:14Z",
+  "lastErrorAt": null,
+  "lastError": null,
+  "consecutiveFailures": 0,
+  "sources": {
+    "morpho-graphql": {
+      "url": "https://blue-api.morpho.org/graphql",
+      "status": "up",
+      "note": "CloudFront-fronted; intermittent 403s from some networks — the refresher retries with backoff and pins artifact bytes. Deprecation record: Query.markets deprecatedAt 2026-11-19, removalAt 2027-01-31; migrate to the replacement surface before removal."
+    },
+    "ethereum-rpc": {
+      "url": "https://ethereum-rpc.publicnode.com",
+      "status": "up",
+      "note": "Block-pinned eth_call reads (symbol/decimals/name/stEthPerToken) — the no-assumed-tickers re-verification."
+    }
+  },
+  "note": "Maintained by the refresher; --check exits non-zero on SLO breach (cron/CI gate). Config-as-code: freshness state is committed, not DB-tracked — same discipline as the registry itself."
+}
