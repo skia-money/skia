@@ -105,6 +105,8 @@ export type ListingStatus =
   | "proposed"
   | "attested"
   | "deprecated"
+  | "fixture"
+  | "testnet";
   // PH0-1 credibility gate (additive members, schema minor bump):
   //   fixture  — Skia MOCK contract stands behind the row (deployed testnet
   //              mock or compiled 4626 fixture). Mocks are NEVER "attested".

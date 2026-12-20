@@ -146,7 +146,7 @@ async function readChainFacts(): Promise<ChainFacts> {
   for (const t of TOKENS) {
     const reads: Record<string, string> = {};
     for (const key of ["name", "symbol", "decimals", ...t.extraReads]) {
-      const res = await client.call({ to: t.address, data: SELECTORS[key], blockNumber: block });
+      const res = await client.call({ to: t.address, data: SELECTORS[key] as `0x${string}`, blockNumber: block });
       reads[key] = res.data ?? "0x";
     }
     const symbol = decodeString(reads.symbol);
@@ -160,7 +160,7 @@ async function readChainFacts(): Promise<ChainFacts> {
       symbol,
       name: decodeString(reads.name),
       decimals: Number(BigInt(reads.decimals)),
-      ...(t.extraReads.includes("stEthPerToken")
+      ...((t.extraReads as readonly string[]).includes("stEthPerToken")
         ? { stEthPerToken: BigInt(reads.stEthPerToken).toString() }
         : {}),
     };
@@ -229,7 +229,7 @@ async function fetchSide(
 async function fetchTags(address: string): Promise<string[]> {
   const data = (await gql(
     `query { markets(first: 10, where: { chainId_in: [${CHAIN_ID_NUMERIC}], collateralAssetAddress_in: ["${address}"] }) { items { collateralAsset { tags } } } }`,
-  )) as { markets: { items: { collateralAsset: { tags: string[] | null } } }[] };
+  )) as { markets: { items: { collateralAsset: { tags: string[] | null } }[] } };
   return [...new Set(data.markets.items.flatMap((i) => i.collateralAsset.tags ?? []))];
 }
 
