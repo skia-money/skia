@@ -16,6 +16,42 @@ The same contract address is used across supported test networks:
 
 `0x88672995b2d8D42ae06DE01F68eDD8c09ce0Db42`
 
+## Scope (read this first)
+
+Skia is **not a stablecoin-only protocol**. Two lanes with different envelopes:
+
+- **Maker/relayer lane — the seven supported stables at par.** The desk quotes
+  `USDC, USDT, DAI, USDS, GHO, LUSD, PYUSD` at par inside the quoting envelope
+  (desk model v2; `TOKEN_REFERENCE_RATE` in `src/lib/wallet-types.ts` is
+  display/valuation only — quote pricing stays in-envelope).
+- **Poros venue lane — any Uniswap v3 pair with venue liquidity.** The fallback
+  adapter quotes and executes whatever the venue can fill: the 2026-12-18 desk
+  run settled **5 USDC → WETH** through the Uniswap v3 adapter on Unichain
+  Sepolia. Non-stable assets ride the venue lane, not the desk.
+
+## What is real, what is simulated, what is gated
+
+| Surface | Status | The honest label |
+| --- | --- | --- |
+| Settlement chains | REAL (testnet) | Nine public testnet deployments, one canonical CREATE2 address (below) |
+| Registry reads `GET /api/registry` | REAL | Public, attested envelope: RFC 8785 payloadHash, validUntil ≤ 24h; reads never gate |
+| Morpho collateral records `GET /api/registry/morpho-collateral` | REAL | 3 live-verified records (wstETH / WETH / USDC, Ethereum mainnet) — source-cited, hash-pinned artifacts, 1h volatile SLO with degrade-to-null; definition + runbook: [`docs/ops/morpho-collateral-registry.md`](./docs/ops/morpho-collateral-registry.md) |
+| Quotes — relayer lane | MIXED | `settlementMode` on the wire: `"on-chain"` when the active network backs the chain, `"simulated"` otherwise; front ends MUST surface it and never link a simulated result to an explorer |
+| Quotes — Poros fallback | REAL (quote) | Real Uniswap v3 pools via read-only `eth_call` (`routeSource: "uniswap-v3"`, per-tier probe evidence pack) |
+| Execution — Poros fallback lane | REAL (SP-03, PR #19) | `POST /api/poros/execute`: `amountOutMinimum` computed from the quote's own pinned `amountOutRaw`, tighten-only caller slippage override (default 50 bps, hard cap 500), `slippageGate` evidence block on every stored body, idempotent replay |
+| Execution — commit/reveal rail | MIXED | Real SwapERC20 transaction when chain-backed; DB-simulated otherwise (`onChain` on the reveal) |
+| Capability rows (xETH, xBETH, aUSDC, TSLA/AMZN, …) | DECLARED | `listingStatus: "proposed"`, `executableNow: false` — visible and queryable, never executable before their F-tier flips |
+| Mock tokens (MockUSDC / MockDAI / MOCKYUSD / MOCKSTKUSD) | LABELED | `listingStatus: "fixture"` — server-enforced invariant: mocks are NEVER "attested" |
+| Thin rows (USDT / USDS / GHO / LUSD / PYUSD on testnet) | LABELED | `listingStatus: "testnet"` — accepted symbols with nothing on-chain behind them |
+| Edge payments | CUSTOM, simulated executor | Skia's own pay-and-resubmit protocol — **not x402** (delta table: [`packages/skia-sdk/README.md`](./packages/skia-sdk/README.md)); auto-pay requires a paymentGuard |
+
+## Live endpoints
+
+- `GET /api/registry` — Capital State Registry (assets + routes, attested envelope, ETag revalidation)
+- `GET /api/registry/morpho-collateral` — Morpho collateral records (wstETH / WETH / USDC on Ethereum mainnet) with freshness SLO state and the attested definition on the wire
+- `GET /.well-known/layer-info` — chain matrix, settlement-network facts, signed builder message
+- MCP: `https://mcp.skia.money/mcp` — JSON-RPC 2.0 surface
+
 ## Uniswap Integration — Poros fallback on Unichain Sepolia
 
 Skia quotes route to its relayer/maker network first and fall back to **Uniswap v3**
@@ -79,10 +115,15 @@ cast call 0x6Dd37329A1A225a6Fca658265D460423DCafBF89 \
 
 A fallback quote is an **executable venue route, not a Skia maker order**:
 `signedIntent` and `settlementMode` are `null`; commit/reveal do not apply. The
-caller can execute the route directly against SwapRouter02. Executing it
-**through the API** (relayer submits the venue swap) is the planned **F-304**
-dual-path settle work — not yet live. The quote lane is implemented; the
-execution lane is design intent.
+caller can execute the route directly against SwapRouter02 — or **through the
+API**: SP-03 (PR #19, merged 2026-12-20) implemented the fallback-lane
+execution gate (`POST /api/poros/execute`) — `amountOutMinimum` computed from
+the quote's own pinned `amountOutRaw` (a stored non-canonical value refuses
+fail-closed), tighten-only caller slippage override (default 50 bps,
+environment-gated; hard cap 500 bps; out-of-range override = 400, never
+clamped), a `slippageGate` evidence block on every stored body, and idempotent
+replay semantics. The remaining **F-304** dual-path settle work (venue routing
+behind the primary maker lane) stays design intent.
 
 **Relevant commits:** `ed28a09` (Poros fallback router + Uniswap v3 adapter),
 `f4784eb` (relayer-first wiring, inventory-check-before-signing), `4aa581d`
