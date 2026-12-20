@@ -51,6 +51,24 @@ import uptimeState from "../../../scripts/registry-freshness/morpho-collateral-u
  *  REGISTRY_VERSION — additive-only evolution, consumers ignore unknowns). */
 export const MORPHO_COLLATERAL_VERSION = "0.1.0";
 
+/**
+ * PH0-3 — the attested definition, ON THE WIRE. Every reviewer of the live
+ * endpoint sees the standard, not just the claim. Formalized (with runbook,
+ * SLO table, artifact-pin manifest) in docs/ops/morpho-collateral-registry.md.
+ */
+export const ATTESTED_DEFINITION =
+  "\"attested\" on this surface = (1) SOURCE-CITED: every load-bearing field carries a primary-source citation " +
+  "(chain record, issuer/protocol docs, or API response) with a sha256-pinned in-repo artifact and retrievedAt; " +
+  "sha256: null means the pin is QUEUED and says so — never a silent absence. " +
+  "(2) FRESHNESS-ENFORCED: volatile fields (venue usage) carry a 1h SLO and governance fields (backing) a 30d SLO; " +
+  "past SLO they degrade to null at read — honest emptiness over stale data — and the refresher " +
+  "(scripts/morpho-collateral-refresh.ts) re-verifies on schedule, refusing the write on any symbol mismatch. " +
+  "(3) RECOMPUTABLE: attestation.payloadHash is keccak256 over the RFC 8785 (JCS) canonical JSON of the returned " +
+  "records — any client verifies it (vectors: scripts/registry-attestation-vectors.ts). " +
+  "It is explicitly NOT a cryptographic signature: signer/signature are null (keyless interim posture, RA-4 open) — " +
+  "trust = recompute, not identity. These are venue facts about Morpho mainnet (chainIdNumeric 1), NOT settlement " +
+  "facts: Skia settles on testnets in Phase 1.";
+
 export type MorphoCitationKind =
   | "issuer-disclosure"
   | "protocol-docs"
@@ -137,9 +155,9 @@ export interface MorphoCollateralAttestation {
 }
 
 export interface MorphoCollateralResponse {
+  /** PH0-3: the attested definition, verbatim, on the wire. */
+  attestedDefinition: string;
   attestation: MorphoCollateralAttestation;
-  /** Defined fully in PH0-3 (docs/ops/morpho-collateral-registry.md). */
-  attestedDefinition?: string;
   stale: boolean;
   staleDetail: MorphoStaleEntry[];
   /** PH0-2: freshness SLO state — read-computed, EXCLUDED from the
@@ -317,6 +335,7 @@ export function buildMorphoCollateralResponse(query: MorphoCollateralQuery = {})
   };
 
   return {
+    attestedDefinition: ATTESTED_DEFINITION,
     attestation: {
       registryVersion: MORPHO_COLLATERAL_VERSION,
       payloadHash,

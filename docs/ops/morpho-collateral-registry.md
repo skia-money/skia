@@ -1,0 +1,138 @@
+# The Morpho Collateral Registry — `attested` definition + refresh runbook
+
+**Surface:** `GET /api/registry/morpho-collateral` (public, keyless interim posture)
+**Module:** `src/lib/server/morpho-collateral.ts` + `src/lib/server/morpho-collateral-snapshot.json`
+**Refresher:** `scripts/morpho-collateral-refresh.ts` · **SLO state:** `scripts/registry-freshness/morpho-collateral-uptime.json`
+**Phase 0 credibility gate:** steps PH0-1 (real rows) + PH0-2 (refresher/SLO) + PH0-3 (this definition)
+
+---
+
+## 1. The definition
+
+On this surface, a record's `listingStatus: "attested"` means **all three** of the
+following — and the response carries this definition verbatim in
+`attestedDefinition` so every reviewer sees the standard, not just the claim:
+
+1. **SOURCE-CITED.** Every load-bearing field traces to a primary source:
+   - **chain records** — block-pinned `eth_call` reads with raw ABI return data
+     (`tool-results/.../chain-reads.json`); the contracts are READ, not quoted
+     from memory. No assumed tickers: `symbol`/`decimals`/`name` are verified by
+     reading the contracts themselves, on every refresh run.
+   - **issuer/protocol docs** — mirrored in-repo and sha256-pinned (e.g. Lido's
+     deployed-contracts page for the wstETH/stETH addresses).
+   - **API responses** — pinned artifacts with the exact GraphQL query recorded
+     in the citation note.
+   Each citation carries `sha256` + `retrievedAt`. `sha256: null` means "pin
+   queued" and is named as such in the note — it is never a silent absence
+   (same discipline as `RHJ_CITATIONS` in the capital registry).
+
+2. **FRESHNESS-ENFORCED.** Fields are grouped and clocked:
+   | Group | Class | SLO | Past SLO |
+   |---|---|---|---|
+   | `usage` (venue markets, USD sums, tags) | `volatile` | ≤ 1h | degrades to `null` at read + `staleDetail` breach entry |
+   | `backing` (issuer/protocol/chain-record facts) | `governance` | ≤ 30d | degrades to `null` at read + breach entry |
+   | token facts (`symbol`/`name`/`decimals`/address) | `code-pinned` semantics | re-verified on EVERY refresher run (block-pinned, symbol-mismatch refuses the write) | — |
+   Honest emptiness over stale data: a degraded field is `null`, never a stale
+   number wearing a fresh timestamp.
+
+3. **RECOMPUTABLE.** `attestation.payloadHash` = keccak256 over the RFC 8785
+   (JCS) canonical JSON of the returned `records` (post-filter, post-degradation)
+   — the exact machinery of the capital registry (RA-1; test vectors:
+   `scripts/registry-attestation-vectors.ts`). Any client can verify the hash
+   against the body it received. `ETag` = `payloadHash`.
+
+### What `attested` is NOT
+
+**A cryptographic signature.** `signer`/`signature` are `null` (keyless interim
+posture — RA-4 open). Trust on this surface = **recompute, not identity**: a
+reviewer verifies by re-running the JCS hash and by re-running the pinned reads,
+not by trusting an operator key. Operator signing (EIP-191/EIP-712 over the
+`payloadHash`) is future work; until it lands, the surface is auditable, not
+attributable — and the wire says so in `attestation.signer: null` +
+`attestedDefinition`.
+
+### Scope honesty
+
+These are **venue facts about Morpho mainnet** (`chainIdNumeric: 1`). They are
+NOT settlement facts: Skia settles on testnets in Phase 1 (the capital registry
+keeps that boundary; this module keys by real EIP-155 id precisely so the two
+cannot blur). Facts-not-narrative applies inside the data: the USDC row
+publishes its near-zero collateral usage ($19.2k / 34 markets) next to its
+dominant loan-side role (782 markets / $737.1M) exactly as measured.
+
+---
+
+## 2. Refresh runbook
+
+```bash
+# 1. Full refresh (re-reads chain + Morpho API, regenerates snapshot + uptime):
+bun scripts/morpho-collateral-refresh.ts
+#    -> commit the diff: src/lib/server/morpho-collateral-snapshot.json,
+#       scripts/registry-freshness/morpho-collateral-uptime.json,
+#       tool-results/morpho-collateral-refresh/<batch>/. The commit IS the audit.
+
+# 2. SLO gate (zero network — cron/CI):
+bun scripts/morpho-collateral-refresh.ts --check
+#    exit 0 = all volatile fields within SLO; exit 1 = breach (page the operator).
+
+# 3. Verify a response byte-for-byte (what an external reviewer does):
+#    GET /api/registry/morpho-collateral -> body
+#    recompute: keccak256(JCS({ records: body.records })) === body.attestation.payloadHash
+```
+
+Environment: `MORPHO_GRAPHQL_URL` (default `https://blue-api.morpho.org/graphql`),
+`ETHEREUM_RPC_URL` (default `https://ethereum-rpc.publicnode.com`).
+
+Scheduler suggestion: full refresh every 30 min (well inside the 1h volatile
+SLO, tolerant of CloudFront 403 retry loops); `--check` on a faster cadence as
+the tripwire. The refresher records failures in the uptime JSON and never
+writes a partial snapshot.
+
+### Known deadline (OPS OBLIGATION)
+
+`Query.markets` on `blue-api.morpho.org` is **deprecated** — `deprecatedAt
+2026-11-19`, `removalAt 2027-01-31`. Migrate the refresher to the replacement
+surface before that date. If the API dies before migration, the read path
+degrades to `null` within the hour (by design) — the SLO machinery makes the
+breakage visible instead of serving frozen numbers.
+
+### Transport caveat (recorded, worked around)
+
+CloudFront in front of `blue-api.morpho.org` intermittently 403s some networks.
+Every API call in the refresher retries with backoff, and the pinned artifact
+bytes are the evidence — the transport is not.
+
+---
+
+## 3. Artifact-pin manifest (PH0-1 verification batch, 2026-12-20T16:24:14Z)
+
+Pinned block 26672742 (same block before/after every read); canonical read
+subset sha256 `c5e3699ffbf8fce33abaff845d3fe973f70cb7bd80221bf382e50d4070881a35`.
+Lido docs page: FULL-page sha256 `f862b2ae…13be7` (219,208 bytes, fetched
+2026-12-20T16:24:14Z) with the two load-bearing lines mirrored in-repo
+(`lido-contracts-excerpt.html`, sha256 `d865e449…c0e7f`).
+Full manifest lives in the snapshot's `verificationBatch.artifactPins` and in
+`tool-results/phase0-morpho-collateral-2026-12-20/SHA256SUMS`.
+
+| Record | Key facts (measured, not assumed) | Primary citations |
+|---|---|---|
+| **wstETH** `0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0` | 71 collateral markets / $453,678,160.33; loan 12 / $72,968.31; tags [eth, lst, simple-permit, yield]; stEthPerToken 1252588742525945636 | chain record + Lido docs (full-page hash pinned, excerpt mirrored) + per-wsteth.json + loan-wsteth.json |
+| **WETH** `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` | 45 collateral markets / $18,506,262.19; loan 99 / $90,231,187.92; tags [eth] | chain record + per-weth.json + loan-weth.json |
+| **USDC** `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` | 34 collateral markets / $19,213.96 (near-zero — published as measured); loan 782 markets, supply summed over the first page = $737.1M — VERIFIED LOWER BOUND (page-limited; a skip-probe hit a $101.97M market beyond page 1; the refresher paginates); tags [simple-permit, stablecoin] | chain record + per-usdc.json + loan-usdc.json (Circle issuer-page pin queued) |
+
+---
+
+## 4. What may be cited externally (Lido / Morpho reviewers)
+
+- The live endpoint: `GET https://api.skia.money/api/registry/morpho-collateral`
+  (attestation envelope + `attestedDefinition` + freshness SLO state on the wire).
+- This document: the definition, the runbook, the artifact pins.
+- The in-repo evidence: `tool-results/phase0-morpho-collateral-2026-12-20/`
+  (chain reads, API artifacts, SHA256SUMS, mirrored Lido docs page).
+- The mock-relabel gate that makes the distinction meaningful:
+  `ListingStatus` gained `fixture`/`testnet`; server invariants make it
+  structurally impossible for a mock or an empty thin row to carry
+  `listingStatus: "attested"` (PH0-1).
+
+Sequencing guard (Qwen): no external filing until this endpoint is live with
+real rows, the refresher is running, and this definition is on the wire.
