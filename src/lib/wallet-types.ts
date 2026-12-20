@@ -439,7 +439,13 @@ export interface RevealResponse {
   entryPoint?: "swap" | "swapAnySender";
 }
 
-/** ---------------- x402 Payment ---------------- */
+/** ---------------- Edge payment (legacy wire naming: "x402") ----------------
+ *  NAMING HONESTY (PH0-5): this is Skia's OWN pay-and-resubmit protocol —
+ *  402 + X-Payment-Request header, out-of-band settlement, bearer-address
+ *  correlation. It is NOT the x402 standard. `X402PaymentRequest` /
+ *  `x402Version` are the server's legacy WIRE names and stay for
+ *  compatibility; the honest type home is packages/skia-sdk/src/payment.ts
+ *  (SkiaPaymentRequest) and the delta table in packages/skia-sdk/README.md. */
 
 export interface X402PaymentRequest {
   x402Version: 1;
