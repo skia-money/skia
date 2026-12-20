@@ -58,7 +58,9 @@ NOT settlement facts: Skia settles on testnets in Phase 1 (the capital registry
 keeps that boundary; this module keys by real EIP-155 id precisely so the two
 cannot blur). Facts-not-narrative applies inside the data: the USDC row
 publishes its near-zero collateral usage ($19.2k / 34 markets) next to its
-dominant loan-side role (782 markets / $737.1M) exactly as measured.
+dominant loan-side role (782 markets / $107.2B paginated total —
+concentration-dominated by two whale markets, disclosed in the record and
+the pinned probe artifact) exactly as measured.
 
 ---
 
@@ -131,6 +133,24 @@ sum, closing the flagged lower bound); wstETH collateral $456,343,252.04; WETH l
 $91,067,035.49. The WETH counterparty fact was corrected in the same batch:
 WETH9 wraps/unwraps ETH 1:1 on deposit/withdraw with no fee (the seed's
 "0.09% mint/burn spread" wording was wrong).
+
+Outlier disclosure (whale probe, 2026-12-20T19:47–20:05Z): the tightened
+USDC loan-side aggregate is concentration-dominated — two single markets
+carry ~96% of it: `0x8eaf7b29f0…` measured $57,913,995,899.91 (page
+skip=300) and `0x0f9563442d64ab3bd3bcb27058db0b0d4046a4c46f0acd811dacae
+9551d2b129` measured $45,339,463,828.07 (page skip=700; collateral
+`0x5C5b196aBE0d54485975D1Ec29617D42D9198326`, lltv 0.915, identity
+captured on the NEW REST surface). Like-for-like re-pagination re-verified
+every pinned page sum within ~0.1% (rechecked total $107,263,484,124.18 vs
+pinned $107,177,501,295.39, +0.08% drift). Probe artifact:
+`tool-results/usdc-loan-whale-probe-2026-12-20.json`, sha256
+`f715f810d9da42e130e00a41b2fbddf7f7707dcc6149669cdde5efdd92cdc93f`.
+The `0x8eaf7b29f0…` full id + NEW-surface state read are pending a
+transport window (CloudFront 403 rate-limit, documented in the artifact);
+the capture recipe is included there. Migration reconnaissance came free:
+the replacement surface (GET /v0/blue/markets, cursor-paginated) answered
+identity reads during the same window the GraphQL path was blocked — the
+refresher's migration target is confirmed live.
 
 ---
 
