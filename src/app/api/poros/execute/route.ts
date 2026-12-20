@@ -4,12 +4,18 @@
  * declining venue routes (change-list §5 second bullet) — this is the OTHER
  * path, the one that accepts ONLY venue-route rows.
  *
- * Request:  { quoteId, recipient, requestId } (all required).
+ * Request:  { quoteId, recipient, requestId } (all required); optional
+ *           slippageBps (SP-03/MG1-5 caller override — integer in [0, 500],
+ *           number or digit string: tighten freely, loosen at most to the
+ *           server cap; refused INVALID_PARAM, never clamped; omitted =
+ *           desk default, POROS_SLIPPAGE_BPS env else 50 bps).
  * Auth:     bearer (mirrors POST /quote edge-layer posture). Execution spends
  *           relayer inventory — it is never an anonymous surface.
  * Refusals (one meaning per code, per the registry):
  *   501 NOT_IMPLEMENTED    — path gated off (POROS_EXECUTE_ENABLED) / no
- *                            anchor policy pinned / unevaluatable ceiling.
+ *                            anchor policy pinned / unevaluatable ceiling /
+ *                            misconfigured POROS_SLIPPAGE_BPS (fail-closed
+ *                            under an unstated slippage policy, SP-03).
  *   403 FORBIDDEN          — dev relayer key on a public venue net.
  *   429 RATE_LIMITED       — per-bearer execution limiter, 10/min (the
  *                            tightest on the API: execution spends relayer
@@ -19,7 +25,12 @@
  *                            (same code, field and recovery as the commit
  *                            path — uniform across lanes; re-quote).
  *   400 QUOTE_NOT_EXECUTABLE — row is not a stored venue-route row (relayer
- *                            signed quotes belong to commit/reveal, §5).
+ *                            signed quotes belong to commit/reveal, §5); a
+ *                            stored amountOutRaw that is not a canonical
+ *                            positive integer (SP-03 payload-integrity law).
+ *   400 INVALID_PARAM      — malformed body, or slippageBps outside the
+ *                            enforceable policy (integer [0, 500] — refused,
+ *                            never clamped; SP-03 tighten-only override).
  *   503 ANCHOR_STALE       — AC-F304-a: anchor lag over either axis; re-quote.
  *   400 CEILING_EXCEEDED   — AC-F304-b: degraded-route notional over the dust
  *                            ceiling; re-quote non-degraded or reduce size.
@@ -50,6 +61,11 @@ const schema = z.object({
   quoteId: z.string().min(1).max(64),
   recipient: z.string().regex(/^0x[0-9a-fA-F]{40}$/, "recipient must be a 0x-prefixed 20-byte address"),
   requestId: z.string().min(1).max(200),
+  // SP-03/MG1-5 optional caller override. SHAPE law here (number or digit
+  // string); the VALUE law (integer in [0, 500], tighten-only, cap-enforced)
+  // lives in the service layer so every surface inherits it (SP-05 choke
+  // placement) — out-of-policy values refuse INVALID_PARAM there.
+  slippageBps: z.union([z.number(), z.string()]).optional(),
 });
 
 const EXECUTE_WINDOW_MS = 60_000;

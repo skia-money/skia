@@ -54,9 +54,12 @@
  *   - Venue-side inventory/allowance for SwapRouter02 is checked BEFORE
  *     submission (the funded-desk-run prerequisite, scoping §8) and refuses
  *     RELAYER_INVENTORY when unprovisioned — never signed blind.
- *   - amountOutMinimum is 0 in this round: no slippage policy is spec'd yet;
- *     the residual risk is bounded by the anchor gate + ceiling and is
- *     recorded as design intent (deferred, not silently dropped).
+ *   - SP-03 / MG1-5 (2026-12-19): amountOutMinimum is computed from the
+ *     quote's OWN pinned amountOutRaw — floor(amountOutRaw · (10_000 − bps) /
+ *     10_000), BigInt-exact, no second price feed — with the applied policy
+ *     recorded in the evidence pack (slippageGate, MG1-8). Desk default 50
+ *     bps; the caller may tighten freely and may loosen at most to the
+ *     500-bps server cap; out-of-range values are refused, never clamped.
  *   - A transport fault AFTER a hash was observed (or before one was) is an
  *     UNKNOWN outcome: stored under the idempotency key with the submission
  *     nonce, answered UPSTREAM_UNREACHABLE (retryable), resolved by
@@ -128,6 +131,127 @@ function degradedCeilingUnits(decimals: number): bigint {
   return BigInt(toBaseUnits(truncateToDecimals(raw, decimals), decimals));
 }
 
+/** ─── SP-03 / MG1-5: the fallback lane's slippage gate (2026-12-19) ─────
+ *
+ *  The Poros fallback lane submits exactInputSingle through SwapRouter02.
+ *  Until now it sent amountOutMinimum: 0n — the recorded mainnet execution
+ *  blocker: a zero minimum authorizes ANY fill price, bounded only by the
+ *  anchor gate's freshness windows. SP-03 closes it with a policy computed
+ *  from the quote's OWN pinned amountOutRaw (no second price feed — the
+ *  same discipline as the AC-F304-b ceiling):
+ *
+ *    amountOutMinimum = floor(amountOutRaw · (10_000 − bps) / 10_000)
+ *
+ *  BigInt-exact; integer division on non-negative BigInt operands IS the
+ *  deterministic round-down — no tolerance, no float on the authorization
+ *  path (the SP-05 law).
+ *
+ *  Policy surface (tighten-only override, server-enforced cap):
+ *    - Desk default 50 bps. POROS_SLIPPAGE_BPS overrides the default and is
+ *      INTEGER-VALIDATED: a malformed (fractional, negative, over-cap) env
+ *      value refuses fail-closed 501 NOT_IMPLEMENTED — an unstated or
+ *      unparseable policy is never guessed (the anchor-policy precedent;
+ *      the MIN_SPREAD_BPS lesson: a fractional override must not explode
+ *      inside the math).
+ *    - Caller override slippageBps (optional request field): may tighten
+ *      freely (any integer ≥ 0) and may loosen AT MOST to the 500-bps
+ *      server cap. Anything outside [0, 500] — fractional, negative,
+ *      over-cap — is REFUSED 400 INVALID_PARAM (non-retryable), never
+ *      clamped: the server does not rewrite a stated tolerance (the SP-05
+ *      rejection law), and the cap cannot be bypassed by submitting a
+ *      larger tolerance.
+ *    - The value law lives in this service layer so every surface inherits
+ *      it through the route (the SP-05 choke placement). The MCP mini-
+ *      service and SDK 0.4.2 have no execute surface today — they ride the
+ *      desk default.
+ *
+ *  MG1-8 evidence: slippageGate rides the evidence pack alongside
+ *  anchorGate on EVERY stored body (claim, unknown, pending, confirmed,
+ *  failed) carrying slippageBpsApplied + amountOutMinimumRaw +
+ *  pinnedAmountOutRaw, so a reviewer can recompute why a fill at the
+ *  achieved price was allowed. */
+const SLIPPAGE_BPS_DEFAULT = 50;
+const SLIPPAGE_BPS_CAP = 500;
+const BPS_DENOMINATOR = 10_000n;
+
+/** The pinned venue-side amountOut as an exact positive BigInt. The stored
+ *  payload is venue-authored (QuoterV2's raw uint256), so a value that is
+ *  not a canonical positive integer string is a payload-integrity violation,
+ *  not caller input — refused fail-closed. Zero is refused for the same
+ *  reason: minOut 0 would silently re-open the blocker this gate closes. */
+function pinnedAmountOutRaw(payload: PorosRoutePayload): bigint {
+  const raw = payload.amountOutRaw;
+  if (!/^\d+$/.test(raw) || BigInt(raw) === 0n) {
+    throw new ChainError(
+      400,
+      "QUOTE_NOT_EXECUTABLE",
+      `Quote's stored venue amountOutRaw "${raw}" is not a canonical positive integer — payload integrity violation; refusing fail-closed rather than deriving amountOutMinimum from a corrupt or empty pinned value (SP-03/MG1-5).`,
+      false
+    );
+  }
+  return BigInt(raw);
+}
+
+/** 501 for a misconfigured desk policy (fail-closed under an unstated
+ *  policy — the anchor-gate precedent). */
+function unstatedSlippagePolicy(raw: string): ChainError {
+  return new ChainError(
+    501,
+    "NOT_IMPLEMENTED",
+    `POROS_SLIPPAGE_BPS "${raw}" is not a canonical integer in [0, ${SLIPPAGE_BPS_CAP}] — the slippage policy is misconfigured and execution refuses fail-closed under an unstated policy. Fix the env value or unset it for the ${SLIPPAGE_BPS_DEFAULT}-bps desk default.`,
+    false
+  );
+}
+
+/** Desk-default bps: POROS_SLIPPAGE_BPS (canonical integer string within
+ *  [0, SLIPPAGE_BPS_CAP]) else SLIPPAGE_BPS_DEFAULT. */
+function deskSlippageBps(): number {
+  const raw = (process.env.POROS_SLIPPAGE_BPS ?? "").trim();
+  if (raw === "") return SLIPPAGE_BPS_DEFAULT;
+  if (!/^\d+$/.test(raw)) throw unstatedSlippagePolicy(raw);
+  const v = BigInt(raw);
+  if (v > BigInt(SLIPPAGE_BPS_CAP)) throw unstatedSlippagePolicy(raw);
+  return Number(v);
+}
+
+/** 400 for a caller override outside the enforceable policy. */
+function refusedSlippageOverride(submitted: unknown): ChainError {
+  return new ChainError(
+    400,
+    "INVALID_PARAM",
+    `slippageBps ${JSON.stringify(submitted) ?? "unknown"} is outside the enforceable policy: an integer in [0, ${SLIPPAGE_BPS_CAP}] — callers may tighten freely and may loosen at most to the ${SLIPPAGE_BPS_CAP}-bps server cap; larger tolerances are REFUSED, never clamped (a caller cannot bypass the maximum by submitting a bigger tolerance). Omit the field for the desk default.`,
+    false
+  );
+}
+
+/** Resolve the effective bps for this execution: the caller's override when
+ *  one was submitted (integer in [0, SLIPPAGE_BPS_CAP] — tighten freely,
+ *  loosen at most to the cap; refused otherwise), else the desk default
+ *  (env-gated). Accepts a JSON number or a decimal-digit string (surfaces
+ *  differ in how they carry integers); the VALUE law is identical. */
+function effectiveSlippageBps(callerOverride: number | string | undefined): number {
+  if (callerOverride === undefined) return deskSlippageBps();
+  if (typeof callerOverride === "number") {
+    if (!Number.isSafeInteger(callerOverride) || callerOverride < 0 || callerOverride > SLIPPAGE_BPS_CAP) {
+      throw refusedSlippageOverride(callerOverride);
+    }
+    return callerOverride;
+  }
+  const raw = callerOverride.trim();
+  if (!/^\d+$/.test(raw)) throw refusedSlippageOverride(callerOverride);
+  const v = BigInt(raw);
+  if (v > BigInt(SLIPPAGE_BPS_CAP)) throw refusedSlippageOverride(callerOverride);
+  return Number(v);
+}
+
+/** minOut = floor(pinned · (10_000 − bps) / 10_000) — BigInt-exact. bps is
+ *  guaranteed < 10_000 by construction (cap 500), so the factor is always
+ *  positive; truncating integer division on non-negative operands is the
+ *  deterministic ROUND-DOWN. */
+function minOutFromPinned(amountOutRaw: bigint, slippageBps: number): bigint {
+  return (amountOutRaw * (BPS_DENOMINATOR - BigInt(slippageBps))) / BPS_DENOMINATOR;
+}
+
 /** The stored venue-route payload (quote-service.ts `routePayload`, §2). */
 interface PorosRoutePayload {
   poros: true;
@@ -148,6 +272,12 @@ export interface ExecuteVenueRouteParams {
   quoteId: string;
   recipient: string;
   requestId: string;
+  /** SP-03 / MG1-5 optional caller override: slippage tolerance in bps for
+   *  the fallback lane's amountOutMinimum. Integer in [0, 500] (number or
+   *  digit string) — tighten freely, loosen at most to the server cap;
+   *  anything else is refused INVALID_PARAM, never clamped. Omitted → the
+   *  desk default (POROS_SLIPPAGE_BPS env override, else 50). */
+  slippageBps?: number | string;
 }
 
 /** What the route answers: httpStatus + the exact body (the body is what gets
@@ -451,6 +581,16 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
     }
   }
 
+  // Step 4.5 — SP-03 / MG1-5 slippage-gate inputs, computed from the quote's
+  // OWN pinned amountOutRaw AFTER the TTL/anchor/ceiling gates and BEFORE the
+  // idempotency claim: a refused request burns no idempotency key, and the
+  // claim/unknown/pending bodies all carry the same authorization inputs
+  // (MG1-8). The pinned value is validated here — a corrupt or zero stored
+  // amountOutRaw refuses fail-closed before any authorization is derived.
+  const pinnedAmountOut = pinnedAmountOutRaw(payload);
+  const slippageBps = effectiveSlippageBps(params.slippageBps);
+  const amountOutMinimum = minOutFromPinned(pinnedAmountOut, slippageBps);
+
   // Step 5 pre-flight — venue-side inventory + SwapRouter02 allowance BEFORE
   // any signature (never sign blind; the funded-desk-run prerequisite, §8).
   const router = cfg.swapRouter02 as `0x${string}`;
@@ -501,9 +641,9 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
   }
 
   // Step 5 — submit SwapRouter02 exact-input from the relayer operational key.
-  // amountOutMinimum is 0 this round: no slippage policy is spec'd yet; the
-  // residual risk is bounded by the AC-F304-a gate + AC-F304-b ceiling and is
-  // recorded as design intent (deferred, not silently dropped).
+  // SP-03 / MG1-5: amountOutMinimum is floor(pinned · (10_000 − bps) / 10_000)
+  // — no longer 0; the applied bps and the resulting minimum ride the evidence
+  // pack (slippageGate, MG1-8) on every stored body.
   const walletClient = createWalletClient({
     account,
     chain: venueChain(cfg),
@@ -532,6 +672,8 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
     maxLagSeconds,
     lagBlocks,
     lagSeconds,
+    slippageBps,
+    amountOutMinimum: amountOutMinimum.toString(),
   });
   try {
     await db.porosExecution.create({
@@ -575,7 +717,7 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
           fee: bpsToFeeUnits(payload.feeTierBps),
           recipient: params.recipient as `0x${string}`,
           amountIn: amountInRaw,
-          amountOutMinimum: 0n,
+          amountOutMinimum,
           sqrtPriceLimitX96: 0n,
         },
       ],
@@ -597,6 +739,8 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
       maxLagSeconds,
       lagBlocks,
       lagSeconds,
+      slippageBps,
+      amountOutMinimum: amountOutMinimum.toString(),
     });
     await db.porosExecution.update({
       where: { idempotencyKey },
@@ -619,7 +763,7 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
       txHash,
       detail: null,
       response: JSON.stringify(
-        pendingBody(executeId, params, payload, row, { txHash, submitNonce, sender, router, maxLagBlocks, maxLagSeconds, lagBlocks, lagSeconds, head })
+        pendingBody(executeId, params, payload, row, { txHash, submitNonce, sender, router, maxLagBlocks, maxLagSeconds, lagBlocks, lagSeconds, head, slippageBps, amountOutMinimum: amountOutMinimum.toString() })
       ),
     },
   });
@@ -643,6 +787,8 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
       lagBlocks,
       lagSeconds,
       head,
+      slippageBps,
+      amountOutMinimum: amountOutMinimum.toString(),
     });
     await db.porosExecution.update({
       where: { idempotencyKey },
@@ -655,7 +801,7 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
   }
   if (receipt.status === "reverted") {
     const body = {
-      ...pendingBody(executeId, params, payload, row, { txHash, submitNonce, sender, router, maxLagBlocks, maxLagSeconds, lagBlocks, lagSeconds, head }),
+      ...pendingBody(executeId, params, payload, row, { txHash, submitNonce, sender, router, maxLagBlocks, maxLagSeconds, lagBlocks, lagSeconds, head, slippageBps, amountOutMinimum: amountOutMinimum.toString() }),
       status: "failed",
       blockNumber: receipt.blockNumber,
       detail: "venue swap reverted on-chain — no funds moved; the anchor evidence and gate readings below remain the audit record",
@@ -667,7 +813,7 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
     return { httpStatus: 200, body };
   }
   const body = {
-    ...pendingBody(executeId, params, payload, row, { txHash, submitNonce, sender, router, maxLagBlocks, maxLagSeconds, lagBlocks, lagSeconds, head }),
+    ...pendingBody(executeId, params, payload, row, { txHash, submitNonce, sender, router, maxLagBlocks, maxLagSeconds, lagBlocks, lagSeconds, head, slippageBps, amountOutMinimum: amountOutMinimum.toString() }),
     status: "confirmed",
     blockNumber: receipt.blockNumber,
   };
@@ -694,6 +840,8 @@ function pendingBody(
     maxLagSeconds: number;
     lagBlocks: number;
     lagSeconds: number;
+    slippageBps: number;
+    amountOutMinimum: string;
     head?: number;
   }
 ): Record<string, unknown> {
@@ -725,7 +873,15 @@ function pendingBody(
       lagSeconds: extra.lagSeconds,
       maxLagSeconds: extra.maxLagSeconds,
     },
-    note: "F-304 execution lane (design intent, scoping §3): the relayer submitted the stored venue route through SwapRouter02 after the AC-F304-a anchor gate, the AC-F304-b degraded ceiling (degraded routes only) and the AC-F304-c idempotency registration. amountOutMinimum is 0 this round (no slippage policy is spec'd yet — deferred, not dropped).",
+    // SP-03 / MG1-5 (MG1-8 evidence): why a fill at the achieved price was
+    // allowed — recompute amountOutMinimumRaw as
+    // floor(pinnedAmountOutRaw · (10_000 − slippageBpsApplied) / 10_000).
+    slippageGate: {
+      slippageBpsApplied: extra.slippageBps,
+      amountOutMinimumRaw: extra.amountOutMinimum,
+      pinnedAmountOutRaw: payload.amountOutRaw,
+    },
+    note: "F-304 execution lane (design intent, scoping §3): the relayer submitted the stored venue route through SwapRouter02 after the AC-F304-a anchor gate, the AC-F304-b degraded ceiling (degraded routes only), the AC-F304-c idempotency registration, and the SP-03/MG1-5 slippage gate — amountOutMinimum computed from the quote's own pinned amountOutRaw (the slippageGate block records the applied bps and the resulting minimum; MG1-8).",
     recipient: params.recipient,
   };
 }
@@ -748,6 +904,8 @@ function unknownBody(
     maxLagSeconds: number;
     lagBlocks: number;
     lagSeconds: number;
+    slippageBps: number;
+    amountOutMinimum: string;
     head?: number;
   }
 ): Record<string, unknown> {
