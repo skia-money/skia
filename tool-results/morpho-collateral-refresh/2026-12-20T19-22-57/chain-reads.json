@@ -1,0 +1,23 @@
+{
+  "rpcUrl": "https://ethereum-rpc.publicnode.com",
+  "blockPinned": 26673656,
+  "reads": {
+    "wstETH": {
+      "symbol": "wstETH",
+      "name": "Wrapped liquid staked Ether 2.0",
+      "decimals": 18,
+      "stEthPerToken": "1252588742525945636"
+    },
+    "WETH": {
+      "symbol": "WETH",
+      "name": "Wrapped Ether",
+      "decimals": 18
+    },
+    "USDC": {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "decimals": 6
+    }
+  },
+  "retrievedAt": "1797794577"
+}
