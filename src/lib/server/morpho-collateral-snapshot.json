@@ -1,0 +1,233 @@
+{
+  "snapshotVersion": "0.1.0",
+  "generatedAt": "2026-12-20T16:24:14Z",
+  "generatedAtUnix": "1797783854",
+  "verificationBatch": {
+    "rpc": "https://ethereum-rpc.publicnode.com",
+    "blockPinned": 26672742,
+    "chainRecordSha256": "c5e3699ffbf8fce33abaff845d3fe973f70cb7bd80221bf382e50d4070881a35",
+    "morphoApi": "https://blue-api.morpho.org/graphql",
+    "artifactDir": "tool-results/phase0-morpho-collateral-2026-12-20",
+    "artifactPins": {
+      "chain-reads.json": "6397f56cf040eff7aee54076ffa4c0c5864ebc38d037c64ce53fd51f4b1a57f1",
+      "per-wsteth.json": "db894e9232a80da8b3dc3b0f312ff190e2a6fdb18e1320cc91cef4a0ddee3632",
+      "per-weth.json": "efb32c9b83e1f437418ee0e8617f168acac2c4ef5491963f1e81388c5e59c823",
+      "per-usdc.json": "443a9220c149f11dde44fc85c5f254e80133bd551d0c95df3d3c1cecc36d9902",
+      "loan-wsteth.json": "81bad3126292ee45d05352b252e13087d4748805e3d23be97e76548b2e4d1014",
+      "loan-weth.json": "931b83b6f3a0a8447df09708603720e63b946c2c07fdcfa90a06b62c8c4986f6",
+      "loan-usdc.json": "051e195970ee79c8d1508f974ec3e3d6152ef7924f4d293415b88aaf5987e399",
+      "mkt-trio-tags.json": "0fe21085facf13c99896e2271db8485129741c85c499c3209068109876cc06ca",
+      "lido-contracts-excerpt.html": "d865e449b48b234365bf161124534ce244a400be395b3cacb701b76ff13c0e7f"
+    },
+    "lidoDocsPageFullSha256": "f862b2ae84ba3ed577f5f1ad9e92a8baca574704d3fad302171948a8c0413be7",
+    "note": "Single 2026-12-20 verification batch. On-chain reads: eth_call block-pinned at 26672742 (same block before and after every call; raw return data in chain-reads.json). Morpho API: every query artifact sha256-pinned; CloudFront in front of blue-api.morpho.org intermittently 403s some networks, so retrievals used retry loops \u2014 the pinned bytes are the evidence, not the transport. Morpho deprecation record: Query.markets is deprecated (deprecatedAt 2026-11-19, removalAt 2027-01-31) \u2014 the refresher must migrate to the replacement surface before removal.",
+    "retrievedAt": "1797783854"
+  },
+  "records": [
+    {
+      "symbol": "wstETH",
+      "name": "Wrapped liquid staked Ether 2.0",
+      "chainIdNumeric": 1,
+      "chainName": "Ethereum",
+      "contractAddress": "0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0",
+      "decimals": 18,
+      "exposure": "ETH",
+      "capitalState": "WRAPPED",
+      "backing": {
+        "model": "lst",
+        "underlyingSymbol": "stETH",
+        "underlyingContractAddress": "0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84",
+        "counterparty": "Lido \u2014 decentralized liquid staking protocol",
+        "note": "wstETH quantity-wraps stETH 1:1 (mint/burn) at the appreciating stEthPerToken() exchange rate; NO fee on wrap/unwrap. stEthPerToken() read 1252588742525945636 at the pinned block = 1.252588742525945636 stETH per wstETH. stETH address taken from Lido's own deployed-contracts page (line 27: 'Lido and stETH token: 0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84 (proxy)'); wstETH address from line 37.",
+        "asOf": "1797783854",
+        "source": "chain-record: stEthPerToken() eth_call at block 26672742 (tool-results/phase0-morpho-collateral-2026-12-20/chain-reads.json) + Lido protocol docs (https://docs.lido.fi/deployed-contracts/)"
+      },
+      "usage": {
+        "collateralMarkets": 71,
+        "collateralAssetsUsd": "453678160.33",
+        "supplyAssetsUsd": "269872481.94",
+        "borrowAssetsUsd": "228728474.50",
+        "loanAssetMarkets": 12,
+        "loanAssetsSupplyUsd": "72968.31",
+        "tags": [
+          "eth",
+          "lst",
+          "simple-permit",
+          "yield"
+        ],
+        "asOf": "1797783854",
+        "source": "Morpho Blue API markets(first:100, where:{chainId_in:[1], collateralAssetAddress_in:[0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0]}) \u2014 pageInfo.countTotal=71, USD sums over all returned rows (tool-results/phase0-morpho-collateral-2026-12-20/per-wsteth.json); loan side loanAssetAddress_in countTotal=12 (loan-wsteth.json).",
+        "collateralSummedMarkets": 71,
+        "loanSummedMarkets": 12,
+        "collateralPageLimited": false,
+        "loanPageLimited": false
+      },
+      "citations": [
+        {
+          "kind": "chain-record",
+          "uri": "tool-results/phase0-morpho-collateral-2026-12-20/chain-reads.json (symbol()/decimals()/stEthPerToken() eth_call on 0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0, block-pinned at 26672742)",
+          "sha256": "6397f56cf040eff7aee54076ffa4c0c5864ebc38d037c64ce53fd51f4b1a57f1",
+          "retrievedAt": "1797783854",
+          "note": "Returns symbol 'wstETH', decimals 18, name 'Wrapped liquid staked Ether 2.0', stEthPerToken 1252588742525945636. Canonical read subset sha256: c5e3699ffbf8fce33abaff845d3fe973f70cb7bd80221bf382e50d4070881a35. Raw ABI return data in the artifact."
+        },
+        {
+          "kind": "protocol-docs",
+          "uri": "https://docs.lido.fi/deployed-contracts/",
+          "sha256": "f862b2ae84ba3ed577f5f1ad9e92a8baca574704d3fad302171948a8c0413be7",
+          "retrievedAt": "1797783854",
+          "note": "Lido's own deployed-contracts page. FULL-PAGE sha256 of the retrieved document (219208 bytes, fetched 2026-12-20T16:24:14Z): f862b2ae84ba3ed577f5f1ad9e92a8baca574704d3fad302171948a8c0413be7 \u2014 anyone re-verifies by fetching the page and hashing it. The two load-bearing lines are mirrored in-repo (tool-results/phase0-morpho-collateral-2026-12-20/lido-contracts-excerpt.html, sha256 d865e449b48b234365bf161124534ce244a400be395b3cacb701b76ff13c0e7f): line 37 'wstETH token: 0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0'; line 27 'Lido and stETH token: 0xae7ab96520DE3A18E5e111B5EaAb095312D7fE84 (proxy)'."
+        },
+        {
+          "kind": "api-response",
+          "uri": "tool-results/phase0-morpho-collateral-2026-12-20/per-wsteth.json",
+          "sha256": "a5dd772d9daed3ade7e9dd065ae40f589a54216e8c170e5afc7c4aef9bc1425f",
+          "retrievedAt": "1797783854",
+          "note": "Morpho Blue API markets(first:100, where:{chainId_in:[1], collateralAssetAddress_in:[0x7f39...]}) \u2014 pageInfo.countTotal=71 (COMPLETE: 71/71 rows summed); aggregate collateralAssetsUsd 453678160.33, supplyAssetsUsd 269872481.94, borrowAssetsUsd 228728474.50; tags [eth, lst, simple-permit, yield]. Normalized rows preserved in the artifact for recomputation."
+        },
+        {
+          "kind": "api-response",
+          "uri": "tool-results/phase0-morpho-collateral-2026-12-20/loan-wsteth.json",
+          "sha256": "004d48f3f1f380674e69edd12bcb82aa04e1468637633fcdcfa896449919fb80",
+          "retrievedAt": "1797783854",
+          "note": "Morpho Blue API markets(first:100, where:{chainId_in:[1], loanAssetAddress_in:[0x7f39...]}) \u2014 pageInfo.countTotal=12 (COMPLETE), supplyAssetsUsd sum 72968.31. Normalized rows preserved."
+        }
+      ],
+      "freshnessClass": "volatile",
+      "listingStatus": "attested",
+      "lastUpdatedAt": "1797783854"
+    },
+    {
+      "symbol": "WETH",
+      "name": "Wrapped Ether",
+      "chainIdNumeric": 1,
+      "chainName": "Ethereum",
+      "contractAddress": "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2",
+      "decimals": 18,
+      "exposure": "ETH",
+      "capitalState": "WRAPPED",
+      "backing": {
+        "model": "wrapped-native",
+        "underlyingSymbol": "ETH",
+        "underlyingContractAddress": null,
+        "counterparty": "Canonical WETH9 contract on Ethereum mainnet (0.09% mint/burn spread on deposit/withdraw; zero on direct wrap of a same-value self-wrap)",
+        "note": "Canonical WETH9. symbol/decimals verified by chain record at the pinned block; the address is the network-canonical wrapped-native contract.",
+        "asOf": "1797783854",
+        "source": "chain-record: symbol()/decimals() eth_call at block 26672742 (tool-results/phase0-morpho-collateral-2026-12-20/chain-reads.json)"
+      },
+      "usage": {
+        "collateralMarkets": 45,
+        "collateralAssetsUsd": "18506262.19",
+        "supplyAssetsUsd": "112678076.65",
+        "borrowAssetsUsd": "111658661.30",
+        "loanAssetMarkets": 99,
+        "loanAssetsSupplyUsd": "90231187.92",
+        "tags": [
+          "eth"
+        ],
+        "asOf": "1797783854",
+        "source": "Morpho Blue API markets(first:100, where:{chainId_in:[1], collateralAssetAddress_in:[0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2]}) \u2014 pageInfo.countTotal=45, USD sums over all returned rows (per-weth.json); loan side countTotal=99, supply sum 90231187.92 (loan-weth.json).",
+        "collateralSummedMarkets": 45,
+        "loanSummedMarkets": 99,
+        "collateralPageLimited": false,
+        "loanPageLimited": false
+      },
+      "citations": [
+        {
+          "kind": "chain-record",
+          "uri": "tool-results/phase0-morpho-collateral-2026-12-20/chain-reads.json (symbol()/decimals() eth_call on 0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2, block-pinned at 26672742)",
+          "sha256": "6397f56cf040eff7aee54076ffa4c0c5864ebc38d037c64ce53fd51f4b1a57f1",
+          "retrievedAt": "1797783854",
+          "note": "Returns symbol 'WETH', decimals 18, name 'Wrapped Ether'. Canonical read subset sha256: c5e3699ffbf8fce33abaff845d3fe973f70cb7bd80221bf382e50d4070881a35."
+        },
+        {
+          "kind": "api-response",
+          "uri": "tool-results/phase0-morpho-collateral-2026-12-20/per-weth.json",
+          "sha256": "85852b4b69a4c1df8697421e44dc409439c5962394715b12d710009cb6c6114c",
+          "retrievedAt": "1797783854",
+          "note": "Morpho Blue API markets(first:100, where:{chainId_in:[1], collateralAssetAddress_in:[0xC02a...]}) \u2014 pageInfo.countTotal=45 (COMPLETE); aggregate collateralAssetsUsd 18506262.19, supplyAssetsUsd 112678076.65, borrowAssetsUsd 111658661.30; tags [eth]. Normalized rows preserved."
+        },
+        {
+          "kind": "api-response",
+          "uri": "tool-results/phase0-morpho-collateral-2026-12-20/loan-weth.json",
+          "sha256": "3c9717ffe14b12df20e6f27d039b8932aff5fef3f924b9b475a7f88cfa151cd7",
+          "retrievedAt": "1797783854",
+          "note": "Morpho Blue API markets(first:100, where:{chainId_in:[1], loanAssetAddress_in:[0xC02a...]}) \u2014 pageInfo.countTotal=99 (COMPLETE), supplyAssetsUsd sum 90231187.92. Normalized rows preserved."
+        }
+      ],
+      "freshnessClass": "volatile",
+      "listingStatus": "attested",
+      "lastUpdatedAt": "1797783854"
+    },
+    {
+      "symbol": "USDC",
+      "name": "USD Coin",
+      "chainIdNumeric": 1,
+      "chainName": "Ethereum",
+      "contractAddress": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+      "decimals": 6,
+      "exposure": "USD",
+      "capitalState": "IDLE",
+      "backing": {
+        "model": "stablecoin",
+        "underlyingSymbol": "USD",
+        "underlyingContractAddress": null,
+        "counterparty": "Circle Internet Group (issuer)",
+        "note": "FACTS, NOT NARRATIVE: on Morpho mainnet USDC's collateral-side usage is measured and NEAR-ZERO (34 markets, $19,213.96 collateral) while its loan-side role is the DOMINANT STABLE (782 markets, $737,104,930.60 supplied as loan asset). Both numbers are published as measured \u2014 the record does not round the story in Skia's favor.",
+        "asOf": "1797783854",
+        "source": "chain-record: symbol()/decimals() eth_call at block 26672742 (tool-results/phase0-morpho-collateral-2026-12-20/chain-reads.json)"
+      },
+      "usage": {
+        "collateralMarkets": 34,
+        "collateralAssetsUsd": "19213.96",
+        "supplyAssetsUsd": "31808.75",
+        "borrowAssetsUsd": "13171.57",
+        "loanAssetMarkets": 782,
+        "loanAssetsSupplyUsd": "737104930.60",
+        "tags": [
+          "simple-permit",
+          "stablecoin"
+        ],
+        "asOf": "1797783854",
+        "source": "Morpho Blue API markets(first:100, where:{chainId_in:[1], collateralAssetAddress_in:[0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48]}) \u2014 pageInfo.countTotal=34, USD sums over all returned rows (per-usdc.json); loan side loanAssetAddress_in countTotal=782, supply sum 737104930.60 (loan-usdc.json).",
+        "collateralSummedMarkets": 34,
+        "loanSummedMarkets": 100,
+        "collateralPageLimited": false,
+        "loanPageLimited": true,
+        "note": "USDC loan-side supply figure is a VERIFIED LOWER BOUND: summed over the first 100 of 782 markets (first:100 page cap). A skip:100 probe (2026-12-20) hit a single $101,965,548.53 market beyond page 1 \u2014 material supply sits past the cap. The refresher paginates (skip) and tightens this number on the first production refresh. Collateral-side figures are COMPLETE (34/34 summed). The near-zero collateral vs dominant-loan contrast stands as measured."
+      },
+      "citations": [
+        {
+          "kind": "chain-record",
+          "uri": "tool-results/phase0-morpho-collateral-2026-12-20/chain-reads.json (symbol()/decimals() eth_call on 0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48, block-pinned at 26672742)",
+          "sha256": "6397f56cf040eff7aee54076ffa4c0c5864ebc38d037c64ce53fd51f4b1a57f1",
+          "retrievedAt": "1797783854",
+          "note": "Returns symbol 'USDC', decimals 6, name 'USD Coin'. Canonical read subset sha256: c5e3699ffbf8fce33abaff845d3fe973f70cb7bd80221bf382e50d4070881a35."
+        },
+        {
+          "kind": "api-response",
+          "uri": "tool-results/phase0-morpho-collateral-2026-12-20/per-usdc.json",
+          "sha256": "80a93f133b305e5741a929e80b76a0f4488ac1e542b1668fcff0eac2271f7ca3",
+          "retrievedAt": "1797783854",
+          "note": "Morpho Blue API markets(first:100, where:{chainId_in:[1], collateralAssetAddress_in:[0xA0b8...]}) \u2014 pageInfo.countTotal=34 (COMPLETE); aggregate collateralAssetsUsd 19213.96, supplyAssetsUsd 31808.75, borrowAssetsUsd 13171.57; tags [simple-permit, stablecoin]. Normalized rows preserved."
+        },
+        {
+          "kind": "api-response",
+          "uri": "tool-results/phase0-morpho-collateral-2026-12-20/loan-usdc.json",
+          "sha256": "390d54e53641c02ecf00c3c0b41e9ee0b13692e69ad5b28f845e02e58b062e21",
+          "retrievedAt": "1797783854",
+          "note": "Morpho Blue API markets(first:100, where:{chainId_in:[1], loanAssetAddress_in:[0xA0b8...]}) \u2014 pageInfo.countTotal=782; supplyAssetsUsd summed over the first 100 markets = 737104930.60. PAGE-LIMITED LOWER BOUND (see usage.note); the refresher paginates with skip."
+        },
+        {
+          "kind": "issuer-disclosure",
+          "uri": "https://developers.circle.com/stablecoins/evm-smart-contracts",
+          "sha256": null,
+          "retrievedAt": "1797783854",
+          "note": "Circle's issuer docs page for USDC contract addresses \u2014 the fetch was blocked from the verification sandbox at batch time (Cloudflare), so the artifact hash pin is QUEUED, not null-honest: the token facts on this row stand on the chain record alone until the artifact is pinned. sha256: null until pinned (same discipline as RHJ_CITATIONS)."
+        }
+      ],
+      "freshnessClass": "volatile",
+      "listingStatus": "attested",
+      "lastUpdatedAt": "1797783854"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+ "query": "markets(first:100, where:{chainId_in:[1], loanAssetAddress_in:[\"0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48\"]})",
+ "chainId": 1,
+ "countTotal": 782,
+ "summedMarkets": 100,
+ "pageLimited": true,
+ "sums": {
+  "supplyAssetsUsd": "737104930.60"
+ },
+ "note": "LOWER BOUND: supply sum over the FIRST 100 of 782 markets (first:100 page cap). A skip:100 probe (2026-12-20) returned rows including one $101,965,548.53 market \u2014 material supply sits beyond page 1, so this figure is a floor, not a total. The refresher paginates with skip and tightens this number on the first production refresh.",
+ "retrievedAt": "1797783854"
+}

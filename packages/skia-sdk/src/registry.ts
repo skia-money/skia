@@ -31,7 +31,10 @@ export type RegistryRouteExecutor = "contract-direct" | "skia-desk" | "external-
 export type RegistryPriceSource = "contract-rate" | "quoted" | "market";
 export type RegistryCostModel = "gas-only" | "quoted-spread" | "market-discount";
 export type RegistryFreshnessClass = "volatile" | "governance" | "code-pinned";
-export type RegistryListingStatus = "proposed" | "attested" | "deprecated";
+// PH0-1 (additive members — schema v0.3.0): "fixture" = Skia mock contract
+// stands behind the row; "testnet" = accepted-symbol thin row (nothing
+// on-chain). Mocks are NEVER "attested" (server invariant, PH0-1).
+export type RegistryListingStatus = "proposed" | "attested" | "deprecated" | "fixture" | "testnet";
 
 export interface RegistryBacking {
   model: "skia-mock" | "overcollateralized" | "erc4626" | "lst" | "wrapped-custodial" | "wrapped-optimistic" | "other";

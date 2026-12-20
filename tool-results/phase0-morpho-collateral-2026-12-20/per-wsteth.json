@@ -1,0 +1,441 @@
+{
+ "query": "markets(first:100, where:{chainId_in:[1], collateralAssetAddress_in:[\"0x7f39C581F595B53c5cb19bD0b3f8dA6c935E2Ca0\"]})",
+ "chainId": 1,
+ "countTotal": 71,
+ "summedMarkets": 71,
+ "pageLimited": false,
+ "sums": {
+  "collateralAssetsUsd": "453678160.33",
+  "supplyAssetsUsd": "269872481.94",
+  "borrowAssetsUsd": "228728474.50"
+ },
+ "rows": [
+  {
+   "loanAsset": "wUSDL",
+   "collateralAssetsUsd": 4.9,
+   "supplyAssetsUsd": 23.96,
+   "borrowAssetsUsd": 23.96
+  },
+  {
+   "loanAsset": "AUSD",
+   "collateralAssetsUsd": 37909.15,
+   "supplyAssetsUsd": 9874.29,
+   "borrowAssetsUsd": 8387.33
+  },
+  {
+   "loanAsset": "USDCV",
+   "collateralAssetsUsd": 7329.87,
+   "supplyAssetsUsd": 507.18,
+   "borrowAssetsUsd": 477.17
+  },
+  {
+   "loanAsset": "EURe",
+   "collateralAssetsUsd": 0.11,
+   "supplyAssetsUsd": 2.17,
+   "borrowAssetsUsd": 0.0
+  },
+  {
+   "loanAsset": "PYUSD",
+   "collateralAssetsUsd": 1233.0,
+   "supplyAssetsUsd": 204.83,
+   "borrowAssetsUsd": 118.04
+  },
+  {
+   "loanAsset": "USDCV",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "USDG",
+   "collateralAssetsUsd": 3.3,
+   "supplyAssetsUsd": 1.03,
+   "borrowAssetsUsd": 0.92
+  },
+  {
+   "loanAsset": "USDT",
+   "collateralAssetsUsd": 230945361.34,
+   "supplyAssetsUsd": 107904607.29,
+   "borrowAssetsUsd": 87453111.42
+  },
+  {
+   "loanAsset": "EURe",
+   "collateralAssetsUsd": 0.23,
+   "supplyAssetsUsd": 2.44,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "wARS",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0.58,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "wM",
+   "collateralAssetsUsd": 1.92,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "EUROP",
+   "collateralAssetsUsd": 4.57,
+   "supplyAssetsUsd": 2667.93,
+   "borrowAssetsUsd": 2.44
+  },
+  {
+   "loanAsset": "DAI",
+   "collateralAssetsUsd": 2.11,
+   "supplyAssetsUsd": 2.02,
+   "borrowAssetsUsd": 0.92
+  },
+  {
+   "loanAsset": "AUSD",
+   "collateralAssetsUsd": 5.76,
+   "supplyAssetsUsd": 1.06,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "WETH",
+   "collateralAssetsUsd": 8702268.93,
+   "supplyAssetsUsd": 9298643.54,
+   "borrowAssetsUsd": 8005869.97
+  },
+  {
+   "loanAsset": "mUSD",
+   "collateralAssetsUsd": 5.13,
+   "supplyAssetsUsd": 2.43,
+   "borrowAssetsUsd": 2.25
+  },
+  {
+   "loanAsset": "WETH",
+   "collateralAssetsUsd": 26243.11,
+   "supplyAssetsUsd": 24213.52,
+   "borrowAssetsUsd": 21705.83
+  },
+  {
+   "loanAsset": "tGBP",
+   "collateralAssetsUsd": 16384.92,
+   "supplyAssetsUsd": 7800.08,
+   "borrowAssetsUsd": 7097.94
+  },
+  {
+   "loanAsset": "WETH",
+   "collateralAssetsUsd": 56163128.92,
+   "supplyAssetsUsd": 58632602.82,
+   "borrowAssetsUsd": 51432951.83
+  },
+  {
+   "loanAsset": "USDC",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "wARS",
+   "collateralAssetsUsd": 0.0,
+   "supplyAssetsUsd": 1768.23,
+   "borrowAssetsUsd": 0.0
+  },
+  {
+   "loanAsset": "USDS",
+   "collateralAssetsUsd": 341030.88,
+   "supplyAssetsUsd": 171935.77,
+   "borrowAssetsUsd": 159818.17
+  },
+  {
+   "loanAsset": "USDC",
+   "collateralAssetsUsd": 51582097.23,
+   "supplyAssetsUsd": 27247726.48,
+   "borrowAssetsUsd": 24682901.33
+  },
+  {
+   "loanAsset": "USDR",
+   "collateralAssetsUsd": 40.79,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "wUSDM",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0.0,
+   "borrowAssetsUsd": 0.0
+  },
+  {
+   "loanAsset": "USD0",
+   "collateralAssetsUsd": 0.96,
+   "supplyAssetsUsd": 0.0,
+   "borrowAssetsUsd": 0.0
+  },
+  {
+   "loanAsset": "PYUSD",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0.0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "WBTC",
+   "collateralAssetsUsd": 24798.0,
+   "supplyAssetsUsd": 3476459.95,
+   "borrowAssetsUsd": 15993.43
+  },
+  {
+   "loanAsset": "tBTC",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "wBRL",
+   "collateralAssetsUsd": 0.08,
+   "supplyAssetsUsd": 17315.24,
+   "borrowAssetsUsd": 0.04
+  },
+  {
+   "loanAsset": "RLUSD",
+   "collateralAssetsUsd": 6568.73,
+   "supplyAssetsUsd": 437.45,
+   "borrowAssetsUsd": 413.03
+  },
+  {
+   "loanAsset": "sUSDS",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "JPYC",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "WBTC",
+   "collateralAssetsUsd": 0.12,
+   "supplyAssetsUsd": 0.36,
+   "borrowAssetsUsd": 0.07
+  },
+  {
+   "loanAsset": "USDQ",
+   "collateralAssetsUsd": 2.02,
+   "supplyAssetsUsd": 1.03,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "USDC",
+   "collateralAssetsUsd": 75318865.62,
+   "supplyAssetsUsd": 46676685.38,
+   "borrowAssetsUsd": 42289418.71
+  },
+  {
+   "loanAsset": "EURCV",
+   "collateralAssetsUsd": 23748842.83,
+   "supplyAssetsUsd": 13007811.51,
+   "borrowAssetsUsd": 11723460.81
+  },
+  {
+   "loanAsset": "AUSD",
+   "collateralAssetsUsd": 2.68,
+   "supplyAssetsUsd": 1.02,
+   "borrowAssetsUsd": 0.93
+  },
+  {
+   "loanAsset": "USDC",
+   "collateralAssetsUsd": 0.05,
+   "supplyAssetsUsd": 0.66,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "EURC",
+   "collateralAssetsUsd": 666227.74,
+   "supplyAssetsUsd": 262839.47,
+   "borrowAssetsUsd": 243424.17
+  },
+  {
+   "loanAsset": "USR",
+   "collateralAssetsUsd": 0.1,
+   "supplyAssetsUsd": 0.0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "USDC",
+   "collateralAssetsUsd": 390004.8,
+   "supplyAssetsUsd": 170740.39,
+   "borrowAssetsUsd": 156477.96
+  },
+  {
+   "loanAsset": "EURA",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0.55,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "USDT",
+   "collateralAssetsUsd": 8.93,
+   "supplyAssetsUsd": 30.85,
+   "borrowAssetsUsd": 0.0
+  },
+  {
+   "loanAsset": "USDT",
+   "collateralAssetsUsd": 3255813.53,
+   "supplyAssetsUsd": 1523715.16,
+   "borrowAssetsUsd": 1243689.86
+  },
+  {
+   "loanAsset": "eUSD",
+   "collateralAssetsUsd": 3007.53,
+   "supplyAssetsUsd": 2216.6,
+   "borrowAssetsUsd": 1342.82
+  },
+  {
+   "loanAsset": "EURC",
+   "collateralAssetsUsd": 6400.82,
+   "supplyAssetsUsd": 2858.69,
+   "borrowAssetsUsd": 2622.47
+  },
+  {
+   "loanAsset": "wM",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "AUSD",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "AUSD",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "DAI",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "wUSDM",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "USDA",
+   "collateralAssetsUsd": 11.24,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "wARS",
+   "collateralAssetsUsd": 1.92,
+   "supplyAssetsUsd": 0.89,
+   "borrowAssetsUsd": 0.6
+  },
+  {
+   "loanAsset": "USDS",
+   "collateralAssetsUsd": 2402.0,
+   "supplyAssetsUsd": 1.23,
+   "borrowAssetsUsd": 0.0
+  },
+  {
+   "loanAsset": "wARS",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "EURC",
+   "collateralAssetsUsd": 2.68,
+   "supplyAssetsUsd": 1.15,
+   "borrowAssetsUsd": 1.07
+  },
+  {
+   "loanAsset": "rUSD",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 1.18,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "WBTC",
+   "collateralAssetsUsd": 3.84,
+   "supplyAssetsUsd": 1.18,
+   "borrowAssetsUsd": 0.65
+  },
+  {
+   "loanAsset": "USDCV",
+   "collateralAssetsUsd": 1.41,
+   "supplyAssetsUsd": 1.03,
+   "borrowAssetsUsd": 0.92
+  },
+  {
+   "loanAsset": "WETH",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "tBTC",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "AUSD",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 1.0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "sUSDS",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "mUSD",
+   "collateralAssetsUsd": 2.62,
+   "supplyAssetsUsd": 1.22,
+   "borrowAssetsUsd": 1.12
+  },
+  {
+   "loanAsset": "PYUSD",
+   "collateralAssetsUsd": 194631.97,
+   "supplyAssetsUsd": 132966.81,
+   "borrowAssetsUsd": 112433.79
+  },
+  {
+   "loanAsset": "CANA",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0.0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "EURCV",
+   "collateralAssetsUsd": 2237493.26,
+   "supplyAssetsUsd": 1295798.51,
+   "borrowAssetsUsd": 1166718.94
+  },
+  {
+   "loanAsset": "USDA",
+   "collateralAssetsUsd": 0,
+   "supplyAssetsUsd": 0,
+   "borrowAssetsUsd": 0
+  },
+  {
+   "loanAsset": "WETH",
+   "collateralAssetsUsd": 6.07,
+   "supplyAssetsUsd": 3.11,
+   "borrowAssetsUsd": 2.67
+  },
+  {
+   "loanAsset": "RLUSD",
+   "collateralAssetsUsd": 2.61,
+   "supplyAssetsUsd": 2.63,
+   "borrowAssetsUsd": 0.93
+  }
+ ],
+ "retrievedAt": "1797783854"
+}
