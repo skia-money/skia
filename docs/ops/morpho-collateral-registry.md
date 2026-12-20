@@ -120,6 +120,18 @@ Full manifest lives in the snapshot's `verificationBatch.artifactPins` and in
 | **WETH** `0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2` | 45 collateral markets / $18,506,262.19; loan 99 / $90,231,187.92; tags [eth] | chain record + per-weth.json + loan-weth.json |
 | **USDC** `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` | 34 collateral markets / $19,213.96 (near-zero — published as measured); loan 782 markets, supply summed over the first page = $737.1M — VERIFIED LOWER BOUND (page-limited; a skip-probe hit a $101.97M market beyond page 1; the refresher paginates); tags [simple-permit, stablecoin] | chain record + per-usdc.json + loan-usdc.json (Circle issuer-page pin queued) |
 
+### First production refresh (PH0-2, 2026-12-20T19:22:57Z)
+
+Batch `tool-results/morpho-collateral-refresh/2026-12-20T19-22-57/` (block-pinned
+26673656; pins in the snapshot's `verificationBatch.artifactPins`). All six
+measurement sides COMPLETE — no page-limited flags. Headline delta vs the PH0-1
+seed manifest above (retained as the historical seed record): USDC loan-side
+tightened $737.1M → **$107,177,501,295.39 (~$107.2B)** (full 782-market paginated
+sum, closing the flagged lower bound); wstETH collateral $456,343,252.04; WETH loan
+$91,067,035.49. The WETH counterparty fact was corrected in the same batch:
+WETH9 wraps/unwraps ETH 1:1 on deposit/withdraw with no fee (the seed's
+"0.09% mint/burn spread" wording was wrong).
+
 ---
 
 ## 4. What may be cited externally (Lido / Morpho reviewers)

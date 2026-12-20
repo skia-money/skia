@@ -49,7 +49,7 @@ Skia is **not a stablecoin-only protocol**. Two lanes with different envelopes:
 
 - `GET /api/registry` — Capital State Registry (assets + routes, attested envelope, ETag revalidation)
 - `GET /api/registry/morpho-collateral` — Morpho collateral records (wstETH / WETH / USDC on Ethereum mainnet) with freshness SLO state and the attested definition on the wire
-- `GET /.well-known/layer-info` — chain matrix, settlement-network facts, signed builder message
+- `GET /api/layer-info` — chain matrix, settlement-network facts, signed builder message
 - MCP: `https://mcp.skia.money/mcp` — JSON-RPC 2.0 surface
 
 ## Uniswap Integration — Poros fallback on Unichain Sepolia
