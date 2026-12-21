@@ -5,10 +5,11 @@
 > secret and never enter this repo or any script. Do not paste this file into
 > public-facing docs before Gate A.
 >
-> Keys were generated and stored offline (12-word phrase + passphrase,
-> encrypted keystores) and checksum-verified at generation. Recorded here
-> 2026-12-21 as the SP-01 simulation inputs — the exact strings below are the
-> inputs, byte-for-byte.
+> Keys were generated and stored offline (encrypted keystores; recovery-
+> material specifics are held operator-side and are deliberately NOT
+> recorded in committed docs) and checksum-verified at generation. Recorded
+> here 2026-12-21 as the SP-01 simulation inputs — the exact strings below
+> are the inputs, byte-for-byte.
 
 ## Address book
 
@@ -53,7 +54,8 @@ mainnet network additionally requires explicit broadcast confirmation
 
 ## SP-06 custody status + the relayer float cap (plain language)
 
-Keys: DONE — offline generation, encrypted keystores, phrase + passphrase.
+Keys: DONE — offline generation, encrypted keystores; recovery-material
+specifics are held operator-side, not in committed docs.
 What remains in SP-06 is hardening/ceremony, plus one control worth spelling
 out, the **relayer float cap**:
 
@@ -90,5 +92,10 @@ bounds that blast radius:
 - **Gate B (execution)**: stays OFF. SP-03 slippage landed; SP-02 durable
   state, SP-04 ceiling/exposure limits, MG1-8 evidence, SP-08 independent
   review + real signature auth remain.
-- Wording: "contracts deployed", never "service live"; unaudited; caps in
-  force; no user funds.
+- Wording: "contracts deployed", never "service live"; caps in force; no user
+  funds. Audit disclosure (canonical home: docs/workstreams/contract-semantics-
+  decisions.md §4; used verbatim across the repo, the reference portal and
+  grant documentation): Skia derives components from previously audited
+  upstream implementations of AirSwap and eth-infinitism account abstraction.
+  Skia-specific modifications, their integration and the resulting deployed
+  system have not yet received an independent security audit.
