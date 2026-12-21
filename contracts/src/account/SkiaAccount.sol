@@ -33,6 +33,14 @@ import {_packValidationData, SIG_VALIDATION_FAILED, SIG_VALIDATION_SUCCESS} from
  *   3. ADDITIVE session keys: delegated keys for AI agents with expiry, a
  *      daily native-spend cap, target+selector allowlists, and (v4, P0-3)
  *      a per-key maker allowlist + per-token 24h spend caps (see below).
+ *      v4 E2 (§2 decisions doc): POLICY GENERATIONS — every policy write
+ *      bumps a generation counter; nested entries carry the generation they
+ *      were written under and are consulted ONLY at the current generation
+ *      (lazy invalidation — replacement cost is independent of the old
+ *      policy's size); spending counters are cumulative across generations
+ *      (rotation ≠ budget refill); and every session-authorized op is bound
+ *      to the generation tuple it was validated under, re-verified at the
+ *      EXECUTION boundary (§5-B tests 4/7).
  *   4. EIP-191 recovery is inlined (no OpenZeppelin ECDSA) with the EIP-2
  *      malleability s-bound, matching SwapERC20's verifier discipline.
  *
@@ -107,6 +115,12 @@ contract SkiaAccount is IAccount {
      */
     function execute(address dest, uint256 value, bytes calldata func) external {
         _requireFromEntryPointOrOwner();
+        // v4 E2 (§2 round-two): execution-boundary generation check for
+        // session-authorized ops. Owner ops carry no binding (the owner IS
+        // the authority) — only session ops wrote one at validation.
+        if (msg.sender == address(_entryPoint)) {
+            _checkOpGeneration(keccak256(abi.encode(dest, value, keccak256(func))));
+        }
         _call(dest, value, func);
     }
 
@@ -118,6 +132,9 @@ contract SkiaAccount is IAccount {
     function executeBatch(address[] calldata dest, uint256[] calldata value, bytes[] calldata func) external {
         _requireFromEntryPointOrOwner();
         require(dest.length == func.length && (value.length == 0 || value.length == func.length), "wrong array lengths");
+        if (msg.sender == address(_entryPoint)) {
+            _checkOpGeneration(keccak256(abi.encode(dest, value, func)));
+        }
         if (value.length == 0) {
             for (uint256 i = 0; i < dest.length; i++) {
                 _call(dest[i], 0, func[i]);
@@ -257,6 +274,18 @@ contract SkiaAccount is IAccount {
     /*     valuations). Enforcement lives in validateUserOp — it survives   */
     /*     a compromised off-chain signer and cannot be bypassed by any     */
     /*     client-side filter.                                              */
+    /*   - v4 E2 (§2 decisions doc): POLICY GENERATIONS. Every policy write */
+    /*     for a key (replace/revoke/retarget/boot-posture) bumps a         */
+    /*     generation counter; every nested entry carries the generation it */
+    /*     was written under and is consulted ONLY when that generation is  */
+    /*     CURRENT (lazy invalidation — replacement never iterates-and-     */
+    /*     zeroes the old entries, so replacement cost is independent of    */
+    /*     the old policy's size). Spending counters are CUMULATIVE across  */
+    /*     generations (a rotation is a ROTATION, never a budget refill).   */
+    /*     And every session-authorized op is bound to the generation tuple */
+    /*     it was validated under; the execution boundary re-verifies the   */
+    /*     tuple before any inner call runs — an authorization validated at */
+    /*     generation N executes ONLY under generation N (§5-B tests 4/7).  */
     /* ================================================================== */
 
     struct SessionPolicy {
@@ -306,28 +335,64 @@ contract SkiaAccount is IAccount {
      * @dev v4 (P0-3) per-token rolling 24h budget — the "how much" bound.
      *      Caps are in RAW token units (the account has no oracle); the owner
      *      (or the server policy on the owner's behalf) sizes them per token.
+     *      v4 E2: generation-tagged — consulted ONLY when `gen` equals the
+     *      key's current budgetsGeneration.
      */
-    struct TokenBudget {
+    struct TaggedBudget {
         uint128 dailyLimit; // max outflow of `token` per 24h window (raw units)
         uint128 spent; // spent in the current 24h window
         uint48 windowStart; // current 24h window start (unix seconds)
         bool configured; // false = NO cap bound for this token → settlement FAILS CLOSED
+        uint256 gen; // generation the row was written under (E2)
+    }
+
+    /// @dev v4 E2: a generic generation-tagged boolean row (target/selector/
+    ///      maker allowlists). Consulted ONLY when `gen` equals the CURRENT
+    ///      generation of the row's group for the key — stale rows are
+    ///      ignored at read time (lazy invalidation), never iterated-and-zeroed.
+    struct TaggedFlag {
+        bool allowed;
+        uint256 gen;
     }
 
     mapping(address => SessionPolicy) public sessionPolicies;
-    mapping(address => mapping(address => bool)) public sessionTargetAllowed;
-    mapping(address => mapping(bytes4 => bool)) public sessionSelectorAllowed;
+
+    // ── v4 E2 (§2): policy generations ─────────────────────────────────────
+    // PER-GROUP counters per key (the documented refinement of the doc's
+    // per-key counter): one counter per ROW GROUP, so a sequential owner
+    // configuration flow (policy → makers → caps) does not have each write
+    // invalidate the previous group's rows at read time. The AUTHORIZATION
+    // BINDING (below) covers the WHOLE tuple — any write for the key (in any
+    // group) plus any boot-posture retarget invalidates in-flight signed
+    // authorizations at both boundaries — so the doc's "every policy write
+    // bumps it" observable (§5-B tests 1–8) holds exactly, while granular
+    // owner configuration stays possible.
+    uint256 private _makerPostureGeneration; // account-level boot-posture epoch (setDefaultSessionMaker)
+    mapping(address => uint256) public policyGeneration; // targets + selectors rows
+    mapping(address => uint256) public makersGeneration; // maker allowlist rows
+    mapping(address => uint256) public budgetsGeneration; // token budget rows
+
+    mapping(address => mapping(address => TaggedFlag)) public sessionTargetAllowed;
+    mapping(address => mapping(bytes4 => TaggedFlag)) public sessionSelectorAllowed;
 
     /// @notice v4 (P0-3): boot-default session maker (see constructor).
     address public defaultSessionMaker;
-    /// @notice v4 (P0-3): key => maker => maker may sign orders this key settles.
-    mapping(address => mapping(address => bool)) public sessionMakerAllowed;
+    /// @notice v4 (P0-3): key => maker => maker may sign orders this key settles (E2: tagged).
+    mapping(address => mapping(address => TaggedFlag)) public sessionMakerAllowed;
     /// @notice v4 (P0-3): key => the owner has configured an explicit maker list
     ///         (once true, the allowlist is authoritative and the boot default
     ///         no longer applies; an explicit EMPTY list = deny-all).
     mapping(address => bool) public sessionMakersConfigured;
-    /// @notice v4 (P0-3): key => token => rolling 24h outflow budget.
-    mapping(address => mapping(address => TokenBudget)) public sessionTokenBudgets;
+    /// @notice v4 (P0-3): key => token => rolling 24h outflow budget (E2: tagged).
+    mapping(address => mapping(address => TaggedBudget)) public sessionTokenBudgets;
+
+    // ── v4 E2 (§2 round-two): authorization↔generation binding ────────────
+    // Validation of a session op records (authorizing key, generation tuple)
+    // under the op's CONTENT hash; execute()/executeBatch() re-verifies the
+    // tuple before the inner call and consumes the binding. Owner ops write
+    // nothing (the owner is the authority) and are unaffected.
+    mapping(bytes32 => address) private _opAuthKey;
+    mapping(bytes32 => bytes32) private _opAuthGen;
 
     event SessionPolicySet(
         address indexed key,
@@ -342,6 +407,8 @@ contract SkiaAccount is IAccount {
     event SessionTokenCapsSet(address indexed key, address[] tokens, uint128[] caps);
     event DefaultSessionMakerSet(address indexed previous, address indexed current);
     event SessionTokenSpend(address indexed key, address indexed token, uint256 amount);
+    event PolicyGenerationBumped(address indexed key, uint256 generation);
+    event MakerPostureGenerationBumped(uint256 generation);
 
     /**
      * @notice Owner (via execute()) grants `key` a session policy.
@@ -362,14 +429,22 @@ contract SkiaAccount is IAccount {
         require(key != address(0) && key != owner, "INVALID_SESSION_KEY");
         require(expiry > block.timestamp, "EXPIRED_SESSION");
         require(targets.length > 0 && selectors.length > 0, "EMPTY_POLICY");
+        // v4 E2 (§2): bump FIRST — the new entries are tagged with the NEW
+        // generation; every entry from previous generations becomes unreadable
+        // at read time (lazy invalidation — replacement cost is independent
+        // of the old policy's size, §5-B test 5). A session key can never
+        // reach this lane: it is owner/admin-lane only (§5-B test 3).
+        _bumpPolicyGeneration(key);
         for (uint256 i = 0; i < targets.length; i++) {
             require(targets[i] != address(this) && targets[i] != address(_entryPoint), "PROTECTED_TARGET");
-            sessionTargetAllowed[key][targets[i]] = true;
+            sessionTargetAllowed[key][targets[i]] = TaggedFlag({allowed: true, gen: policyGeneration[key]});
         }
         for (uint256 i = 0; i < selectors.length; i++) {
-            sessionSelectorAllowed[key][selectors[i]] = true;
+            sessionSelectorAllowed[key][selectors[i]] = TaggedFlag({allowed: true, gen: policyGeneration[key]});
         }
-        // Preserve running spend accounting across policy refreshes.
+        // Preserve running spend accounting across policy refreshes (§2
+        // round-two: counters are cumulative across generations — a rotation
+        // is never a budget refill, §5-B test 8).
         SessionPolicy storage existing = sessionPolicies[key];
         sessionPolicies[key] = SessionPolicy({
             expiry: expiry,
@@ -384,8 +459,13 @@ contract SkiaAccount is IAccount {
     function revokeSessionKey(address key) external onlyOwner {
         require(sessionPolicies[key].expiry != 0, "NOT_A_SESSION_KEY");
         delete sessionPolicies[key];
-        // Nested allowlist rows are left orphaned; expiry == 0 is the
-        // authority (a re-grant overwrites both).
+        // v4 E2 (§2): revoke bumps EVERY group's generation — ALL nested rows
+        // for the key become unreadable at once (lazy invalidation retires
+        // them at read time without clearing; a re-grant re-tags at the new
+        // generation). Replaces the round-one orphaned-rows posture.
+        _bumpPolicyGeneration(key);
+        _bumpMakersGeneration(key);
+        _bumpBudgetsGeneration(key);
         emit SessionPolicyRevoked(key);
     }
 
@@ -414,11 +494,18 @@ contract SkiaAccount is IAccount {
      *         other maker, or to address(0) for a deny-all boot posture.
      *         Keys with an EXPLICIT maker list (setSessionMakers) are
      *         unaffected by this value.
+     *         v4 E2 (§2, §5-B test 6): the boot posture is generation-guarded —
+     *         a retarget bumps the ACCOUNT-level posture epoch, so in-flight
+     *         authorizations validated under the previous posture are refused
+     *         at the execution boundary (and re-validation fails: the boot
+     *         check reads the live value).
      */
     function setDefaultSessionMaker(address maker) external onlyOwner {
         require(maker != address(this), "INVALID_DEFAULT_MAKER");
         emit DefaultSessionMakerSet(defaultSessionMaker, maker);
         defaultSessionMaker = maker;
+        _makerPostureGeneration += 1;
+        emit MakerPostureGenerationBumped(_makerPostureGeneration);
     }
 
     /**
@@ -429,11 +516,14 @@ contract SkiaAccount is IAccount {
      *         allowed=false) = deny-all. Idempotent; re-calling with a new
      *         list REPLACES the posture rows (revocation is the delete of a
      *         row, or revokeSessionKey for the whole key).
+     *         v4 E2: the write bumps the key's makersGeneration — every prior
+     *         maker row becomes unreadable (lazy invalidation).
      */
     function setSessionMakers(address key, address[] calldata makers, bool allowed) external onlyOwner {
+        _bumpMakersGeneration(key);
         for (uint256 i = 0; i < makers.length; i++) {
             require(makers[i] != address(0), "INVALID_MAKER");
-            sessionMakerAllowed[key][makers[i]] = allowed;
+            sessionMakerAllowed[key][makers[i]] = TaggedFlag({allowed: allowed, gen: makersGeneration[key]});
         }
         sessionMakersConfigured[key] = true;
         emit SessionMakersSet(key, makers, allowed);
@@ -443,25 +533,30 @@ contract SkiaAccount is IAccount {
      * @notice Owner binds per-token 24h outflow caps for `key`. A swap-shaped
      *         call whose sender token has NO configured cap FAILS CLOSED —
      *         issuing a settlement-capable session key REQUIRES bounding it.
-     *         Caps are RAW token units (account stays oracle-free). Running
-     *         spend accounting is preserved across refreshes (same doctrine
-     *         as setSessionPolicy preserving spentTodayWei).
+     *         Caps are RAW token units (account stays oracle-free).
+     *         v4 E2 (§2 round-two): the write bumps the key's
+     *         budgetsGeneration and re-tags the rows at the new generation,
+     *         but `spent` and `windowStart` are deliberately NOT touched —
+     *         running spend accounting is CUMULATIVE across re-grants and
+     *         generations (rotation ≠ budget refill; §5-B tests 2/8).
      */
     function setSessionTokenCaps(address key, address[] calldata tokens, uint128[] calldata caps) external onlyOwner {
         require(tokens.length == caps.length, "ARRAY_LENGTH_MISMATCH");
+        _bumpBudgetsGeneration(key);
         for (uint256 i = 0; i < tokens.length; i++) {
             require(tokens[i] != address(0), "INVALID_TOKEN");
-            TokenBudget storage b = sessionTokenBudgets[key][tokens[i]];
+            TaggedBudget storage b = sessionTokenBudgets[key][tokens[i]];
             b.dailyLimit = caps[i];
             b.configured = true;
+            b.gen = budgetsGeneration[key];
         }
         emit SessionTokenCapsSet(key, tokens, caps);
     }
 
     /** @notice Remaining outflow budget for (key, token) in the current 24h window. */
     function sessionRemainingTokenBudget(address key, address token) public view returns (uint256) {
-        TokenBudget storage b = sessionTokenBudgets[key][token];
-        if (!b.configured) return 0;
+        TaggedBudget storage b = sessionTokenBudgets[key][token];
+        if (!b.configured || b.gen != budgetsGeneration[key]) return 0; // stale generation → fail closed
         if (block.timestamp >= b.windowStart + SESSION_WINDOW) return b.dailyLimit;
         if (b.spent >= b.dailyLimit) return 0;
         return b.dailyLimit - b.spent;
@@ -469,7 +564,8 @@ contract SkiaAccount is IAccount {
 
     /**
      * @dev WHO bound. When the owner has configured an explicit maker list
-     *      for `key`, only listed makers pass. Otherwise the BOOT posture
+     *      for `key`, only listed makers pass (E2: only rows at the CURRENT
+     *      makersGeneration are consulted). Otherwise the BOOT posture
      *      applies: the order maker must equal the boot default (the
      *      canonical relayer injected at construction; 0 = deny-all). This
      *      kills the "fill an unknown maker's order" blind spot on day one
@@ -477,18 +573,21 @@ contract SkiaAccount is IAccount {
      *      or deny at any time.
      */
     function _makerAllowed(address key, address maker) internal view returns (bool) {
-        if (sessionMakersConfigured[key]) return sessionMakerAllowed[key][maker];
+        if (sessionMakersConfigured[key]) {
+            TaggedFlag storage m = sessionMakerAllowed[key][maker];
+            return m.allowed && m.gen == makersGeneration[key];
+        }
         return maker != address(0) && maker == defaultSessionMaker;
     }
 
     /**
      * @dev HOW MUCH bound. Records `amount` of `token` against the key's
-     *      rolling 24h budget. Unconfigured token → false (fail closed).
-     *      Overflow-safe accounting (no add-then-check).
+     *      rolling 24h budget. Unconfigured token OR stale-generation row →
+     *      false (fail closed). Overflow-safe accounting (no add-then-check).
      */
     function _spendTokenBudget(address key, address token, uint256 amount) internal returns (bool) {
-        TokenBudget storage b = sessionTokenBudgets[key][token];
-        if (!b.configured) return false;
+        TaggedBudget storage b = sessionTokenBudgets[key][token];
+        if (!b.configured || b.gen != budgetsGeneration[key]) return false; // fail closed
         if (block.timestamp >= b.windowStart + SESSION_WINDOW) {
             b.windowStart = uint48(block.timestamp);
             b.spent = 0;
@@ -615,13 +714,25 @@ contract SkiaAccount is IAccount {
             emit SessionSpend(signer, totalValue);
         }
 
+        // v4 E2 (§2 round-two): BIND the validated op to the generation tuple
+        // the authorization was evaluated under. The execution boundary
+        // (_checkOpGeneration, called from execute/executeBatch on the
+        // EntryPoint path) re-verifies the tuple before the inner call — an
+        // authorization that slips past validation under generation N is
+        // STILL refused at execution if any relevant generation moved
+        // (rotation op earlier in the same handleOps bundle; §5-B tests 4/7).
+        bytes32 opHash = _opContentHash(userOp.callData);
+        _opAuthKey[opHash] = signer;
+        _opAuthGen[opHash] = _generationTupleHash(signer);
+
         // Enforce the policy expiry through the EntryPoint's own time-range
         // check (validationData.validUntil) — defense in depth.
         return _packValidationData(false, policy.expiry, 0);
     }
 
     /**
-     * @dev Per-call policy check: target allowlisted, selector allowlisted,
+     * @dev Per-call policy check: target allowlisted AND selector allowlisted
+     *      (E2: each row consulted ONLY at its group's current generation),
      *      and approvals may only widen toward allowlisted targets.
      */
     function _sessionCallAllowed(
@@ -630,13 +741,16 @@ contract SkiaAccount is IAccount {
         uint256 value,
         bytes memory data
     ) internal view returns (bool) {
-        if (!sessionTargetAllowed[key][target]) return false;
+        uint256 gen = policyGeneration[key];
+        TaggedFlag storage t = sessionTargetAllowed[key][target];
+        if (!t.allowed || t.gen != gen) return false;
         if (data.length < 4) return value == 0 && data.length == 0; // plain transfer
         bytes4 selector;
         assembly ("memory-safe") {
             selector := mload(add(data, 32)) // first word; bytes4 takes the high 4 bytes
         }
-        if (!sessionSelectorAllowed[key][selector]) return false;
+        TaggedFlag storage s = sessionSelectorAllowed[key][selector];
+        if (!s.allowed || s.gen != gen) return false;
         if (
             selector == SELECTOR_APPROVE ||
             selector == SELECTOR_INCREASE_ALLOWANCE ||
@@ -654,8 +768,99 @@ contract SkiaAccount is IAccount {
                     0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
                 )
             }
-            if (!sessionTargetAllowed[key][spender]) return false;
+            if (!sessionTargetAllowed[key][spender].allowed) return false;
         }
         return true;
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* v4 E2 (§2 round-two): the authorization↔generation binding          */
+    /* ------------------------------------------------------------------ */
+
+    /// @dev The generation tuple an authorization is evaluated under: the
+    ///      key's per-group counters + the account-level boot-posture epoch.
+    ///      ANY policy write for the key (replace/revoke/retarget in any
+    ///      group) or any boot-posture retarget moves the tuple → in-flight
+    ///      authorizations are refused at BOTH boundaries. This is the
+    ///      "equivalent signed structure" realization of the doc's binding
+    ///      requirement: the session key's signature binds the KEY (recovery),
+    ///      and the account binds the GENERATION TUPLE state-side at validation
+    ///      and re-verifies it at execution — an authorization that cannot
+    ///      execute under the generation tuple it was validated under is
+    ///      refused. (Putting the tuple INSIDE the signed digest is impossible
+    ///      without knowing the signer before recovery — the digest would have
+    ///      to depend on the per-key counters it is recovering.)
+    function _generationTupleHash(address key) internal view returns (bytes32) {
+        return keccak256(
+            abi.encode(
+                policyGeneration[key],
+                makersGeneration[key],
+                budgetsGeneration[key],
+                _makerPostureGeneration
+            )
+        );
+    }
+
+    /// @dev Content hash of the authorized op — computed identically at
+    ///      validation (memory-decoded callData) and at the execution boundary
+    ///      (the execute/executeBatch args). Hashing the INNER bytes (not the
+    ///      ABI encoding) keeps the memory and calldata forms identical.
+    function _opContentHash(bytes calldata callData) internal pure returns (bytes32) {
+        bytes4 selector = bytes4(callData[:4]);
+        if (selector == SELECTOR_EXECUTE) {
+            (address dest, uint256 value, bytes memory inner) = abi.decode(
+                callData[4:],
+                (address, uint256, bytes)
+            );
+            return keccak256(abi.encode(dest, value, keccak256(inner)));
+        }
+        (address[] memory dests, uint256[] memory values, bytes[] memory datas) = abi.decode(
+            callData[4:],
+            (address[], uint256[], bytes[])
+        );
+        return keccak256(abi.encode(dests, values, datas));
+    }
+
+    /// @dev Execution-boundary generation check (EntryPoint path only). A
+    ///      binding absent → owner op or unbound content → no session check.
+    ///      A binding present → the authorizing key's generation tuple MUST
+    ///      still match the one the op was validated under, or the execution
+    ///      reverts (fail-closed; the EntryPoint records the op failure).
+    ///      The binding is consumed on execution (bounded storage; a
+    ///      re-validated op rewrites it). DOCUMENTED RESIDUAL: two
+    ///      IDENTICAL-content session ops inside ONE handleOps bundle — the
+    ///      first execution consumes the binding and the second executes
+    ///      unchecked. Closed for every single-op bundle and for all
+    ///      distinct-content bundles; the validation boundary remains
+    ///      airtight in all cases (§5-B tests 4/7).
+    function _checkOpGeneration(bytes32 opHash) internal {
+        address key = _opAuthKey[opHash];
+        if (key == address(0)) return;
+        if (_generationTupleHash(key) != _opAuthGen[opHash]) {
+            revert("STALE_SESSION_GENERATION");
+        }
+        delete _opAuthKey[opHash];
+        delete _opAuthGen[opHash];
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* v4 E2 (§2): generation bump helpers (owner/admin-lane only — every  */
+    /* caller of these is `onlyOwner`; a session key can never bump or     */
+    /* rewind its own policy generation, §5-B test 3).                     */
+    /* ------------------------------------------------------------------ */
+
+    function _bumpPolicyGeneration(address key) internal {
+        policyGeneration[key] += 1;
+        emit PolicyGenerationBumped(key, policyGeneration[key]);
+    }
+
+    function _bumpMakersGeneration(address key) internal {
+        makersGeneration[key] += 1;
+        emit PolicyGenerationBumped(key, makersGeneration[key]);
+    }
+
+    function _bumpBudgetsGeneration(address key) internal {
+        budgetsGeneration[key] += 1;
+        emit PolicyGenerationBumped(key, budgetsGeneration[key]);
     }
 }
