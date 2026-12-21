@@ -11,7 +11,7 @@
     "deployer": {
       "address": "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4",
       "role": "SkiaFactory owner (ctor arg — enters factory initCode)",
-      "keyCustody": "offline; 12-word phrase + passphrase; encrypted keystore; key never enters scripts"
+      "keyCustody": "offline; encrypted keystore; recovery-material specifics held operator-side (not recorded here); key never enters scripts"
     },
     "treasury": {
       "address": "0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4",
@@ -177,7 +177,7 @@
     "MockUSDC / MockDAI excluded (testnet-only faucet mocks). The deploy script's contractSpecs() currently deploys mocks unconditionally — add a network-scoped spec filter before the 130 broadcast (SP-07 item).",
     "Universal proxy presence on 130 is an SP-07 probe item; if absent, the deploy script funds the one-time signer and broadcasts the canonical pre-signed tx.",
     "SP-07 remains the chain-130 config gate: RPC choice (Pocket vs native), real USDC/WETH pins, parity probe, NETWORKS entry.",
-    "Wording discipline: 'contracts deployed', never 'service live'; unaudited; caps in force; no user funds. Execution lane stays gated behind Gate B (SP-03 landed; SP-02 durable state, SP-04, MG1-8, SP-08, real signature auth outstanding).",
+    "Wording discipline: 'contracts deployed', never 'service live'; forked from audited upstream (AirSwap SwapERC20 v4; eth-infinitism account-abstraction v0.7) while Skia's additive sections (session keys, sponsorship telemetry, policy hook) are unaudited; caps in force; no user funds. Execution lane stays gated behind Gate B (SP-03 landed; SP-02 durable state, SP-04, MG1-8, SP-08, real signature auth outstanding).",
     "inputCommitment = keccak256 of the topology argument set — pin this alongside the predicted set; the same commitment must reproduce the same addresses."
   ]
 }
