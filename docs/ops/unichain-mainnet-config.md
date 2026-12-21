@@ -1,6 +1,6 @@
 # Unichain mainnet (chain 130) — venue config, the RPC call, and the SP-07 verification record
 
-Date: 2026-12-20. Status: SP-07 config PRE-REGISTRATION landed (config + probe + this record); the parity probe is the acceptance gate. Owner: z.ai build, operator approval pending. This file is the honest record of what is wired (config-as-data) and what is deliberately not (anything that can touch 130).
+Date: 2026-12-20 (acceptance-gate run 2026-12-21). Status: SP-07 config PRE-REGISTRATION landed (config + probe + this record); the parity run is EXECUTED and VERIFIED (§10) — the acceptance gate is SATISFIED. Registration remains a separate reviewed commit. Owner: z.ai build, operator approval pending. This file is the honest record of what is wired (config-as-data) and what is deliberately not (anything that can touch 130).
 
 ## 1. What SP-07 is
 
@@ -30,7 +30,7 @@ Reads and submission are different jobs (Copilot's architecture, adopted): reads
 | USDC (Circle) | `0x31d0220469e10c4E71834a79b1f276d740d3768F` | `0x078d782b760474a361dda0af3839290b0ef57ad6` |
 | WETH | `0x4200000000000000000000000000000000000006` | `0x4200000000000000000000000000000000000006` (unchanged — OP-stack predeploy) |
 
-THE RULE THE TABLE NAMES (Qwen, 2026-12-20): the WHOLE venue set changes at the cutover, not just the router — Copilot's "SwapRouter02 differs" understated it. "Never carry testnet addresses to mainnet" applies to the FULL set. Sources: Uniswap docs repo (`content/protocols/v3/deployments/v3-unichain-deployments.mdx`, `content/unichain/technical-information/contract-addresses.mdx`); the four Copilot pins verified by the Qwen red-team pass, which supplied the USDC pin Copilot left unverified. Every pin is verified on-chain by the probe (P3/P5/P6/P7) before anything rides it. Addresses are stored in the exact casing delivered by the review chain; the probe prints the EIP-55 forms and pins runtime codehashes — casing never changes an address.
+THE RULE THE TABLE NAMES (Qwen, 2026-12-20): the WHOLE venue set changes at the cutover, not just the router — Copilot's "SwapRouter02 differs" understated it. "Never carry testnet addresses to mainnet" applies to the FULL set. Sources: Uniswap docs repo (`content/protocols/v3/deployments/v3-unichain-deployments.mdx`, `content/unichain/technical-information/contract-addresses.mdx`); the four Copilot pins verified by the Qwen red-team pass, which supplied the USDC pin Copilot left unverified. Every pin is verified on-chain by the probe (P3/P5/P6/P7) before anything rides it. Addresses were stored in the exact casing delivered by the review chain; after the verified run (§10) the pins were promoted to their EIP-55 forms — the probe's own output, casing never changes an address.
 
 ## 4. Consistency policy (binding on every provider, landed or future)
 
@@ -61,7 +61,7 @@ bun scripts/sp07-mainnet-parity.ts [--samples 20] [--interval-ms 1000] [--quote-
 
 - READ-ONLY (`eth_chainId`, `eth_blockNumber`, `eth_getBlockByNumber`, `eth_getCode`, `eth_getStorageAt`, `eth_call`). No private keys touched, nothing broadcast, no writes outside `tool-results/`. Safe on the operator Mac.
 - Exit 0 = VERIFIED (verified absences — e.g. a zero-liquidity tier — are records, not failures); 1 = FAILED or UNKNOWN (evidence is STILL WRITTEN — the failure IS the record); 2 = usage error.
-- Evidence: `tool-results/sp07-mainnet-parity/parity-<epoch>.json` + `SHA256SUMS`. The artifact carries the config snapshot, the pre-probe operator evidence, and every phase row.
+- Evidence: `tool-results/sp07-mainnet-parity/parity-<epoch>.json` + `SHA256SUMS`. The artifact carries the config snapshot, the pre-probe operator evidence, and every phase row. Multiple entries accumulate — each run is an independent sample.
 
 ## 8. Pre-probe operator evidence (2026-12-20, Pete's terminal)
 
@@ -78,3 +78,45 @@ bun scripts/sp07-mainnet-parity.ts [--samples 20] [--interval-ms 1000] [--quote-
 5. Broadcast + explorer verify → `deployments/unichain-mainnet.json` with keccak pins.
 
 Wordings stay honest throughout: "contracts deployed", never "service live"; unaudited; caps; no user funds until Gate B clears its blockers.
+
+## 10. Verification run — the acceptance gate SATISFIED (2026-12-21)
+
+Executed from the z.ai delivery sandbox (read-only, no keys, no broadcast — same posture as the operator-Mac run; a second independent sample there is welcome, the evidence batch supports multiple entries):
+
+```
+bun scripts/sp07-mainnet-parity.ts --samples 20 --interval-ms 1000 --quote-amount-in 1000000
+```
+
+- Captured 2026-12-21T01:41:43.531Z; anchor block **67068943** (min(head) − 2, readable on BOTH providers); **exit 0, verdict VERIFIED**.
+- Evidence: `tool-results/sp07-mainnet-parity/parity-1797817339526.json` (sha256 `53e2ff0bdb957305ee923f904bc28e86a861fb603fc6e41cfd8f47a8d1247f8e`, in `SHA256SUMS`).
+- **P1** chain identity: 130 on BOTH endpoints.
+- **P2** head consistency: heads IDENTICAL at both samples (Pocket 67068945 / native 67068945, Δ0; Δ0 again ~2s later); the BLOCK HASH at the common height matched BOTH times (`0x060e77ce9f0a049f4c7f764083bd451b0306f2cfd62a743bf4f8abd96603a116`). Pocket and native are observationally consistent at the same heights — the operator's 21-block sequential delta was sequencing, exactly as read.
+- **P3** runtime code parity (keccak256 of runtime code, EQUAL across providers at the anchor; code HASHES pinned, bytecode never pasted):
+
+| Pin | EIP-55 form | Bytes | Runtime codehash |
+|---|---|---|---|
+| Factory | `0x1F98400000000000000000000000000000000003` | 24535 | `0x8f8409fa29820f69dfd4336632637217348bb38993c4e69fa5a3a68216af4793` |
+| QuoterV2 | `0x385A5cf5F83e99f7BB2852b6A19C3538b9FA7658` | 8273 | `0x423a86159e6e69520de88b27fe63ef8b910a1711ea6e3e148e9b85227a14ecc6` |
+| SwapRouter02 | `0x73855d06DE49d0fe4A9c42636Ba96c62da12FF9C` | 24497 | `0xf0592e2665871b07b43adf09c56c4f651cff6cc04a410d1ecfc426faa4f1a178` |
+| USDC | `0x078D782b760474a361dDA0AF3839290b0EF57AD6` | 1798 | `0xc2059a483ceeca165dfcc9727922e7c8c7b99710e84eca06cf765c235b133893` |
+| WETH | `0x4200000000000000000000000000000000000006` | 2865 | `0xd0f1614c5dacfbd34f1c6f500f397009e4c9a8bfd4e02db353edb2253d9a8012` |
+
+- **P4** proxy presence — the measured FACT corrects the expectation: NO EIP-1967 implementation/beacon/admin value and NO EIP-1167 pattern on ANY of the five pins, INCLUDING USDC. The Unichain-mainnet USDC at the pinned address is self-standing runtime code (1798 B) — not a proxy at the standard slots. The probe's "USDC is expected to be a (FiatToken) proxy" note was the expectation; the record keeps the measurement. Upgrade-capability therefore cannot be assumed for ANY pin — treat every address as the immutable unit the codehash pins.
+- **P5** on-chain identity (read FROM the contracts, at the anchor): USDC = "USDC" / 6 / "USDC"; WETH = "WETH" / 18 / "Wrapped Ether" — both match the pins exactly (the runtime half of the mock-spec filter).
+- **P6** pools + liquidity — ALL FOUR TIERS LIQUID at the anchor (the venue-liquidity precondition holds on 130); token0/token1/fee identity matched on every pool:
+
+| Tier | Pool | liquidity() |
+|---|---|---|
+| 1 bps | `0x52393e963583683a75CfF607792410bd48aA02d0` | 390,803,330,017 |
+| 5 bps | `0x65081CB48d74A32e9CCfED75164b8c09972DBcF1` | 162,171,600,657,539 |
+| 30 bps | `0x8927058918e3CFf6F55EfE45A58db1be1F069E49` | 44,121,132,137,627,313 |
+| 100 bps | `0xFF9722Cb0712261A7F02A451dd178De10234Ad0c` | 248,598,690,641 |
+
+- **P7** quote parity: `quoteExactInputSingle` 1,000,000 USDC-raw → WETH through the 30 bps pool at the SAME anchor block on BOTH endpoints — `657801595302471` raw out on BOTH, `sqrtPriceX96After` identical too (`2035069941741333145153009034029171`). Cross-provider state parity at one block — the S-1 spike standard, held.
+- **P8** cadence inputs (PROPOSED-anchor INPUTS ONLY — this run pins nothing, the C4 discipline): 20 samples / 20 s window, heads 67068960 → 67068977 (17 blocks observed), **51.018 blocks/min, mean 1.176 s/block, no backward head**. Consistent with the ~1s cadence class (13,000-series chains measure 59.991 blocks/min on 1301); the re-pin commit (§9 step 1) states the derivation and the settled-head posture explicitly — the flashblocks caveat rides along until it does.
+
+### What this opens
+
+The §9 path, in order: the measured cadence re-pin (P8 inputs above) → SP-01 (still open, independent) → the cutover commit (ChainId + `CHAIN_CONFIGS` registration + the `listingStatus` guard) → SLA submission provider → broadcast. Nothing in this run changes the pre-registration posture: the config is still NOT registered, still NOT executable, still NOT submittable.
+
+Post-run config promotion (separate commit, same branch): the five pins now carry their EIP-55 checksummed forms — the exact addresses, promoted from the probe's own P3 output. Casing never changes an address; the citation strings keep the delivered casing (they quote the docs pages).
