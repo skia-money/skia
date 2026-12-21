@@ -35,6 +35,7 @@
     "ops:chaos": "bun tool-results/chaos-suite.ts",
     "poros:cadence": "bun scripts/poros-cadence.ts",
     "poros:desk-battery": "bun scripts/poros-desk-battery.ts",
+    "poros:min-out-regression": "bun scripts/poros-min-out-regression.ts",
     "conformance": "bun tool-results/conformance.ts",
     "lint:tld": "bun scripts/lint-tld.ts"
   },

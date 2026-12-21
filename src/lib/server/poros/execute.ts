@@ -64,6 +64,17 @@
  *     desk tolerance, so the 500 constant is the env's own validation cap,
  *     never a caller-reachable loosening window; out-of-range values are
  *     refused, never clamped.
+ *   - SP-03 edge (PR #19 review): the floor is INTEGER division, so a dust
+ *     pinned output (1 raw unit at any bps > 0) floors the DERIVED
+ *     amountOutMinimum to ZERO — silently re-opening the any-fill-price
+ *     blocker the gate exists to close. The derived minimum is
+ *     positivity-checked AFTER the gate stack and BEFORE the idempotency
+ *     claim (a refused request burns no key): minimum 0 refuses
+ *     QUOTE_NOT_EXECUTABLE with a re-quote remedy — precisely (round-two
+ *     correction): every tolerance ABOVE 0 bps floors a one-raw-unit
+ *     output to zero; ONLY exactly 0 bps preserves the minimum (it stays
+ *     the pinned unit itself) — the tightest possible tolerance, not a
+ *     remedy for the dust magnitude.
  *   - SP-03b replay discipline (Gemini post-merge audit, condition 2): a
  *     replay is answered from the STORED row and never re-gated
  *     (AC-F304-c), so a re-presented slippageBps override — even a
@@ -92,6 +103,7 @@ import {
   venueExecutionConfig,
   venuePublicClient,
 } from "@/lib/server/poros/uniswap-v3";
+import { minOutFromPinned } from "@/lib/server/poros/min-out";
 import { porosTokenDecimals } from "@/lib/server/poros/router";
 import { fromBaseUnits, isValidDecimalAmount, toBaseUnits, truncateToDecimals } from "@/lib/server/quote-math";
 import type { ChainId } from "@/lib/wallet-types";
@@ -158,6 +170,11 @@ function degradedCeilingUnits(decimals: number): bigint {
  *  deterministic round-down — no tolerance, no float on the authorization
  *  path (the SP-05 law).
  *
+ *  PR #19 review edge: that round-down can land on 0 for a DUST pinned
+ *  output (1 raw unit at any bps > 0) — the pinned value alone being
+ *  positive is not enough; a DERIVED zero minimum is refused fail-closed
+ *  after the gate stack and before the idempotency claim.
+ *
  *  Policy surface (tighten-only override — SP-03b, Gemini post-merge audit):
  *    - Desk policy: POROS_SLIPPAGE_BPS, else SLIPPAGE_BPS_DEFAULT (50 bps).
  *      ONE knob, TWO roles: it is the DEFAULT applied when the caller omits
@@ -194,7 +211,6 @@ function degradedCeilingUnits(decimals: number): bigint {
  *  achieved price was allowed. */
 const SLIPPAGE_BPS_DEFAULT = 50;
 const SLIPPAGE_BPS_CAP = 500;
-const BPS_DENOMINATOR = 10_000n;
 
 /** The pinned venue-side amountOut as an exact positive BigInt. The stored
  *  payload is venue-authored (QuoterV2's raw uint256), so a value that is
@@ -274,12 +290,37 @@ function effectiveSlippageBps(callerOverride: number | string | undefined): numb
   return Number(v);
 }
 
-/** minOut = floor(pinned · (10_000 − bps) / 10_000) — BigInt-exact. bps is
- *  guaranteed < 10_000 by construction (cap 500), so the factor is always
- *  positive; truncating integer division on non-negative operands is the
- *  deterministic ROUND-DOWN. */
-function minOutFromPinned(amountOutRaw: bigint, slippageBps: number): bigint {
-  return (amountOutRaw * (BPS_DENOMINATOR - BigInt(slippageBps))) / BPS_DENOMINATOR;
+/** minOut math note (round-two): minOutFromPinned =
+ *  floor(pinned · (10_000 − bps) / 10_000) lives in
+ *  src/lib/server/poros/min-out.ts — the PURE module: the execution lane
+ *  imports the exact floor it authorizes against, and the regression battery
+ *  (scripts/poros-min-out-regression.ts) tests that same module, never a
+ *  copy. bps is guaranteed < 10_000 by construction (cap 500), so the factor
+ *  is always positive; truncating integer division on non-negative operands
+ *  is the deterministic ROUND-DOWN. PR #19 review edge: that round-down CAN
+ *  land on 0 when the pinned output is smaller than the bps granularity (1
+ *  raw unit at any bps > 0 floors to 0) — the positivity refusal lives HERE
+ *  (Step 4.5), fail-closed before the idempotency claim. */
+
+/** 400 for a DERIVED zero minimum (PR #19 review edge): the integer floor
+ *  rounds a dust pinned output down to 0 — e.g. amountOutRaw 1 at any
+ *  bps > 0 floors 0.9999… to 0. A zero minimum authorizes ANY fill price
+ *  (the exact blocker the SP-03 gate closes), so the derived value is
+ *  refused fail-closed. Mathematically precise (round-two correction): for
+ *  a one-raw-unit pinned output, EVERY tolerance above 0 bps floors the
+ *  minimum to zero; ONLY exactly 0 bps preserves it (the minimum stays the
+ *  pinned unit itself) — and 0 bps is the TIGHTEST possible tolerance
+ *  (demanding the exact pinned unit, zero slippage room), not a remedy for
+ *  the dust magnitude. The honest remedy is a fresh quote with a larger
+ *  pinned output, hence retryable=true (the QUOTE_EXPIRED precedent:
+ *  re-quote is the recovery path). */
+function zeroDerivedMinimum(quoteId: string, pinnedRaw: bigint, appliedBps: number): ChainError {
+  return new ChainError(
+    400,
+    "QUOTE_NOT_EXECUTABLE",
+    `Quote ${quoteId} derives amountOutMinimum 0 from its pinned amountOutRaw ${pinnedRaw.toString()} at ${appliedBps} bps — the integer floor rounded a dust output to zero, and a zero minimum authorizes any fill price (the blocker the SP-03 gate closes). The math, precisely: for a one-raw-unit pinned output, every tolerance above 0 bps floors to zero; only exactly 0 bps preserves the minimum (it stays the pinned unit itself) — and 0 bps is the TIGHTEST possible tolerance (demanding the exact pinned unit, zero slippage room), not a remedy for the dust magnitude. The remedy is a fresh quote with a larger pinned output, hence retryable=true (the QUOTE_EXPIRED precedent: re-quote is the recovery path).`,
+    true
+  );
 }
 
 /** The stored venue-route payload (quote-service.ts `routePayload`, §2). */
@@ -626,6 +667,15 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
   const pinnedAmountOut = pinnedAmountOutRaw(payload);
   const slippageBps = effectiveSlippageBps(params.slippageBps);
   const amountOutMinimum = minOutFromPinned(pinnedAmountOut, slippageBps);
+  // SP-03 edge (PR #19 review): the DERIVED minimum, not just the pinned
+  // value, must be positive — the integer floor can land on 0 for a dust
+  // pinned output (1 raw unit at any bps > 0 → floor(0.9999…) = 0), and a
+  // zero minimum authorizes any fill price. Checked HERE: after the gate
+  // stack and BEFORE the idempotency claim (a refused request burns no key)
+  // and before any signature.
+  if (amountOutMinimum <= 0n) {
+    throw zeroDerivedMinimum(row.id, pinnedAmountOut, slippageBps);
+  }
 
   // Step 5 pre-flight — venue-side inventory + SwapRouter02 allowance BEFORE
   // any signature (never sign blind; the funded-desk-run prerequisite, §8).
