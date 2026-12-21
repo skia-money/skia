@@ -2,8 +2,9 @@
 /**
  * sp07-mainnet-parity.ts — SP-07: chain-130 (Unichain mainnet) config
  * verification, made runnable (docs/ops/unichain-mainnet-config.md).
- * VERIFIER v2 — hardens the v1 probe per the 2026-12 review findings
- * (ChatGPT sol-6.2 findings 01/02/03/05/06 + the Qwen red-team items).
+ * VERIFIER v2 (v2.1 = round-two refinements; verifierVersion 3) — hardens
+ * the v1 probe per the 2026-12 review findings (ChatGPT sol-6.2 findings
+ * 01/02/03/05/06 + the Qwen red-team items).
  *
  * READ-ONLY by construction: eth_chainId / eth_blockNumber /
  * eth_getBlockByNumber / eth_getCode / eth_getStorageAt / eth_call against
@@ -58,6 +59,21 @@
  *     script reuses it when present, or funds the one-time signer and
  *     broadcasts the canonical pre-signed tx when absent (confirm before
  *     broadcast either way).
+ *
+ * v2.1 changes (round-two review, 2026-12-21 — additive, no semantics lost):
+ *   - BYTECODE-PRESENCE NORMALIZATION (P3/P4/P10): viem can return undefined
+ *     for absent bytecode depending on the action and version (documented
+ *     upstream behavior; pinned viem ^2.57.7). Presence checks now normalize
+ *     the absence case explicitly (!!code && code !== "0x") instead of
+ *     assuming the "0x" sentinel. An undefined read lands as an honest
+ *     empty/FAIL row, never a thrown TypeError swallowed into UNKNOWN.
+ *   - VERIFICATION TIERS: the record carries an explicit verificationTiers
+ *     block (observationComplete / venueIdentityVerified / deploymentReady:
+ *     false / executionReady: false). A probe can only ever claim the lower
+ *     tiers; the upper ones are claimed by NOTHING here — they are CONSUMED
+ *     by downstream gates (the deploy script's gate (e) refuses a broadcast
+ *     unless venueIdentityVerified). Verdict semantics unchanged.
+ *   - verifierVersion: 2 → 3 (schema additive; the deploy gate accepts >= 2).
  *
  * Phases (each recorded; failures never laundered):
  *   P1 chain identity — eth_chainId == 130 on BOTH endpoints. HARD GATE: a
@@ -332,7 +348,7 @@ async function main(): Promise<void> {
   const startedAt = new Date().toISOString();
   const record: Record<string, unknown> = {
     tool: "sp07-mainnet-parity",
-    verifierVersion: 2,
+    verifierVersion: 3,
     capturedAt: startedAt,
     charter: "SP-07 — docs/ops/unichain-mainnet-config.md; READ-ONLY, no keys, no broadcast",
     chain: {
@@ -576,17 +592,24 @@ async function main(): Promise<void> {
           try {
             const codeP = await primary.getCode({ address: addr, blockNumber: anchor });
             const codeN = await reference.getCode({ address: addr, blockNumber: anchor });
-            const hashP = keccak256(codeP);
-            const hashN = keccak256(codeN);
-            const empty = codeP === "0x" || codeN === "0x";
+            // v2.1 (round-two): viem can return undefined for absent bytecode
+            // depending on the action and version — normalize the absence case
+            // explicitly (!!code && code !== "0x") instead of assuming the
+            // "0x" sentinel. An undefined read is an honest empty, not a
+            // thrown TypeError swallowed into UNKNOWN.
+            const presentP = !!codeP && codeP !== "0x";
+            const presentN = !!codeN && codeN !== "0x";
+            const hashP = presentP ? keccak256(codeP) : null;
+            const hashN = presentN ? keccak256(codeN) : null;
+            const empty = !presentP || !presentN;
             const row = {
               name: p.name,
               address: addr,
-              byteLengthPocket: (codeP.length - 2) / 2,
-              byteLengthNative: (codeN.length - 2) / 2,
+              byteLengthPocket: presentP ? (codeP.length - 2) / 2 : 0,
+              byteLengthNative: presentN ? (codeN.length - 2) / 2 : 0,
               codeHashPocket: hashP,
               codeHashNative: hashN,
-              codeParity: hashP === hashN,
+              codeParity: hashP !== null && hashP === hashN,
               empty,
             };
             p3Rows.push(row);
@@ -597,7 +620,7 @@ async function main(): Promise<void> {
             } else {
               console.error(`[sp07-parity] P3 ${p.name} ${row.byteLengthPocket}B hash=${hashP} parity OK`);
             }
-            codeByAddress.set(p.address.toLowerCase(), codeP);
+            if (presentP) codeByAddress.set(p.address.toLowerCase(), codeP);
           } catch (err) {
             p3Rows.push({ name: p.name, address: addr, unknown: msg(err) });
             markUnknown("P3", `${p.name}: ${msg(err)}`);
@@ -607,7 +630,7 @@ async function main(): Promise<void> {
         record.p3CodeParity = {
           anchorBlock: anchor.toString(),
           rows: p3Rows,
-          note: "the §1 byte-parity standard that wired 1301, mirrored for 130: keccak256 of runtime code equal across providers at the same block; code HASHES pinned, bytecode never pasted. F01 caveat: parity establishes that both providers retrieve the SAME code — it does NOT establish implementation immutability for a proxy (P4 resolves the implementation identity separately)",
+          note: "the §1 byte-parity standard that wired 1301, mirrored for 130: keccak256 of runtime code equal across providers at the same block; code HASHES pinned, bytecode never pasted. v2.1: bytecode-absence normalized explicitly (viem may return undefined for absent code — presence is !!code && code !== \"0x\"). F01 caveat: parity establishes that both providers retrieve the SAME code — it does NOT establish implementation immutability for a proxy (P4 resolves the implementation identity separately)",
         };
 
         /* --------------------------- P4 proxy presence (facts, no gate, v2) */
@@ -666,15 +689,18 @@ async function main(): Promise<void> {
               const implAddr = getAddress(implFound);
               const codeIP = await primary.getCode({ address: implAddr, blockNumber: anchor });
               const codeIN = await reference.getCode({ address: implAddr, blockNumber: anchor });
-              const implParity = keccak256(codeIP) === keccak256(codeIN);
+              // v2.1 (round-two): same absence normalization as P3.
+              const implPresentP = !!codeIP && codeIP !== "0x";
+              const implPresentN = !!codeIN && codeIN !== "0x";
+              const implParity = implPresentP && implPresentN && keccak256(codeIP) === keccak256(codeIN);
               row.implementationResolution = {
-                byteLengthPocket: (codeIP.length - 2) / 2,
-                byteLengthNative: (codeIN.length - 2) / 2,
-                codeHashPocket: keccak256(codeIP),
-                codeHashNative: keccak256(codeIN),
+                byteLengthPocket: implPresentP ? (codeIP.length - 2) / 2 : 0,
+                byteLengthNative: implPresentN ? (codeIN.length - 2) / 2 : 0,
+                codeHashPocket: implPresentP ? keccak256(codeIP) : null,
+                codeHashNative: implPresentN ? keccak256(codeIN) : null,
                 parity: implParity,
               };
-              row.implementationResolved = true;
+              row.implementationResolved = implPresentP && implPresentN;
               row.implCodeParity = implParity;
             } catch (err) {
               row.implementationResolved = false;
@@ -1023,8 +1049,12 @@ async function main(): Promise<void> {
       const proxyAddr = getAddress(UNIVERSAL_PROXY_ADDRESS);
       const codeP = await primary.getCode({ address: proxyAddr });
       const codeN = await reference.getCode({ address: proxyAddr });
-      const presentP = codeP !== "0x";
-      const presentN = codeN !== "0x";
+      // v2.1 (round-two, ChatGPT P10 finding): viem can return undefined for
+      // absent bytecode depending on the action and version (documented
+      // upstream behavior; pinned viem ^2.57.7) — normalize the absence case
+      // explicitly instead of assuming the "0x" sentinel.
+      const presentP = !!codeP && codeP !== "0x";
+      const presentN = !!codeN && codeN !== "0x";
       const hashParity = presentP && presentN && keccak256(codeP) === keccak256(codeN);
       record.p10UniversalProxyPresence = {
         address: proxyAddr,
@@ -1078,9 +1108,27 @@ async function main(): Promise<void> {
   };
 
   let verdict = failed ? "FAILED" : unknown ? "UNKNOWN" : "VERIFIED";
-  record.verifierVersion = 2;
+  record.verifierVersion = 3;
   record.verdictDimensions = verdictDimensions;
   record.verdict = verdict; // F06: persisted INSIDE the evidence, not only stdout
+
+  // v2.1 (round-two): explicit verification TIERS — a probe run can only ever
+  // claim the lower two. Downstream consumers must REFUSE unresolved required
+  // dimensions (the deploy script's gate (e) requires venueIdentityVerified
+  // before any broadcast) instead of inheriting an over-broad VERIFIED.
+  // "no_proxy_detected" counts as a RESOLVED identity (it is a measurement —
+  // USDC at the pinned 130 address measured self-standing); "unknown — ..."
+  // and "skipped" do not.
+  const venueIdentityResolved =
+    verdictDimensions.proxyImplementationIdentity.startsWith("verified") ||
+    verdictDimensions.proxyImplementationIdentity.startsWith("no_proxy_detected");
+  record.verificationTiers = {
+    observationComplete: verdict === "VERIFIED",
+    venueIdentityVerified: verdict === "VERIFIED" && venueIdentityResolved,
+    deploymentReady: false,
+    executionReady: false,
+    note: "tiers are CLAIMED BY NOTHING — they are read by consumers: gate (e) in scripts/deploy-contracts.ts refuses a broadcast unless venueIdentityVerified; DEPLOYMENT_READY is claimable only by a deploy run whose preflight + post-deploy gates passed; EXECUTION_READY only by the Gate-B enablement decision. A probe cannot grant the upper tiers; unresolved required dimensions must refuse downstream, never inherit VERIFIED",
+  };
 
   const outDir = new URL("../tool-results/sp07-mainnet-parity/", import.meta.url).pathname;
   let evidenceFile: string | null = null;
@@ -1109,9 +1157,10 @@ async function main(): Promise<void> {
     JSON.stringify(
       {
         tool: "sp07-mainnet-parity",
-        verifierVersion: 2,
+        verifierVersion: 3,
         capturedAt: startedAt,
         verdict,
+        verificationTiers: record.verificationTiers,
         evidenceWritten,
         chain: UNICHAIN_MAINNET_CHAIN_ID_NUMERIC,
         anchorBlock: record.anchorBlock ?? null,
@@ -1120,14 +1169,14 @@ async function main(): Promise<void> {
         repositoryCommit,
         evidenceFile,
         sha256,
-        note: "READ-ONLY SP-07 verification — no keys, no broadcast; FAILED/UNKNOWN still writes evidence (the failure IS the record); the verdict lives inside the evidence too (F06)",
+        note: "READ-ONLY SP-07 verification — no keys, no broadcast; FAILED/UNKNOWN still writes evidence (the failure IS the record); the verdict + verificationTiers live inside the evidence too (F06 + v2.1)",
       },
       bigintReplacer,
       2,
     ),
   );
   console.error(
-    `[sp07-parity] verdict=${verdict}${evidenceFile ? ` evidence=${evidenceFile}` : " (evidence write FAILED — run is FAILED, F06)"}`,
+    `[sp07-parity] verdict=${verdict} venueIdentityVerified=${verdict === "VERIFIED" && venueIdentityResolved}${evidenceFile ? ` evidence=${evidenceFile}` : " (evidence write FAILED — run is FAILED, F06)"}`,
   );
   if (failed || unknown || !evidenceWritten) process.exit(1);
 }
