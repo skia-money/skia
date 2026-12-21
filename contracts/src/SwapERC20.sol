@@ -23,11 +23,10 @@ interface IERC20 {
  *     address authorized by the signer) may settle it.
  *   - swapAnySender(): the order was signed with sender.wallet == address(0)
  *     (permissionless maker order — any taker may reveal); the CALLER is the
- *     taker (receives signer.token, pays sender.token) and the nonce burns
- *     under the caller's bitmap so one taker cannot grief another by burning
- *     nonces. The signature is verified against the order AS SIGNED, with the
- *     zero-address sender — exactly the relayer's `signedSenderWallet` override
- *     semantics in verifyOrderSignature().
+ *     taker (receives signer.token, pays sender.token). The signature is
+ *     verified against the order AS SIGNED, with the zero-address sender —
+ *     exactly the relayer's `signedSenderWallet` override semantics in
+ *     verifyOrderSignature().
  *
  * Both entry points take protocolFee explicitly (it is part of the signed
  * Order, so a caller cannot tamper with it; on-chain check: <= MAX_PROTOCOL_FEE).
@@ -36,6 +35,32 @@ interface IERC20 {
  * basis points and is charged to the SIGNER in the signer token, ON TOP of
  * signerAmount (signer pays signerAmount + feeAmount, where
  * feeAmount = signerAmount * protocolFee / 10000, capped at MAX_PROTOCOL_FEE).
+ *
+ * SP-08 CONTRACT SEMANTICS (2026-12-21) —
+ * docs/workstreams/contract-semantics-decisions.md is the arbiter; the §1
+ * decision (Design A) is implemented here under gate E1:
+ *   - MAKER-SCOPED NONCES — the nonce bitmap is keyed to the order's SIGNER
+ *     (the maker whose wallet the signature commits), NOT the taker/caller.
+ *     One fill burns one nonce GLOBALLY for that maker: a second settlement
+ *     of the same signed order reverts no matter which address presents it.
+ *     (E1 ran verify-first per protocol and the verification CONFIRMED the
+ *     shipped fork keyed the bitmap to the taker/caller: the same
+ *     permissionless order settled once per distinct taker while EVERY fill
+ *     pulled signerAmount (+ fee) from the maker — a multi-fill drain, and
+ *     maker-controlled cancellation did not exist. See §1 [E1 verification]
+ *     in the decisions doc. The gap means E1 is an initCode change, not a
+ *     documentation-only pass.)
+ *   - MAKER-CONTROLLED CANCELLATION — cancel(nonces[]) and the cancelUpTo
+ *     watermark act on the CALLER's own (maker-keyed) nonce space. Because
+ *     fills consult ONLY the maker's space, no sender-side or relayer-side
+ *     cancellation lane exists: a non-maker's write cannot void any maker's
+ *     orders (map keying IS the enforcement — there is no maker registry a
+ *     revert could check against; §5-A rows 5/8 are effect-based, [E1
+ *     precision]).
+ *   - A REVERTED fill never consumes the nonce (the EVM rolls the nonce
+ *     mutation back with the rest of the state); a CONSUMED nonce stays
+ *     consumed past its expiry (no expiry-replay). The §5-A battery:
+ *     contracts/test/SwapERC20NonceSemantics.t.sol.
  *
  * Testnet implementation notes: deliberately self-contained (no OpenZeppelin);
  * dynamic domain separator (always follows block.chainid); simplified
@@ -135,7 +160,11 @@ contract SwapERC20 {
     /// @notice signer => delegate => delegate may sign orders on behalf of signer.
     mapping(address => mapping(address => bool)) public authorizedSigner;
 
-    /// @notice taker => nonce bucket (256 nonces per bucket) => bits of used nonces.
+    /// @notice MAKER => nonce bucket (256 nonces per bucket) => bits of used
+    ///         nonces. v4 E1 (§1 Design A): the nonce space is PER MAKER — the
+    ///         party whose wallet the signature commits. Fills burn
+    ///         (signer.wallet, nonce); one fill consumes the order GLOBALLY
+    ///         for that maker, and any second presentation reverts.
     mapping(address => mapping(uint256 => uint256)) public nonceBitmap;
 
     bool private _locked;
@@ -157,8 +186,8 @@ contract SwapERC20 {
         address sender,
         uint256 blockNumber
     );
-    event Cancel(uint256 indexed nonce, address indexed senderWallet);
-    event CancelUpTo(uint256 indexed nonce, address indexed senderWallet);
+    event Cancel(uint256 indexed nonce, address indexed makerWallet);
+    event CancelUpTo(uint256 indexed nonce, address indexed makerWallet);
     event SetAuthorizations(address indexed signerWallet, address indexed account, bool authorized);
     event FeeWalletUpdated(address previousFeeWallet, address newFeeWallet);
     event OwnershipTransferred(address previousOwner, address newOwner);
@@ -223,8 +252,10 @@ contract SwapERC20 {
     /* Nonce bitmap                                                        */
     /* ------------------------------------------------------------------ */
 
-    function nonceUsed(address taker, uint256 nonce) public view returns (bool) {
-        return (nonceBitmap[taker][nonce >> 8] >> (nonce & 0xff)) & 1 == 1;
+    /// @notice True when `maker`'s nonce `nonce` is consumed (filled or
+    ///         cancelled). v4 E1 (§1 Design A): keyed to the MAKER.
+    function nonceUsed(address maker, uint256 nonce) public view returns (bool) {
+        return (nonceBitmap[maker][nonce >> 8] >> (nonce & 0xff)) & 1 == 1;
     }
 
     /* ------------------------------------------------------------------ */
@@ -255,8 +286,16 @@ contract SwapERC20 {
     /**
      * @notice Settle a PERMISSIONLESS order (sender.wallet == address(0) in the
      *         signed order). The caller becomes the taker: they receive
-     *         signer.token and pay sender.token. The nonce burns under the
-     *         caller's bitmap.
+     *         signer.token and pay sender.token. v4 E1: the nonce burns under
+     *         the MAKER's bitmap — the first settlement consumes the order
+     *         GLOBALLY and a second taker cannot re-fill it. (The pre-E1
+     *         per-taker bitmap let distinct takers each settle the same signed
+     *         order while every fill pulled signerAmount + fee from the maker
+     *         — a multi-fill drain; §1 [E1 verification] in the decisions doc.)
+     *         Front-running a permissionless order (one taker revealing before
+     *         another) is inherent to first-price any-sender semantics and is
+     *         managed by the maker's expiry and cancel lanes, not by nonce
+     *         scoping.
      */
     function swapAnySender(
         uint256 nonce,
@@ -275,7 +314,9 @@ contract SwapERC20 {
      * @dev Core settlement. `sender` is the struct AS SIGNED (used for hashing;
      *      wallet may be address(0) for permissionless orders). `takerWallet`
      *      is the actual counterparty: pays sender.token, receives
-     *      signer.token, owns the burned nonce.
+     *      signer.token. The nonce burns under the MAKER's space
+     *      (signer.wallet) — v4 E1 Design A: one fill burns one nonce
+     *      globally for that maker, whichever address settles.
      */
     function _settle(
         uint256 nonce,
@@ -294,7 +335,7 @@ contract SwapERC20 {
         require(signer.amount > 0 && sender.amount > 0, "INVALID_AMOUNT");
         require(signer.wallet != takerWallet, "SELF_SWAP");
         require(protocolFee <= MAX_PROTOCOL_FEE, "INVALID_FEE");
-        require(!nonceUsed(takerWallet, nonce), "NONCE_ALREADY_USED");
+        require(!nonceUsed(signer.wallet, nonce), "NONCE_ALREADY_USED");
 
         // --- EIP-712 signature verification (signatureType 0, EOA ecrecover) ---
         // Scoped block: drops digest/v/r/s/recovered from the stack before the
@@ -323,7 +364,9 @@ contract SwapERC20 {
             );
         }
 
-        _setNonceUsed(takerWallet, nonce);
+        // v4 E1 (§1): consume the nonce under the MAKER's space — one fill
+        // burns one nonce globally for that maker, whichever address settles.
+        _setNonceUsed(signer.wallet, nonce);
 
         // --- Effects before interactions: emit the Swap event first ---
         uint256 feeAmount = (signer.amount * protocolFee) / FEE_DIVISOR;
@@ -363,14 +406,32 @@ contract SwapERC20 {
     /* Cancel                                                              */
     /* ------------------------------------------------------------------ */
 
-    /// @notice Cancel a single nonce under the caller's bitmap.
-    function cancel(uint256 nonce) external {
-        require(!nonceUsed(msg.sender, nonce), "NONCE_ALREADY_USED");
-        _setNonceUsed(msg.sender, nonce);
-        emit Cancel(nonce, msg.sender);
+    /**
+     * @notice Cancel one or more named orders by burning their nonces under
+     *         the CALLER's own (maker-keyed) nonce space. v4 E1 (§1.3): the
+     *         nonce space is per maker, so the caller can only ever act on
+     *         their own space — and because fills consult ONLY the maker's
+     *         space, no sender-side or relayer-side cancellation lane exists:
+     *         a non-maker's writes land in their own (otherwise unused) space
+     *         and cannot void any maker's orders (map keying is the
+     *         enforcement — there is no maker registry a revert could check
+     *         against; §5-A rows 5/8 are effect-based, [E1 precision]).
+     *         Cancelling an already-consumed nonce reverts (consumption is
+     *         permanent).
+     */
+    function cancel(uint256[] calldata nonces) external {
+        for (uint256 i = 0; i < nonces.length; i++) {
+            require(!nonceUsed(msg.sender, nonces[i]), "NONCE_ALREADY_USED");
+            _setNonceUsed(msg.sender, nonces[i]);
+            emit Cancel(nonces[i], msg.sender);
+        }
     }
 
-    /// @notice Cancel all nonces strictly below `upTo` (gas-bounded).
+    /// @notice Cancel all nonces strictly below `upTo` in the CALLER's own
+    ///         (maker-keyed) space (gas-bounded). Already-consumed nonces stay
+    ///         consumed (`|=` never clears a bit); orders at or above the
+    ///         watermark stay fillable. Because the space is maker-keyed, only
+    ///         the maker's own call can void their orders.
     function cancelUpTo(uint256 upTo) external {
         require(upTo <= MAX_CANCEL_UPTO, "INVALID_NONCE");
         uint256 fullBuckets = upTo >> 8;
@@ -420,8 +481,8 @@ contract SwapERC20 {
     /* Internal helpers                                                    */
     /* ------------------------------------------------------------------ */
 
-    function _setNonceUsed(address taker, uint256 nonce) internal {
-        nonceBitmap[taker][nonce >> 8] |= 1 << (nonce & 0xff);
+    function _setNonceUsed(address maker, uint256 nonce) internal {
+        nonceBitmap[maker][nonce >> 8] |= 1 << (nonce & 0xff);
     }
 
     function _splitSignature(bytes memory sig) internal pure returns (uint8 v, bytes32 r, bytes32 s) {
