@@ -42,8 +42,14 @@ generation proof).
 | EntryPoint v0.7 | `0x0000000071727De22E5E9d8BAf0edAc6f37da032` | canonical singleton, not ours |
 
 Mocks (MockUSDC / MockDAI) are deliberately NOT in the mainnet set. The deploy
-script's `contractSpecs()` still deploys mocks unconditionally — a network-
-scoped spec filter is an SP-07 item BEFORE the 130 broadcast.
+script's `contractSpecs()` is network-scoped since the SP-07 deploy-script
+gates (b)–(d): on a mainnet-classified network (name carries "mainnet" or
+chainId 130) mock-only specs are filtered out of the deployment set and the
+faucet loop skips them (gate b); the deployed set is asserted against
+`deployments/unichain-mainnet.predicted.json` BEFORE any faucet or registry
+write (gate c — the legC v4 backstop); and an absent universal proxy on a
+mainnet network additionally requires explicit broadcast confirmation
+(gate d).
 
 ## SP-06 custody status + the relayer float cap (plain language)
 
@@ -76,8 +82,11 @@ bounds that blast radius:
 
 - **Gate A (deploy)**: SP-01 done (this file + the predicted set) → SP-07
   chain-130 config probe (RPC choice Pocket vs native, proxy-presence probe,
-  mock-spec filter, real USDC/WETH pins, parity) → ceremony/custody →
-  broadcast + explorer verify + publish `deployments/unichain-mainnet.json`.
+  real USDC/WETH pins, parity) → ceremony/custody → broadcast + explorer
+  verify + publish `deployments/unichain-mainnet.json`. The mock-spec filter
+  (gate b), the predicted-set assertion (gate c) and the universal-proxy
+  broadcast confirmation (gate d) have LANDED in the deploy script — no
+  longer open items.
 - **Gate B (execution)**: stays OFF. SP-03 slippage landed; SP-02 durable
   state, SP-04 ceiling/exposure limits, MG1-8 evidence, SP-08 independent
   review + real signature auth remain.

@@ -585,8 +585,8 @@ const predictedJson = {
   notes: [
     "Addresses are a pure function of (proxy, salts, artifacts, topology args). Changing ANY input moves the set — re-run scripts/predict-create2.ts, never hand-edit this file.",
     "Salt preimages unchanged: skia.factory.v1, skia.swaperc20.v4.v1, skia.accountfactory.v4, skia.paymasterpolicy.v1, skia.paymaster.v2.",
-    "MockUSDC / MockDAI excluded (testnet-only faucet mocks). The deploy script's contractSpecs() currently deploys mocks unconditionally — add a network-scoped spec filter before the 130 broadcast (SP-07 item).",
-    "Universal proxy presence on 130 is an SP-07 probe item; if absent, the deploy script funds the one-time signer and broadcasts the canonical pre-signed tx.",
+    "MockUSDC / MockDAI excluded (testnet-only faucet mocks). The deploy script's contractSpecs() is network-scoped since the SP-07 mock filter: mainnet-classified networks (name contains 'mainnet' or chainId 130) exclude mock-only specs automatically, and the deployed set is asserted against this manifest before any faucet or registry write (deploy-script gate c — the legC v4 backstop).",
+    "Universal proxy presence on 130 is an SP-07 probe item (P10); if absent, the deploy script funds the one-time signer and broadcasts the canonical pre-signed tx — but on mainnet that path now requires explicit confirmation (--deploy-universal-proxy).",
     "SP-07 remains the chain-130 config gate: RPC choice (Pocket vs native), real USDC/WETH pins, parity probe, NETWORKS entry.",
     "Wording discipline: 'contracts deployed', never 'service live'; unaudited; caps in force; no user funds. Execution lane stays gated behind Gate B (SP-03 landed; SP-02 durable state, SP-04, MG1-8, SP-08, real signature auth outstanding).",
     "inputCommitment = keccak256 of the topology argument set — pin this alongside the predicted set; the same commitment must reproduce the same addresses.",
