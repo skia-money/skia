@@ -6,7 +6,10 @@
  * WHAT THIS IS: the pinned venue address set + the RPC policy + the mock-spec
  * guard for the Unichain MAINNET venue lane, as verified data. The SP-07
  * parity probe (scripts/sp07-mainnet-parity.ts) validates every pin on-chain
- * BEFORE anything on the platform can touch 130.
+ * BEFORE anything on the platform can touch 130 — and it DID: the 2026-12-21
+ * run is VERIFIED (evidence tool-results/sp07-mainnet-parity/
+ * parity-1797817339526.json, sha256 53e2ff0bdb957305ee923f904bc28e86a861fb6
+ * 03fc6e41cfd8f47a8d1247f8e; record §10).
  *
  * WHAT THIS IS NOT — deliberately, and enforced:
  *   - NOT registered. CHAIN_CONFIGS (uniswap-v3.ts) does not include this
@@ -14,8 +17,8 @@
  *     (whose chainId: ChainId member would make registration the only
  *     compile-able next step). No quote, execution or settlement surface can
  *     reach 130 through the adapter. Registering the config IS the cutover —
- *     a SEPARATE, reviewed commit that lands AFTER the parity run passes and
- *     the measured anchor re-pin is in, never silent.
+ *     a SEPARATE, reviewed commit that lands AFTER the measured anchor
+ *     re-pin is in, never silent.
  *   - NOT a ChainId. wallet-types.ts has no "unichain-mainnet" label yet;
  *     promotion to ChainId and registration land together (deliberate
  *     friction against a silent mainnet cutover).
@@ -28,9 +31,10 @@
  *     swaps never ride a load-balanced public endpoint; a dedicated SLA
  *     provider (QuickNode publishes a 99.99% SLA on Unichain; Alchemy
  *     supports it) is a REQUIRED Gate-A pre-broadcast provisioning step.
- *     POROS_EXECUTE_ENABLED stays OFF regardless (Gate B: SP-02 durable
- *     state + the SP-03 review/merge on sp03/min-out-gate @ fefe96c are the
- *     load-bearing blockers).
+ *     POROS_EXECUTE_ENABLED stays OFF regardless (Gate B: SP-03 landed via
+ *     PR #19, 2026-12-20; the remaining blockers — SP-02 durable state,
+ *     SP-04, MG1-8, SP-08, real auth — are named in
+ *     docs/ops/mainnet-topology.md).
  *
  * THE RPC CALL (SP-07 recorded decision, 2026-12-20):
  *   - primaryRead: Pocket — the only one of the two public endpoints built
@@ -57,11 +61,12 @@
  *     records the inputs, the pin lands as its own reviewed commit).
  *
  * Every address below is docs-pinned (Uniswap docs repo / Circle) — never
- * invented — in the exact casing delivered by the review chain; the probe
- * prints the EIP-55 forms and pins runtime codehashes, so casing never
- * changes an address. On-chain identity (symbol/decimals read FROM the
- * contracts) must match these pins before the config can ride anything —
- * no assumed tickers (the phase0 rule).
+ * invented — and carries its EIP-55 checksum form, promoted VERBATIM from
+ * the verified parity run's own P3 output (same evidence as above); casing
+ * never changes an address, and the citation strings keep the delivered
+ * casing (they quote the docs pages). On-chain identity (symbol/decimals
+ * read FROM the contracts) must match these pins before the config can ride
+ * anything — no assumed tickers (the phase0 rule).
  */
 
 import { getAddress } from "viem";
@@ -81,7 +86,8 @@ export const UNICHAIN_MAINNET_RPC = {
 export interface UniswapMainnetVenueToken {
   /** UPPER symbol on the venue lane. */
   symbol: string;
-  /** Docs-pinned address (casing as delivered; EIP-55 via checksummed()). */
+  /** Docs-pinned address in EIP-55 form (promoted from the verified SP-07
+   *  probe run's P3 output; checksummed() re-validates). */
   address: string;
   decimals: number;
   /** Where the address is pinned. Never invented, never empty. */
@@ -96,7 +102,7 @@ export interface UniswapMainnetVenueToken {
 export const UNICHAIN_MAINNET_TOKENS: Record<string, UniswapMainnetVenueToken> = {
   USDC: {
     symbol: "USDC",
-    address: "0x078d782b760474a361dda0af3839290b0ef57ad6",
+    address: "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
     decimals: 6,
     source:
       "Circle USDC on Unichain mainnet — Uniswap docs repo, content/unichain/technical-information/contract-addresses.mdx (mainnet column); independently cross-checked by the Qwen red-team pass 2026-12-20; on-chain identity verified by the SP-07 probe (symbol/decimals read from the contract).",
@@ -111,12 +117,12 @@ export const UNICHAIN_MAINNET_TOKENS: Record<string, UniswapMainnetVenueToken> =
 };
 
 /** Uniswap v3 Factory on Unichain mainnet (docs-pinned). */
-export const UNICHAIN_MAINNET_FACTORY = "0x1f98400000000000000000000000000000000003";
+export const UNICHAIN_MAINNET_FACTORY = "0x1F98400000000000000000000000000000000003";
 /** QuoterV2 on Unichain mainnet (docs-pinned). */
-export const UNICHAIN_MAINNET_QUOTER_V2 = "0x385a5cf5f83e99f7bb2852b6a19c3538b9fa7658";
+export const UNICHAIN_MAINNET_QUOTER_V2 = "0x385A5cf5F83e99f7BB2852b6A19C3538b9FA7658";
 /** SwapRouter02 on Unichain mainnet — the execution-lane router pin (F-304
  *  shape: the quote lane never touches it; adapters stay READ-ONLY). */
-export const UNICHAIN_MAINNET_SWAP_ROUTER_02 = "0x73855d06de49d0fe4a9c42636ba96c62da12ff9c";
+export const UNICHAIN_MAINNET_SWAP_ROUTER_02 = "0x73855d06DE49d0fe4A9c42636Ba96c62da12FF9C";
 
 export const UNICHAIN_MAINNET_FEE_TIERS = [100, 500, 3000, 10000] as const;
 
@@ -124,7 +130,7 @@ export const UNICHAIN_MAINNET_SOURCES = [
   "Uniswap docs repo, content/protocols/v3/deployments/v3-unichain-deployments.mdx — Factory 0x1f98400000000000000000000000000000000003, QuoterV2 0x385a5cf5f83e99f7bb2852b6a19c3538b9fa7658, SwapRouter02 0x73855d06de49d0fe4a9c42636ba96c62da12ff9c, WETH 0x4200000000000000000000000000000000000006 (Unichain mainnet column)",
   "Uniswap docs repo, content/unichain/technical-information/contract-addresses.mdx — Circle USDC 0x078d782b760474a361dda0af3839290b0ef57ad6 (Unichain mainnet)",
   "Cross-check record: Copilot proposal + Qwen red-team verification (2026-12-20) — the FULL venue set changes at the 1301 → 130 cutover; only WETH (OP-stack predeploy) stays",
-  "SP-07 parity probe — scripts/sp07-mainnet-parity.ts verifies every pin on-chain (code parity + identity reads + pool discovery + cross-provider quote parity) BEFORE this config can ride anything",
+  "SP-07 parity probe — scripts/sp07-mainnet-parity.ts verifies every pin on-chain (code parity + identity reads + pool discovery + cross-provider quote parity) BEFORE this config can ride anything — RUN 2026-12-21, VERIFIED (record §10)",
 ];
 
 /**

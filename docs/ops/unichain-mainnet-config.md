@@ -30,7 +30,7 @@ Reads and submission are different jobs (Copilot's architecture, adopted): reads
 | USDC (Circle) | `0x31d0220469e10c4E71834a79b1f276d740d3768F` | `0x078d782b760474a361dda0af3839290b0ef57ad6` |
 | WETH | `0x4200000000000000000000000000000000000006` | `0x4200000000000000000000000000000000000006` (unchanged — OP-stack predeploy) |
 
-THE RULE THE TABLE NAMES (Qwen, 2026-12-20): the WHOLE venue set changes at the cutover, not just the router — Copilot's "SwapRouter02 differs" understated it. "Never carry testnet addresses to mainnet" applies to the FULL set. Sources: Uniswap docs repo (`content/protocols/v3/deployments/v3-unichain-deployments.mdx`, `content/unichain/technical-information/contract-addresses.mdx`); the four Copilot pins verified by the Qwen red-team pass, which supplied the USDC pin Copilot left unverified. Every pin is verified on-chain by the probe (P3/P5/P6/P7) before anything rides it. Addresses were stored in the exact casing delivered by the review chain; after the verified run (§10) the pins were promoted to their EIP-55 forms — the probe's own output, casing never changes an address.
+THE RULE THE TABLE NAMES (Qwen, 2026-12-20): the WHOLE venue set changes at the cutover, not just the router — Copilot's "SwapRouter02 differs" understated it. "Never carry testnet addresses to mainnet" applies to the FULL set. Sources: Uniswap docs repo (`content/protocols/v3/deployments/v3-unichain-deployments.mdx`, `content/unichain/technical-information/contract-addresses.mdx`); the four Copilot pins verified by the Qwen red-team pass, which supplied the USDC pin Copilot left unverified. Every pin is verified on-chain by the probe (P3/P5/P6/P7) before anything rides it. Addresses were stored in the exact casing delivered by the review chain; after the verified run (§10) the pins were promoted to their EIP-55 forms — the probe's own output, casing never changes an address. The table above keeps the delivered casing; the config constants carry the EIP-55 forms.
 
 ## 4. Consistency policy (binding on every provider, landed or future)
 
@@ -44,14 +44,15 @@ THE RULE THE TABLE NAMES (Qwen, 2026-12-20): the WHOLE venue set changes at the 
 - Static (`assertMainnetVenueSpec()`, runs first in the probe): the mainnet venue set is a CLOSED, docs-pinned set — every pin must carry a real source, resolve as an EIP-55 address, and the SKIA fixture/mock class (MockUSDC / MockDAI / MOCKYUSD / MOCKSTKUSD, relabeled in phase0) is rejected BY NAME. A mock can never ride chain 130 through this config.
 - Runtime (probe P5): `symbol()`/`decimals()`/`name()` read FROM the contracts themselves must match the pins exactly — no assumed tickers (the phase0 rule). A fixture cannot fake Circle's mainnet address + identity + cross-provider code parity (P3).
 - At cutover (the registration commit), the registry cross-check joins as the second static guard: no fixture/testnet `listingStatus` row may resolve onto the 130 venue lane.
+- Cross-reference from SP-01 (a14b4826): the predicted-topology record names the DEPLOY-SCRIPT spec filter (deploy-contracts.ts's mock exclusion at broadcast time) as an SP-07 item. That is the contracts-side surface — recorded as a §9 step-5 (broadcast prep) sub-task; the venue-lane filter above is the one landed here.
 
 ## 6. What this deliberately does NOT do
 
 - NOT registered into `CHAIN_CONFIGS` — no quote, execution, or settlement surface can reach 130 through the adapter. Registering the config IS the cutover: a SEPARATE, reviewed commit after the parity run + the measured anchor re-pin, never silent.
 - NOT a `ChainId` — `wallet-types.ts` untouched; promotion to ChainId and registration land together (deliberate friction against a silent mainnet cutover).
 - NOT executable — `anchorMaxLagBlocks`/`anchorMaxLagSeconds` deliberately ABSENT: the executor refuses fail-closed (501 `NOT_IMPLEMENTED`) for a chain without a pinned staleness policy, so even a premature cutover cannot authorize a 130 execution.
-- NOT submittable — `rpcSubmission` null until an SLA provider is provisioned (§2); `POROS_EXECUTE_ENABLED` stays OFF (Gate B: SP-03 review/merge on `sp03/min-out-gate` @ `fefe96c` + SP-02 durable state are the load-bearing blockers).
-- SP-01 relationship: INDEPENDENT. SP-07 is venue-side (external Uniswap contracts, verified on-chain); SP-01 is Skia-side (our own CREATE2 factory→children cascade — offline math, RPC-independent per Qwen). Neither gates the other; SP-01 remains open.
+- NOT submittable — `rpcSubmission` null until an SLA provider is provisioned (§2); `POROS_EXECUTE_ENABLED` stays OFF (Gate B: SP-03 landed — PR #19 merged 2026-12-20 — and SP-01's topology record `a14b4826` names the remaining blockers: SP-02 durable state, SP-04, MG1-8, SP-08, real auth).
+- SP-01 relationship: INDEPENDENT, and SP-01 has now LANDED (2026-12-21, `a14b4826` — `scripts/predict-create2.ts` + `deployments/unichain-mainnet.predicted.json` + `docs/ops/mainnet-topology.md`: the predicted chain-130 topology, gate-verified offline). It never depended on SP-07 and SP-07 never depended on it — the venue-side config gate remains THIS PR.
 
 ## 7. Runbook
 
@@ -72,10 +73,10 @@ bun scripts/sp07-mainnet-parity.ts [--samples 20] [--interval-ms 1000] [--quote-
 ## 9. After a PASS — the Gate-A path, in order
 
 1. Measured cadence re-pin (P8 inputs → the reviewed pin commit; the anchor policy stops being unset; the settled-head posture stated explicitly).
-2. SP-01 (Skia-side CREATE2 simulation of OUR cascade — offline, independent).
+2. SP-01 (Skia-side CREATE2 simulation of OUR cascade — offline, independent) — SATISFIED 2026-12-21 (`a14b4826`), before this PR merged; the path order held.
 3. The cutover commit: ChainId promotion + `CHAIN_CONFIGS` registration + the `listingStatus` cross-check guard — separate, reviewed, never silent.
 4. Submission provider provisioning (operator account; SLA-backed) — pre-broadcast.
-5. Broadcast + explorer verify → `deployments/unichain-mainnet.json` with keccak pins.
+5. Broadcast + explorer verify → `deployments/unichain-mainnet.json` with keccak pins (replacing `.predicted.json`; the deploy-script spec filter sub-task rides here, §5).
 
 Wordings stay honest throughout: "contracts deployed", never "service live"; unaudited; caps; no user funds until Gate B clears its blockers.
 
@@ -117,6 +118,6 @@ bun scripts/sp07-mainnet-parity.ts --samples 20 --interval-ms 1000 --quote-amoun
 
 ### What this opens
 
-The §9 path, in order: the measured cadence re-pin (P8 inputs above) → SP-01 (still open, independent) → the cutover commit (ChainId + `CHAIN_CONFIGS` registration + the `listingStatus` guard) → SLA submission provider → broadcast. Nothing in this run changes the pre-registration posture: the config is still NOT registered, still NOT executable, still NOT submittable.
+The §9 path, in order: the measured cadence re-pin (P8 inputs above) → SP-01 (SATISFIED — landed 2026-12-21 as `a14b4826` while this PR was open; it never depended on SP-07) → the cutover commit (ChainId + `CHAIN_CONFIGS` registration + the `listingStatus` guard) → SLA submission provider → broadcast. Nothing in this run changes the pre-registration posture: the config is still NOT registered, still NOT executable, still NOT submittable.
 
-Post-run config promotion (separate commit, same branch): the five pins now carry their EIP-55 checksummed forms — the exact addresses, promoted from the probe's own P3 output. Casing never changes an address; the citation strings keep the delivered casing (they quote the docs pages).
+Post-run config promotion (this commit set, same branch): the five pins carry their EIP-55 checksummed forms — the exact addresses, promoted VERBATIM from the probe's own P3 output (the table above). Casing never changes an address; the citation strings keep the delivered casing (they quote the docs pages). Status currency rides the same commit: SP-01 landed (`a14b4826`), SP-03 landed (PR #19, 2026-12-20), and §6's Gate-B line now names the current blocker set from the topology record.
