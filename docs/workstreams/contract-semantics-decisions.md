@@ -21,7 +21,8 @@ gate (E1–E4, §6). The mainnet DATE is gated on the CONTRACT WORK reaching
 Verified — not on this document existing. E1–E4 are contract work on a
 separate branch/PR, deliberately NOT appended to this docs-only record; the
 branch structure (one branch vs per-contract branches) is an operator decision
-to confirm before any code is cut.
+to confirm before any code is cut **[operator decision CONFIRMED 2026-12-21:
+ONE branch — `sp08/contract-semantics-v4` — sequential commits; see §6]**.
 
 Cross-references (not restated here): the deploy-script broadcast gates
 (b)–(e) landed on `sp07/deploy-mock-filter` (scripts/deploy-contracts.ts;
@@ -87,6 +88,49 @@ later signed ones" becomes impossible.
   is refused by the domain, never by the nonce map.
 - §5-A tests are the acceptance floor for this decision (implementation gate
   E1, §6) before Gate A completes.
+
+**[E1 verification, 2026-12-21 — the verify-first outcome: GAP CONFIRMED, E1
+moves initCode.]** The verification pass (E1 protocol: prove Design A from the
+shipped source before rewriting) read the deployed SwapERC20 source and found
+the fork does NOT implement Design A:
+
+- The shipped nonce map is keyed to the TAKER, not the maker: `nonceBitmap` is
+  consulted and burned under `takerWallet` (= `sender.wallet` in `swap()`, the
+  caller in `swapAnySender()`), and the cancel lanes (`cancel`, `cancelUpTo`)
+  write the CALLER's own bitmap. The fork's docstring records the
+  taker-scoping rationale ("one taker cannot grief another by burning nonces")
+  — a Skia instantiation choice, not an AirSwap-lineage requirement. The
+  earlier "matches the audited AirSwap v4 lineage (per-party nonce maps)"
+  sentence described the per-party-map STRUCTURE only: the KEYING (maker vs
+  taker) is the instantiation's choice, and Design A pins maker keying.
+- Consequences under taker scoping, against §1's three properties: (a) the
+  same maker-signed permissionless order (`sender.wallet == 0`) settles ONCE
+  PER DISTINCT TAKER — each taker burns their own bitmap row while
+  `transferFrom` pulls `signerAmount` (+ fee) from the maker EVERY time, so a
+  bad-priced order can be re-filled by different taker addresses until the
+  maker's balance or allowance drains — the exact "individually consumable"
+  violation, and a real drain, not a hypothetical; (b) `cancel()`/`cancelUpTo()`
+  executed by the MAKER write the maker's bitmap — which fills never consult
+  under taker keying — so maker-controlled cancellation does not exist; the
+  only working cancellation lane is taker-side, contradicting §1.3 outright.
+- Per the E1 protocol ("only if a semantic gap appears does it move
+  initCode"): the gap appeared — E1 RE-KEYS the nonce map to the maker
+  (`nonceUsed(maker, nonce)` in `_settle`), re-shapes cancellation to
+  `cancel(nonces[])` + the `cancelUpTo` watermark acting on the caller's own
+  (maker-keyed) space, and adds the §5-A battery. **[E1 implementation]**
+  Landed on `sp08/contract-semantics-v4` (commit `b67bdafb` + battery
+  `4bd81dc`); SwapERC20 initCode moved → E4 regeneration triggered.
+
+**[E1 precision on §5-A rows 5 and 8]** Cancellation is enforced by MAP KEYING,
+not by a revert: `cancel`/`cancelUpTo` act on the CALLER's own nonce space
+(there is no maker registry a revert could check against), and because fills
+consult only the MAKER's space, a non-maker caller cannot void any maker's
+orders — the caller's writes land in their own (otherwise unused) space. Row 5's
+"a non-maker caller reverts" and row 8's "reverts" are therefore corrected to
+the effect-based requirement both rows were protecting: a non-maker's
+cancellation attempt MUST NOT affect any maker's orders (the maker's order
+still fills afterward); whether the caller's self-space write succeeds is
+immaterial. §5-A rows 5/8 below are updated to match.
 
 ## §2 SkiaAccount session-policy replacement — DECIDED: policy generations (implementation gate E2)
 
@@ -154,7 +198,23 @@ implementation + storage-layout change MUST land (with the §5-B tests) before
 the chain-130 broadcast of the v4 SkiaAccountFactory pin. Shipping v4 without
 the generation discipline — or with a validation-only generation read, or with
 counter-resetting rotations — would fossilize the flawed behavior at the
-predicted addresses.
+predicted addresses. **[E2 implementation note]** Landed on
+`sp08/contract-semantics-v4` (commits `9a64196` + `c42e5ad` + battery
+`88521a2c`). The `policyGeneration` counter is implemented as PER-GROUP
+counters (targets+selectors / makers / budgets) so a sequential owner
+configuration flow (policy → makers → caps) does not have each write
+invalidate the previous group's rows at read time; the AUTHORIZATION BINDING
+covers the WHOLE tuple (all group counters + the account-level boot-posture
+epoch), so every observable invariant in §5-B holds exactly — any write for
+the key in ANY group, plus any boot-posture retarget, invalidates in-flight
+authorizations at both boundaries. The binding is realized as the doc's
+"equivalent signed structure": the session signature binds the KEY (recovery);
+the account binds the GENERATION TUPLE state-side at validation and re-verifies
+it at the execution boundary (`STALE_SESSION_GENERATION`) — putting the tuple
+INSIDE the signed digest is impossible without knowing the signer before
+recovery. Factory authority: verified BOUNDED structurally (the only lane into
+accounts is `createAccount()` initialization; no post-init factory lane
+exists) and now documented in the factory natspec.
 
 ## §3 Approval authority — DECIDED: `approve()` is NOT a session-key capability (implementation gate E3)
 
@@ -180,6 +240,24 @@ any address — the policy bound is bypassed without ever submitting a swap.
   grade is a separate reviewed contract-generation change (never shipped as a
   silent capability). Granting approval authority to a non-settlement spender
   is refused at validation time — never merely discouraged off-chain.
+  **[E1-verified precision on the pairing words]** The SHIPPED session
+  mechanism enforces INDEPENDENT `target` and `selector` allowlists — the
+  effective permission is their CROSS-PRODUCT
+  (`sessionTargetAllowed[key][target] && sessionSelectorAllowed[key][selector]`),
+  not a paired-entry table — plus the round-one approval-drain guard (the
+  approve-call's spender argument must itself be an allowlisted target). In
+  the approval lane the spender IS the approve call's `target`, so
+  "(spender, selector)" and "(target, selector)" name the same axis; the
+  inaccurate part is the word "paired" describing the shipped mechanism — it
+  is NOT paired today. The paired-table requirement is a requirement ON THE
+  FUTURE GRADE (an upgrade from cross-product to explicit pairs), not a
+  description of the shipped code. **[E3 implementation]** Landed on
+  `sp08/contract-semantics-v4` (commit `0bbcce4` + battery `143891b4`): the
+  session lane refuses `approve`/`increaseAllowance`/`setApprovalForAll`
+  UNCONDITIONALLY — even under a policy that deliberately allowlists the
+  approve selector AND the settlement spender (§5-C tests 1/2 pin this) — so
+  no allowlist shape can grant approval capability in the shipped v4
+  generation, and the pairing question is deferred entirely to a future grade.
 - The OWNER's own approvals are unaffected (owner authority is absolute by
   design). This decision scopes the SESSION-KEY lane only.
 
@@ -220,8 +298,12 @@ The list is the floor, not the ceiling.
 3. `cancel(nonces[i])` then swap with that nonce → reverts.
 4. Swap first, cancel afterward → cancel of a consumed nonce reverts or
    no-ops, and the re-presented order still reverts (consumption is permanent).
-5. `cancelUpTo(watermark)` voids all unconsumed nonces ≤ watermark;
-   already-consumed nonces stay consumed; a non-maker caller reverts.
+5. `cancelUpTo(watermark)` voids all unconsumed nonces ≤ watermark in the
+   CALLER's own (maker-keyed) space; already-consumed nonces stay consumed.
+   **[E1 precision]** a non-maker caller's cancelUpTo writes only the CALLER's
+   own nonce space and cannot void any maker's orders — the maker's orders
+   still fill (map keying is the enforcement; there is no maker registry to
+   revert against).
 6. **[round-two — split into 6a/6b]**
    6a. Expired-deadline order whose nonce was NEVER consumed: the swap reverts
        AND the nonce REMAINS USABLE — re-presenting at the same nonce with a
@@ -232,7 +314,10 @@ The list is the floor, not the ceiling.
        nonce with a fresh deadline still reverts (no expiry-replay).
 7. Cross-domain replay: the same signature against a different chainId / name /
    verifyingContract fails (EIP-712 domain axis, not the nonce map).
-8. Sender/relayer-side cancellation attempt → reverts (no such lane).
+8. Sender/relayer-side cancellation attempt → **[E1 precision]** cannot affect
+   any maker's orders (the attempt writes only the caller's own nonce space;
+   the maker's order still fills afterward) — no sender-side or
+   relayer-side cancellation lane exists.
 
 **B. SkiaAccount policy generations — gate E2:**
 1. Replace policy for keyHash → a target present only in the OLD policy is
@@ -283,12 +368,12 @@ pre-broadcast half) asserts the NEW set before anything broadcasts.
 
 | Item | Gate | Status | Blocks |
 |---|---|---|---|
-| §1 SwapERC20 nonce Design A | E1 | DECIDED (round-two amended) — implementation pending | 130 broadcast of the v4 artifacts; §5-A tests |
-| §2 policy generations (+ binding + cumulative counters + bounded factory lane) | E2 | DECIDED (round-two amended) — implementation pending | 130 broadcast of the v4 SkiaAccountFactory pin; §5-B tests |
-| §3 approval authority (unconditional + paired allowlists) | E3 | DECIDED (round-two amended) — implementation pending | §5-C tests; any future approval-granting grade |
+| §1 SwapERC20 nonce Design A | E1 | IMPLEMENTED on `sp08/contract-semantics-v4` (`b67bdafb` — E1 verification CONFIRMED the shipped taker-scoping gap; see §1 [E1 verification]) — Verified pending the §5-A forge battery (E4 runbook) | 130 broadcast of the v4 artifacts; §5-A tests |
+| §2 policy generations (+ binding + cumulative counters + bounded factory lane) | E2 | IMPLEMENTED on `sp08/contract-semantics-v4` (`9a64196` + `c42e5ad`; per-group counters + both-boundary binding — see §2 [E2 implementation note]) — Verified pending the §5-B forge battery | 130 broadcast of the v4 SkiaAccountFactory pin; §5-B tests |
+| §3 approval authority (unconditional + paired allowlists) | E3 | IMPLEMENTED on `sp08/contract-semantics-v4` (`0bbcce4` — unconditional session-lane refusal; pairing precision recorded in §3) — Verified pending the §5-C forge battery | §5-C tests; any future approval-granting grade |
 | §4 audit disclosure | — | DECIDED (round-two wording; applied on `docs/custody-trim`) | every disclosure surface (repo, reference portal, grant docs) |
-| §5 adversarial test list (incl. 6a/6b split, B7/B8) | E4 | DECIDED (round-two amended) — battery pending | Gate A completion |
-| E4 proof regeneration | E4 | PENDING — initCode changes move every pin | SP-01 manifest re-emission; deploy preflight asserts the new set |
+| §5 adversarial test list (incl. 6a/6b split, B7/B8) | E4 | BATTERIES SOURCE-COMPLETE on `sp08/contract-semantics-v4` (§5-A `4bd81dc`, §5-B `88521a2c`, §5-C `143891b4`) — execution pending the forge environment (E4 runbook) | Gate A completion |
+| E4 proof regeneration | E4 | RUNBOOKED — `docs/workstreams/sp08-e1-e4-regeneration-runbook.md` (commit `5b589261`) sequences the batteries + predict-create2 re-emission; initCode changes move every pin | SP-01 manifest re-emission; deploy preflight asserts the new set |
 | `amountOutMinimum` dust edge | — | CLOSED in code (round-two: precise 0-bps wording + `poros:min-out-regression` battery) | — |
 | Deploy-script gates (b)–(e) | — | LANDED (round-two: pre-broadcast preflight = fail-BEFORE-spend; evidence acceptance (e)) | `sp07/deploy-mock-filter` (scripts/deploy-contracts.ts) |
 
@@ -298,7 +383,11 @@ run (P10 records universal-proxy presence on 130; the deploy script's gate (e)
 mechanically requires accepted evidence with a RESOLVED venue identity).
 
 **[round-two]** E1–E4 are CONTRACT work on a separate branch/PR — deliberately
-NOT appended to this docs-only record. Whether they land as one branch or
-E1/E2/E3 per-contract branches is an operator (Pete) decision to confirm before
-any code is cut; this record stays the arbiter of the semantics those gates
-implement.
+NOT appended to this docs-only record. **[operator decision confirmed
+2026-12-21]** They land as ONE branch — `sp08/contract-semantics-v4` — with
+SEQUENTIAL commits (E1 verify-first → E2 → E3 → E4), because E2/E3 both change
+SkiaAccount: a single branch means ONE initCode regeneration proof, ONE
+manifest re-emission, and ONE preflight assertion update instead of three.
+E1 ran verify-first per protocol and CONFIRMED A GAP (see §1 [E1
+verification]) — it is an initCode change, not a documentation-only pass.
+This record stays the arbiter of the semantics those gates implement.
