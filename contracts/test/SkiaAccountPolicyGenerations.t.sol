@@ -83,7 +83,7 @@ contract SkiaAccountPolicyGenerationsTest {
         if (!cond) revert(string(abi.encodePacked("ASSERT FAILED: ", why)));
     }
 
-    function _assertEq(uint256 got, uint256 want, string memory why) internal view {
+    function _assertEq(uint256 got, uint256 want, string memory why) internal {
         if (got != want) {
             revert(
                 string(
@@ -115,17 +115,23 @@ contract SkiaAccountPolicyGenerationsTest {
     /** EIP-191 session signature over the op hash — the account recovers over
      *  keccak256("\x19Ethereum Signed Message:\n32" ++ userOpHash), so the
      *  test signs THAT digest (matching viem/ethers signMessage exactly). */
-    function _sessionSig() internal view returns (bytes memory) {
+    function _sessionSig() internal returns (bytes memory) {
         bytes32 digest = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", USER_OP_HASH));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(SESSION_PK, digest);
-        return abi.encodePacked(v, r, s);
+        // Wire format is r || s || v: SkiaAccount._recoverEIP191 reads
+        // sig[:32]=r, sig[32:64]=s, sig[64]=v (eth-infinitism SimpleAccount
+        // convention, matching viem/ethers serialized signatures). Packing
+        // (v, r, s) makes v read as the LAST BYTE OF s -> recovery fails ->
+        // SIG_VALIDATION_FAILED on every positive-path row's pre-condition
+        // (rows 3/5 passed only because they exercise owner lanes, not
+        // userOp signatures).
+        return abi.encodePacked(r, s, v);
     }
 
     /** A session-driven execute() op: callData = execute(dest, value, inner),
      *  signed by the session key. */
     function _op(address dest, uint256 value, bytes memory inner)
         internal
-        view
         returns (PackedUserOperation memory op)
     {
         op.sender = address(account);
@@ -236,9 +242,9 @@ contract SkiaAccountPolicyGenerationsTest {
         vm.prank(owner);
         account.revokeSessionKey(sessionKey);
 
-        _assertFailed(_validate(op), "row1b: policy dead → immediate SIG_VALIDATION_FAILED");
+        _assertFailed(_validate(op), "row1b: policy dead -> immediate SIG_VALIDATION_FAILED");
         _assertTrue(!account.isSessionKeyActive(sessionKey), "row1b: key inactive");
-        _assertEq(account.sessionRemainingTokenBudget(sessionKey, TOKEN_OUT), 0, "row1b: budget rows stale → 0");
+        _assertEq(account.sessionRemainingTokenBudget(sessionKey, TOKEN_OUT), 0, "row1b: budget rows stale -> 0");
     }
 
     /// Row 2 — re-grant the same token with a SMALLER cap → the smaller cap

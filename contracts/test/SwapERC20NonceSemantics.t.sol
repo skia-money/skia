@@ -88,17 +88,28 @@ contract SwapERC20NonceSemanticsTest {
         });
     }
 
-    function _sign(SwapERC20.Order memory o, uint256 pk) internal view returns (bytes memory sig) {
+    function _sign(SwapERC20.Order memory o, uint256 pk) internal returns (bytes memory sig) {
         // The EIP-712 digest is a pure function of (domain, order) — it does
         // NOT depend on block.timestamp, so signing before a vm.warp is safe.
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, swap.hashOrder(o));
-        sig = abi.encodePacked(v, r, s);
+        // Wire format is r || s || v: SwapERC20._splitSignature reads r at
+        // [0:32], s at [32:64], v at byte 64 (AirSwap convention — matches the
+        // relayer's viem/ethers serialized signatures). Packing (v, r, s)
+        // makes the contract read v as the LAST BYTE OF s -> INVALID_SIGNATURE_V
+        // on every fill (and, for digests whose last s-byte happens to be
+        // 27/28, garbage r/s -> INVALID_SIGNATURE/UNAUTHORIZED).
+        sig = abi.encodePacked(r, s, v);
     }
 
     /// Fill a sender-BOUND order (the taker reveals and pays sender.token).
+    /// CALLER MUST PRANK THE TAKER FIRST. This helper deliberately contains
+    /// NO cheatcodes: a vm.prank issued AFTER vm.expectRevert is treated as
+    /// the armed "next call" by forge and mis-fires the expectation
+    /// ("call didn't revert at a lower depth than cheatcode call depth").
+    /// Armed sites prank BEFORE expectRevert; unarmed sites prank immediately
+    /// before calling this helper.
     function _fill(uint256 nonce, address makerWallet, uint256 makerPk) internal {
         SwapERC20.Order memory o = _order(nonce, block.timestamp + 1_000, makerWallet, taker);
-        vm.prank(taker);
         swap.swap(o.nonce, o.expiry, 0, o.signer, o.sender, o.affiliate, _sign(o, makerPk));
     }
 
@@ -112,7 +123,7 @@ contract SwapERC20NonceSemanticsTest {
         if (!cond) revert(string(abi.encodePacked("ASSERT FAILED: ", why)));
     }
 
-    function _assertEq(uint256 got, uint256 want, string memory why) internal view {
+    function _assertEq(uint256 got, uint256 want, string memory why) internal {
         if (got != want) {
             revert(
                 string(
@@ -152,6 +163,7 @@ contract SwapERC20NonceSemanticsTest {
     /// Row 2 — single consumption: same maker, same nonce, twice → the second
     /// swap reverts, even re-signed at a fresh deadline.
     function test_row2_sameMakerSameNonceSecondReverts() public {
+        vm.prank(taker);
         _fill(7, maker1, MAKER1_PK);
         uint256 expiry = block.timestamp + 1_000;
         SwapERC20.Order memory o = _order(7, expiry + 10_000, maker1, taker);
@@ -194,6 +206,7 @@ contract SwapERC20NonceSemanticsTest {
     /// cancel of a consumed nonce reverts, and the re-presented order still
     /// reverts.
     function test_row4_consumedNonceCancelRevertsOrderStaysConsumed() public {
+        vm.prank(taker);
         _fill(2, maker1, MAKER1_PK);
         uint256[] memory ns = new uint256[](1);
         ns[0] = 2;
@@ -214,6 +227,7 @@ contract SwapERC20NonceSemanticsTest {
     /// void any maker's orders (the maker's order still fills — map keying is
     /// the enforcement).
     function test_row5_cancelUpToWatermarkMakerScoped() public {
+        vm.prank(taker);
         _fill(2, maker1, MAKER1_PK); // consume nonce 2 first
         vm.prank(maker1);
         swap.cancelUpTo(5); // voids unconsumed 0..4 for maker1
@@ -228,10 +242,12 @@ contract SwapERC20NonceSemanticsTest {
         vm.expectRevert(_revertString("NONCE_ALREADY_USED"));
         _fill(3, maker1, MAKER1_PK);
         // Nonce ABOVE the watermark stays fillable.
+        vm.prank(taker);
         _fill(6, maker1, MAKER1_PK);
         // A NON-MAKER's cancelUpTo cannot void the maker's orders.
         vm.prank(taker);
         swap.cancelUpTo(1_000); // writes the taker's own space
+        vm.prank(taker);
         _fill(7, maker1, MAKER1_PK); // maker's order still fills
         _assertTrue(swap.nonceUsed(maker1, 7), "maker's order settled despite the non-maker cancelUpTo");
     }
@@ -258,6 +274,7 @@ contract SwapERC20NonceSemanticsTest {
     /// invalid; expiry does not revive it (re-signing identical fields at the
     /// same nonce with a fresh deadline still reverts).
     function test_row6b_consumedNonceStaysInvalidAfterExpiry() public {
+        vm.prank(taker);
         _fill(5, maker1, MAKER1_PK);
         vm.warp(block.timestamp + 100_000); // long past the filled order's expiry
         uint256 expiry = block.timestamp + 1_000;
@@ -287,6 +304,7 @@ contract SwapERC20NonceSemanticsTest {
         ns[0] = 0;
         vm.prank(taker);
         swap.cancel(ns); // the taker's OWN space
+        vm.prank(taker);
         _fill(0, maker1, MAKER1_PK); // the maker's order at the same nonce still fills
         _assertTrue(swap.nonceUsed(maker1, 0), "maker's order settled");
         _assertTrue(swap.nonceUsed(taker, 0), "the caller's own-space write persisted");
