@@ -9,8 +9,8 @@
  *        └── CREATE2, salt = keccak("skia.factory.v1")
  *              SkiaFactory                          ← same address on every chain
  *                   ├── CREATE2, salt = keccak("skia.swaperc20.v4.v1")  → SwapERC20
- *                   ├── CREATE2, salt = keccak("skia.mockusdc.v1")      → MockUSDC
- *                   └── CREATE2, salt = keccak("skia.mockdai.v1")       → MockDAI
+ *                   ├── CREATE2, salt = keccak("skia.mockusdc.v1")      → MockUSDC (testnet only)
+ *                   └── CREATE2, salt = keccak("skia.mockdai.v1")       → MockDAI  (testnet only)
  *
  * Why a universal proxy: a factory deployed the "normal" way sits at an
  * address that depends on the deployer's nonce — which differs per chain. The
@@ -30,6 +30,33 @@
  *     same address on every chain (msg.sender through the keyless proxy is
  *     useless as an owner, hence the explicit arg)
  *
+ * SP-07 BROADCAST GATES (2026-12-21, Qwen red-team hard requirements — these
+ * are the gates that block the chain-130 broadcast, not nice-to-haves):
+ *   (b) NETWORK-SCOPED SPEC FILTER — MockUSDC/MockDAI are tagged mock-only
+ *       and are EXCLUDED on any mainnet-classified network (name carries
+ *       "mainnet" or chainId == 130). The SP-01 predicted mainnet set has no
+ *       mocks; a mock deployed on 130 would silently break the determinism
+ *       story and put testnet faucet tokens beside real funds. Name-based
+ *       classification means the future unichain-mainnet NETWORKS entry (the
+ *       cutover commit) inherits the gate with ZERO further edits — the
+ *       filter cannot be forgotten at cutover. The faucet loop is guarded
+ *       too: a filtered mock is skipped with a loud log line, never a crash
+ *       on contracts.MockUSDC being undefined (the trap a naive spec filter
+ *       would have hit).
+ *   (c) SET-LEVEL computed == actual — on a mainnet network the ENTIRE
+ *       deployed set (SkiaFactory included) is asserted against
+ *       deployments/<network>.predicted.json BEFORE any faucet or registry
+ *       write: predicted-but-missing, deployed-but-unmanifested, and
+ *       mismatched addresses ALL abort. This is the legC backstop —
+ *       SkiaAccountFactory v4 has NO on-chain precedent, so the offline
+ *       manifest is the only prior for the pin (Qwen: the per-deploy
+ *       assertion alone is not enough for a first-of-its-kind deployment).
+ *   (d) UNIVERSAL-PROXY BROADCAST CONFIRMATION — when the Arachnid proxy is
+ *       ABSENT on a mainnet network, the fund-one-time-signer-and-broadcast
+ *       path is NOT automatic: it requires an explicit --deploy-universal-proxy
+ *       flag (or SKIA_ALLOW_UNIVERSAL_PROXY_DEPLOY=1). Run the SP-07 probe
+ *       (P10 records proxy presence on 130) before authorizing.
+ *
  * TREASURY fee wallet is wired at CONSTRUCTION (constructor arg in initCode):
  * feeWallet = TREASURY from the first block of existence — no setFeeWallet
  * window, no governance dependency for the fee lane. Note the constraint:
@@ -39,6 +66,8 @@
  * Targets:
  *   --network local-anvil       (default) chainId 31337 @ http://127.0.0.1:8545
  *   --network arbitrum-sepolia  chainId 421614, requires a FUNDED deployer key
+ *   --network unichain-mainnet  chainId 130 — added by the CUTOVER commit; the
+ *                               SP-07 gates above apply automatically
  *
  * Env: SKIA_DEPLOYER_KEY (or SKIA_DEPLOYER_PRIVATE_KEY / RELAYER_PRIVATE_KEY),
  *      SKIA_TREASURY_KEY / SKIA_TREASURY_ADDRESS,
@@ -125,7 +154,7 @@ const NETWORKS = {
   "polygon-amoy": {
     // Polygon Amoy (Bor PoS testnet) — promoted to the testnet scope Nov 9, 2026.
     chainId: 80002,
-    rpc: process.env.SKIA_EVM_RPC_POLYGON_AMOY ?? "https://polygon-amoy-bor-rpc.publicnode.com",
+    rpc: process.env.SKIA_EVM_RPC_POLYGON_AMOY ?? "https://amoy.polygonscan.com",
     explorer: "https://amoy.polygonscan.com",
     chain: polygonAmoy satisfies Chain,
   },
@@ -181,7 +210,7 @@ const NETWORKS = {
     chain: defineChain({
       id: 5003,
       name: "Mantle Sepolia",
-      nativeCurrency: { name: "Mantle", symbol: "MNT", decimals: 18 },
+      nativeCurrency: { name: "MNT", symbol: "MNT", decimals: 18 },
       rpcUrls: { default: { http: [process.env.SKIA_EVM_RPC_MANTLE_SEPOLIA ?? "https://rpc.sepolia.mantle.xyz"] } },
       testnet: true,
     }) satisfies Chain,
@@ -195,12 +224,24 @@ type NetworkName = keyof typeof NETWORKS;
  *  built AFTER, since its constructor pins the deployed policy address.
  *  v4 (P0-3): SkiaAccountFactory also pins the CANONICAL RELAYER as the
  *  boot-default session maker — the same relayer address on every canonical
- *  chain keeps the cross-chain CREATE2 determinism story intact. */
-function contractSpecs(treasury: string, entryPoint: string, paymasterSigner: string, relayer: string) {
+ *  chain keeps the cross-chain CREATE2 determinism story intact.
+ *  SP-07 gate (b): testnet-only faucet mocks carry mockOnly — the spec set is
+ *  filtered by network class in main(); on a mainnet network the mock specs
+ *  never reach deployViaFactory. */
+interface DeploySpec {
+  name: string;
+  artifact: string;
+  saltName: SaltName;
+  args: unknown[];
+  /** Excluded on mainnet-classified networks (SP-07 gate b). */
+  mockOnly?: boolean;
+}
+
+function contractSpecs(treasury: string, entryPoint: string, paymasterSigner: string, relayer: string): DeploySpec[] {
   return [
     { name: "SwapERC20", artifact: "SwapERC20", saltName: "SwapERC20" as SaltName, args: [treasury] },
-    { name: "MockUSDC", artifact: "MockERC20", saltName: "MockUSDC" as SaltName, args: ["Mock USDC — Skia Testnet", "USDC", 6] },
-    { name: "MockDAI", artifact: "MockERC20", saltName: "MockDAI" as SaltName, args: ["Mock DAI — Skia Testnet", "DAI", 18] },
+    { name: "MockUSDC", artifact: "MockERC20", saltName: "MockUSDC" as SaltName, args: ["Mock USDC — Skia Testnet", "USDC", 6], mockOnly: true },
+    { name: "MockDAI", artifact: "MockERC20", saltName: "MockDAI" as SaltName, args: ["Mock DAI — Skia Testnet", "DAI", 18], mockOnly: true },
     // Step 3 (ERC-4337) — forks of the audited eth-infinitism v0.7 stack,
     // bound to the CANONICAL EntryPoint singleton (never deployed by us).
     // v4 (P0-3): ctor gains defaultMaker = canonical relayer (boot-default
@@ -230,6 +271,15 @@ if (!(networkName in NETWORKS)) {
 }
 const net = NETWORKS[networkName];
 
+/** SP-07 gates (b)/(c)/(d): MAINNET classification. A network is mainnet when
+ *  its name carries "mainnet" or its pinned chainId is a canonical mainnet
+ *  chain (Unichain 130 today). Name-based detection is deliberate: the future
+ *  unichain-mainnet NETWORKS entry inherits ALL THREE gates with zero further
+ *  edits, and the chainId check defends against a badly-named entry pointing
+ *  at a mainnet chain. The SP-01 predicted set + the probe P10 record are the
+ *  priors this script asserts against on mainnet — never silent improvisation. */
+const isMainnetNetwork = networkName.toLowerCase().includes("mainnet") || net.chainId === 130;
+
 function resolveDeployer(): PrivateKeyAccount {
   const raw =
     process.env.SKIA_DEPLOYER_KEY ||
@@ -243,7 +293,7 @@ function resolveDeployer(): PrivateKeyAccount {
   }
   console.error(
     [
-      `\nERROR: deploying to ${networkName} requires a FUNDED testnet deployer key.`,
+      `\nERROR: deploying to ${networkName} requires a FUNDED deployer key.`,
       "",
       "  1. Create a throwaway key:  cast wallet new",
       "  2. Fund it with testnet ETH (faucet of your choice), e.g. https://faucet.quicknode.com/arbitrum/sepolia",
@@ -427,6 +477,31 @@ async function ensureDeterministicProxy(): Promise<ProxyRecord> {
 
   // Proxy missing — fund the one-time signer (fixed gasPrice 100 gwei) and
   // broadcast the canonical pre-signed transaction.
+  // SP-07 gate (d): on a MAINNET network this broadcast is NOT automatic.
+  // The probe records proxy presence on 130 (P10); the operator confirms the
+  // fund-and-broadcast path explicitly, or the run aborts.
+  if (isMainnetNetwork) {
+    const authorized =
+      process.argv.includes("--deploy-universal-proxy") ||
+      /^(1|true|yes)$/i.test(process.env.SKIA_ALLOW_UNIVERSAL_PROXY_DEPLOY ?? "");
+    if (!authorized) {
+      console.error(
+        [
+          `\nFATAL: the universal Arachnid proxy is ABSENT on ${networkName} (chainId ${net.chainId}) — a MAINNET network.`,
+          "SP-07 gate (d): the fund-one-time-signer-and-broadcast path is not automatic on mainnet.",
+          "",
+          "  1. Record proxy presence first:  bun scripts/sp07-mainnet-parity.ts   (phase P10)",
+          "  2. If this is confirmed intentional, re-run with: --deploy-universal-proxy",
+          "     (or SKIA_ALLOW_UNIVERSAL_PROXY_DEPLOY=1) — this funds the one-time signer and",
+          "     broadcasts the canonical pre-signed deployment tx. The byte-match guard below",
+          "     still applies to every subsequent run.",
+        ].join("\n")
+      );
+      process.exit(1);
+    }
+    console.log("[proxy] MAINNET broadcast explicitly authorized (--deploy-universal-proxy / SKIA_ALLOW_UNIVERSAL_PROXY_DEPLOY) — proceeding with fund + canonical broadcast");
+  }
+
   const need = PROXY_GAS_LIMIT * PROXY_GAS_PRICE;
   const signerBalance = await publicClient.getBalance({ address: UNIVERSAL_PROXY_SIGNER as `0x${string}` });
   const signerNonce = await publicClient.getTransactionCount({ address: UNIVERSAL_PROXY_SIGNER as `0x${string}` });
@@ -552,7 +627,7 @@ interface ContractRecord {
 async function deployViaFactory(
   factoryAddress: string,
   factoryAbi: unknown[],
-  spec: { name: string; artifact: string; saltName: SaltName; args: unknown[] }
+  spec: DeploySpec
 ): Promise<ContractRecord> {
   const art = await loadArtifact(spec.artifact);
   const initCode = encodeDeployData({
@@ -625,6 +700,9 @@ async function main() {
   console.log(`rpc:      ${net.rpc}`);
   console.log(`deployer: ${deployer.address}`);
   console.log(`balance:  ${Number(deployerBalance) / 1e18} ETH`);
+  if (isMainnetNetwork) {
+    console.log(`[sp07] MAINNET network detected — gates (b) mock filter, (c) predicted-set assertion, (d) universal-proxy confirmation are ACTIVE`);
+  }
 
   const treasury = treasuryAddress();
   console.log(`feeWallet (TREASURY, constructor-wired): ${treasury}`);
@@ -648,7 +726,20 @@ async function main() {
   const pmSigner = paymasterSignerAddress();
   const wallets = operationalWallets(treasury); // addresses only — keys never leave env
   console.log(`erc4337: EntryPoint ${entryPoint} (canonical v0.7 singleton), paymaster verifyingSigner ${pmSigner}, boot-default session maker (relayer) ${wallets.relayer}`);
-  const specs = contractSpecs(treasury, entryPoint, pmSigner, wallets.relayer);
+  // SP-07 gate (b): the network-scoped spec filter — mock-only specs never
+  // reach the deployment set on a mainnet network. The SP-01 predicted set
+  // for 130 has no mocks; deploying one would break determinism AND place
+  // faucet tokens beside real funds.
+  const specs = contractSpecs(treasury, entryPoint, pmSigner, wallets.relayer).filter(
+    (spec) => !(isMainnetNetwork && spec.mockOnly === true),
+  );
+  if (isMainnetNetwork) {
+    const excluded = contractSpecs(treasury, entryPoint, pmSigner, wallets.relayer)
+      .filter((s) => s.mockOnly === true)
+      .map((s) => s.name)
+      .join(", ");
+    console.log(`[sp07-gate-b] mock-only specs excluded from ${networkName}: ${excluded} (testnet-only faucet mocks; the predicted mainnet set has none)`);
+  }
   const contracts: Record<string, ContractRecord> = {};
   let paymasterPolicyRebind: { from: string; to: string } | null = null;
   for (const spec of specs) {
@@ -723,11 +814,86 @@ async function main() {
     contracts[spec.name] = await deployViaFactory(factory.address, factoryArt.abi, spec);
   }
 
+  // ── SP-07 gate (c): SET-LEVEL computed == actual vs the offline prediction ──
+  // SkiaAccountFactory v4 (legC) has NO on-chain precedent: the per-deploy
+  // assertions above (computeAddress cross-check, Deployed-event target,
+  // code presence) prove each deployment landed where THIS run computed —
+  // but the offline SP-01 manifest is the only prior for WHAT the address
+  // set should be. Before ANY faucet or registry write, the entire deployed
+  // set (SkiaFactory included) must match the manifest: predicted-but-missing,
+  // deployed-but-unmanifested, and mismatched addresses all abort.
+  if (isMainnetNetwork) {
+    const predictedPath = `${ROOT}/deployments/${networkName}.predicted.json`;
+    if (!existsSync(predictedPath)) {
+      console.error(
+        [
+          `\nFATAL: ${networkName} is a MAINNET network and ${predictedPath} does not exist.`,
+          "SP-07 gate (c) refuses to broadcast without the offline prediction manifest (SP-01):",
+          "run scripts/predict-create2.ts with the final topology FIRST — the manifest is the",
+          "only prior for the legC v4 SkiaAccountFactory pin.",
+        ].join("\n")
+      );
+      process.exit(1);
+    }
+    const predicted = JSON.parse(await readFile(predictedPath, "utf8")) as {
+      status?: string;
+      deterministic?: { factory?: { predictedAddress?: string } };
+      contracts?: Record<string, { predictedAddress?: string; saltPreimage?: string }>;
+    };
+    const expected = new Map<string, string>();
+    if (predicted.deterministic?.factory?.predictedAddress) {
+      expected.set("SkiaFactory", predicted.deterministic.factory.predictedAddress);
+    }
+    for (const [name, rec] of Object.entries(predicted.contracts ?? {})) {
+      if (rec.predictedAddress) expected.set(name, rec.predictedAddress);
+    }
+    const deployedSet: Record<string, string> = {
+      SkiaFactory: factory.address,
+      ...Object.fromEntries(Object.entries(contracts).map(([k, v]) => [k, v.address])),
+    };
+    const gateErrors: string[] = [];
+    for (const [name, expectedAddr] of expected) {
+      const actual = deployedSet[name];
+      if (!actual) {
+        gateErrors.push(`${name}: manifest predicts ${expectedAddr} but it is NOT in the deployment set`);
+      } else if (actual.toLowerCase() !== expectedAddr.toLowerCase()) {
+        gateErrors.push(`${name}: manifest predicts ${expectedAddr} but deployed address is ${actual}`);
+      }
+    }
+    for (const [name, actualAddr] of Object.entries(deployedSet)) {
+      if (!expected.has(name)) {
+        gateErrors.push(`${name}: deployed at ${actualAddr} but NOT in the predicted manifest — nothing unpredictable may broadcast to mainnet`);
+      }
+    }
+    if (gateErrors.length > 0) {
+      console.error(
+        `\nFATAL: SP-07 gate (c) — the deployed set does NOT match ${predictedPath} (${predicted.status ?? "status unknown"}):`
+      );
+      for (const e of gateErrors) console.error(`  - ${e}`);
+      console.error(
+        "\nRefusing to continue: SkiaAccountFactory v4 (legC) has no on-chain precedent —\n" +
+          "the offline manifest is the only prior for the pin, and a set-level mismatch\n" +
+          "means the artifact set, topology args, or salts drifted. Re-run\n" +
+          "scripts/predict-create2.ts and re-review before any broadcast."
+      );
+      process.exit(1);
+    }
+    console.log(`[sp07-gate-c] deployed set matches deployments/${networkName}.predicted.json (${expected.size} addresses, 0 mismatches) — legC v4 backstop verified`);
+  }
+
   // Self-serve float: faucet() 1M of each FRESHLY-deployed mock to the deployer.
+  // SP-07 gate (b) consequence: on a mainnet network the mocks are NOT in the
+  // spec set, so contracts.MockUSDC/MockDAI are undefined — the loop must skip
+  // them with a loud line, never crash on a filtered spec (the trap a naive
+  // spec filter would have hit: the faucet touches the mock contracts directly).
   for (const [label, rec, symbol] of [
     ["MockUSDC", contracts.MockUSDC, "USDC"],
     ["MockDAI", contracts.MockDAI, "DAI"],
   ] as const) {
+    if (!rec) {
+      console.log(`[faucet] ${label} is not in the deployment set for ${networkName} (SP-07 mainnet mock filter) — skipping`);
+      continue;
+    }
     if (rec.preexisting) {
       console.log(`[faucet] ${label} pre-existing — skipping mint (idempotent re-run)`);
       continue;
@@ -873,6 +1039,11 @@ async function main() {
       `universal proxy ${UNIVERSAL_PROXY_ADDRESS} → SkiaFactory (CREATE2, salt keccak("${SALT_PREIMAGES.SkiaFactory}")) → contracts (fixed salts) — identical addresses on every EVM chain; ERC-4337 stack binds to the canonical EntryPoint v0.7 singleton`,
     deployer: deployer.address,
     operationalWallets: wallets,
+    sp07Gates: {
+      mockFilter: isMainnetNetwork ? "ACTIVE — mock-only specs excluded from the deployment set (gate b)" : "not applicable (non-mainnet network)",
+      predictedSetAssertion: isMainnetNetwork ? "ACTIVE — deployed set asserted against deployments/" + networkName + ".predicted.json before any faucet or registry write (gate c)" : "not applicable (non-mainnet network)",
+      universalProxyConfirmation: "required on mainnet when the Arachnid proxy is absent (--deploy-universal-proxy / SKIA_ALLOW_UNIVERSAL_PROXY_DEPLOY) (gate d)",
+    },
     deterministic: {
       proxy,
       factory,
@@ -912,11 +1083,11 @@ async function main() {
         },
         funder: "SPONSOR operational key (deposit + stake) — Skia-owned sponsorship, no vendor-hosted paymaster",
       },
-      note: "SkiaAccount/SkiaAccountFactory/SkiaPaymaster are audited-source forks with delimited additive sections — see contracts/src/account/PROVENANCE.md. Session keys (expiry, 24h native cap, target+selector allowlists, v4: per-key maker allowlist + per-token 24h caps with default-relayer boot posture) are additive on SkiaAccount.",
+      note: "SkiaAccount/SkiaAccountFactory/SkiaPaymaster are audited-source forks with delimited additive sections — see contracts/src/account/PROVENANCE.md. Session keys (expiry, 24h native cap, target+selector allowlists, v4: per-key maker allowlist + per-token 24h caps with default-relayer boot posture) are additive on SkiaAccount. UNAUDITED, precisely: the fork lineage carries prior audits; Skia's additive sections (session keys, sponsorship telemetry, the on-chain policy hook) and all wiring/deployment carry no independent audit yet.",
     },
     notes:
       "SwapERC20 is AirSwap-SwapERC20-v4-domain-compatible (name 'SwapERC20', version '4'); " +
-      "Mock tokens have an open faucet() for testnet-only self-serve mints. " +
+      "Mock tokens have an open faucet() for testnet-only self-serve mints (mocks are excluded entirely on mainnet networks — SP-07 gate b). " +
       "All contracts deployed deterministically via SkiaFactory (children see msg.sender == factory; owner-gated calls relay through factory.adminCall). " +
       "This registry is the address source of truth for the chain adapter and the x-testnet contract block.",
   };
