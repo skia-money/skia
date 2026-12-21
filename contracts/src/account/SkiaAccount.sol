@@ -41,6 +41,11 @@ import {_packValidationData, SIG_VALIDATION_FAILED, SIG_VALIDATION_SUCCESS} from
  *      (rotation ≠ budget refill); and every session-authorized op is bound
  *      to the generation tuple it was validated under, re-verified at the
  *      EXECUTION boundary (§5-B tests 4/7).
+ *      v4 E3 (§3 decisions doc): NO APPROVAL AUTHORITY on the session lane —
+ *      approve()/increaseAllowance()/setApprovalForAll are refused
+ *      UNCONDITIONALLY (no policy grade reachable from the shipped artifacts
+ *      grants them); settlement allowances are OWNER-side standing grants,
+ *      and session keys settle within them and within the per-token caps.
  *   4. EIP-191 recovery is inlined (no OpenZeppelin ECDSA) with the EIP-2
  *      malleability s-bound, matching SwapERC20's verifier discipline.
  *
@@ -58,6 +63,13 @@ import {_packValidationData, SIG_VALIDATION_FAILED, SIG_VALIDATION_SUCCESS} from
  * account, so swapAnySender()'s "caller becomes the taker" semantics apply
  * with zero changes to the settlement contract (the Step-1 insight that made
  * the stack 4337-ready from day one).
+ * v4 E3 (§3): the approve() leg of that batch is an OWNER-lane operation —
+ * the owner grants the standing settlement allowance once (owner authority
+ * is absolute), and session keys then settle within it and within the
+ * per-token 24h caps. A session key can NEVER approve (unconditional refusal
+ * in _sessionCallAllowed), so in the v4 session flow either the allowance is
+ * pre-provisioned by the owner or the approve leg rides an owner-validated
+ * operation.
  */
 contract SkiaAccount is IAccount {
     using UserOperationLib for PackedUserOperation;
@@ -252,13 +264,24 @@ contract SkiaAccount is IAccount {
     /*     24h native-value cap.                                            */
     /*   - Skia's recommended agentic policy (issued by the backend):       */
     /*       targets   = [SwapERC20, senderToken, signerToken]              */
-    /*       selectors = [approve, swap, swapAnySender]                     */
+    /*       selectors = [swap, swapAnySender]                              */
     /*     — i.e. the agent can TRADE at relayer-signed prices, but can     */
-    /*     NEVER move tokens or ETH directly (transfer is not allowlisted). */
-    /*   - Approval-drain guard: for approve/increaseAllowance/             */
-    /*     setApprovalForAll the spender argument must ITSELF be an         */
-    /*     allowlisted target — a session key can only widen allowances     */
-    /*     toward allowlisted contracts.                                    */
+    /*     NEVER move tokens or ETH directly (transfer is not allowlisted)  */
+    /*     and can NEVER grant approvals (v4 E3: unconditional refusal).    */
+    /*   - v4 E3 (§3): NO approval authority on the session lane —          */
+    /*     approve()/increaseAllowance()/setApprovalForAll are refused      */
+    /*     UNCONDITIONALLY, even under a policy that deliberately           */
+    /*     allowlists them (§5-C tests 1/2: no grade reachable from the     */
+    /*     shipped artifacts grants approval capability). An ERC-20         */
+    /*     approval is a STANDING authorization the per-swap bounds         */
+    /*     (targets, selectors, caps) do not constrain — what that spender  */
+    /*     can later pull — so a session key that may approve() bypasses    */
+    /*     the policy bound without ever submitting a swap. Settlement      */
+    /*     allowances are OWNER-side standing grants (owner authority is    */
+    /*     absolute by design). A future approval-capable policy grade is   */
+    /*     a separate reviewed contract-generation change, constrained      */
+    /*     on-chain and required to be an explicit (target, selector)       */
+    /*     PAIRED table — never a bare target allowlist.                    */
     /*   - v4 (P0-3): TWO on-chain bounds close the "unknown maker" blind   */
     /*     spot (spec v0.3.1 R4-3 CAUTION: with a session key holding the   */
     /*     pen, a shape-only allowlist lets a raw userops batch fill ANY    */
@@ -607,7 +630,7 @@ contract SkiaAccount is IAccount {
      *      order's sender outflow (sender.token / sender.amount — what the
      *      account GIVES) must fit the per-token budget. Non-swap-shaped
      *      calls pass through untouched (their risk is bounded by the
-     *      target+selector allowlist and the approval-drain guard).
+     *      target+selector allowlist and the E3 approval refusal).
      *      Note: a swap() call with sender.wallet != this account cannot move
      *      THIS account's tokens (transferFrom pulls from the bound sender);
      *      the budget is still charged — conservative by design.
@@ -733,7 +756,8 @@ contract SkiaAccount is IAccount {
     /**
      * @dev Per-call policy check: target allowlisted AND selector allowlisted
      *      (E2: each row consulted ONLY at its group's current generation),
-     *      and approvals may only widen toward allowlisted targets.
+     *      and — v4 E3 (§3) — approval authority is REFUSED UNCONDITIONALLY
+     *      on the session lane.
      */
     function _sessionCallAllowed(
         address key,
@@ -756,19 +780,24 @@ contract SkiaAccount is IAccount {
             selector == SELECTOR_INCREASE_ALLOWANCE ||
             selector == SELECTOR_SET_APPROVAL_FOR_ALL
         ) {
-            if (data.length < 36) return false;
-            address spender;
-            assembly ("memory-safe") {
-                // first arg word = 12 zero bytes ++ 20-byte address
-                // (right-aligned); mask the LOW 160 bits. (v3 fix: the earlier
-                // shr(96) extraction read the wrong 20 bytes and failed CLOSED
-                // on every approval — session keys never lost funds to it.)
-                spender := and(
-                    mload(add(data, 36)),
-                    0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
-                )
-            }
-            if (!sessionTargetAllowed[key][spender].allowed) return false;
+            // v4 E3 (§3, round-two amendment): session keys carry NO approval
+            // authority — UNCONDITIONAL in the first mainnet generation, and
+            // NO policy grade reachable from the shipped artifacts grants it.
+            // The allowlist grants above are deliberately irrelevant here:
+            // even a policy that allowlists approve() and the settlement
+            // spender is refused (§5-C tests 1/2). An ERC-20 approval is a
+            // STANDING authorization to a spender; the per-swap bounds
+            // (targets, selectors, caps) do not constrain what that spender
+            // can later pull, so a session key that may approve() bypasses
+            // the policy bound without ever submitting a swap. Settlement
+            // allowances are OWNER-side standing grants (owner authority is
+            // absolute; §5-C test 4). A FUTURE approval-capable policy grade
+            // is a separate reviewed contract-generation change, constrained
+            // on-chain and required to be an explicit (target, selector)
+            // PAIRED allowlist table — never a bare target allowlist — with
+            // the standing allowance governed by the same per-token cap that
+            // governs swaps.
+            return false;
         }
         return true;
     }
