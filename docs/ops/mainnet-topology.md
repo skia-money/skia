@@ -83,8 +83,10 @@ bounds that blast radius:
 - **Gate B (execution)**: stays OFF. SP-03 slippage landed; SP-02 durable
   state, SP-04 ceiling/exposure limits, MG1-8 evidence, SP-08 independent
   review + real signature auth remain.
-- Wording: "contracts deployed", never "service live"; the stack is forked
-  from audited upstream (AirSwap SwapERC20 v4; eth-infinitism account
-  abstraction v0.7) while Skia's additive sections (session keys,
-  sponsorship telemetry, policy hook) are unaudited; caps in force; no user
-  funds. Precise label home: docs/workstreams/contract-semantics-decisions.md §4.
+- Wording: "contracts deployed", never "service live"; caps in force; no user
+  funds. Audit disclosure (canonical home: docs/workstreams/contract-semantics-
+  decisions.md §4; used verbatim across the repo, the reference portal and
+  grant documentation): Skia derives components from previously audited
+  upstream implementations of AirSwap and eth-infinitism account abstraction.
+  Skia-specific modifications, their integration and the resulting deployed
+  system have not yet received an independent security audit.
