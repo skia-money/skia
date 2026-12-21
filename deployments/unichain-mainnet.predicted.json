@@ -1,0 +1,183 @@
+{
+  "status": "predicted — NOT deployed (SP-01 offline simulation; no RPC, no keys)",
+  "network": "unichain-mainnet",
+  "chainId": 130,
+  "simulatedAt": "2026-12-21T00:44:24.715Z",
+  "rpc": null,
+  "explorer": null,
+  "deploymentPath": "universal proxy 0x4e59b44847b379578588920cA78FbF26c0B4956C → SkiaFactory (CREATE2, salt keccak(\"skia.factory.v1\")) → contracts (fixed salts); ERC-4337 stack binds to the canonical EntryPoint v0.7 singleton",
+  "inputCommitment": "0x266782c60317ae85ca6ac0da180db06c8d86a1ddf7ebafc684a7c961dd7d592d",
+  "topology": {
+    "deployer": {
+      "address": "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4",
+      "role": "SkiaFactory owner (ctor arg — enters factory initCode)",
+      "keyCustody": "offline; 12-word phrase + passphrase; encrypted keystore; key never enters scripts"
+    },
+    "treasury": {
+      "address": "0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4",
+      "role": "SwapERC20 feeWallet (ctor arg — enters SwapERC20 initCode; fee wiring from block 1)"
+    },
+    "relayer": {
+      "address": "0xaab81ec8d5d965C3bBBfA9971851512F09a87174",
+      "role": "SkiaAccountFactory defaultMaker (ctor arg — boot-default session maker)"
+    },
+    "paymasterSigner": {
+      "address": "0x0e8E1011fA2e8Fba521a733AAdb26732EF4a6DA2",
+      "role": "SkiaPaymaster verifyingSigner (ctor arg — off-chain sponsorship ticket signing)"
+    },
+    "sponsor": {
+      "address": "0x954c2de1Bdd1810C7351D6f0976E51a937E34A5F",
+      "role": "operational only — funds the paymaster deposit + stake post-deploy; NOT in any initCode"
+    },
+    "entryPoint": {
+      "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+      "role": "canonical eth-infinitism EntryPoint v0.7 singleton — pre-audited, never deployed by Skia"
+    }
+  },
+  "deterministic": {
+    "proxy": {
+      "address": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+      "kind": "arachnid/deterministic-deployment-proxy (keyless one-time signer)",
+      "runtimeCodeSha3": "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989",
+      "signer": "0x3fAB184622Dc19b6109349B94811493BF2a45362",
+      "nonce": 0,
+      "preexisting": "TBD — SP-07 probe: eth_getCode at the proxy must byte-match the canonical runtime; if absent, fund the one-time signer and broadcast the canonical pre-signed tx (deploy script handles this)"
+    },
+    "factory": {
+      "name": "SkiaFactory",
+      "artifact": "SkiaFactory",
+      "salt": "0xc4a4d4adaa8ed66c75c210a1fb90c0ac061222fe000af0d740fb92ba98a77fdf",
+      "saltPreimage": "skia.factory.v1",
+      "initCodeHash": "0x7f79351dc53274532274e368d3bb08b8bcb728fa253fe64177889467cbff00a4",
+      "constructorArgs": [
+        "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4"
+      ],
+      "predictedAddress": "0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
+      "deployedVia": "universal proxy 0x4e59b44847b379578588920cA78FbF26c0B4956C"
+    }
+  },
+  "contracts": {
+    "SwapERC20": {
+      "name": "SwapERC20",
+      "artifact": "SwapERC20",
+      "salt": "0xc3315bf6858c49bdd285a6bae9feee2fd2b8c43ac182e5246fb37245457b69ae",
+      "saltPreimage": "skia.swaperc20.v4.v1",
+      "initCodeHash": "0x8cc09e8b8f3fa98d802495f2f1147faa2d6b5bf51f97d94b2fe6de3205c3a808",
+      "constructorArgs": [
+        "0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4"
+      ],
+      "predictedAddress": "0x01bc91eea2Db757C1fE8838A32E8067d1DB7D86C",
+      "deployedVia": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C"
+    },
+    "SkiaAccountFactory": {
+      "name": "SkiaAccountFactory",
+      "artifact": "SkiaAccountFactory",
+      "salt": "0x9639879b27c13706bb60ff5ba81906763392f59f81a65421f99e8b7393f515a7",
+      "saltPreimage": "skia.accountfactory.v4",
+      "initCodeHash": "0xee55fa2efb2bf0221ea5200cd947c1723d23d2c7d3e9e9d629751db3a446e2b6",
+      "constructorArgs": [
+        "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+        "0xaab81ec8d5d965C3bBBfA9971851512F09a87174"
+      ],
+      "predictedAddress": "0x2B9fA4452E67Fc8bF2D82c7A6192e4631300662D",
+      "deployedVia": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
+      "firstDeployment": true
+    },
+    "SkiaPaymasterPolicy": {
+      "name": "SkiaPaymasterPolicy",
+      "artifact": "SkiaDefaultPolicy",
+      "salt": "0xe9ebd83bffa8f0f1dd487129375096fa301cdec16ce38ca2fa0e2b3810e57f94",
+      "saltPreimage": "skia.paymasterpolicy.v1",
+      "initCodeHash": "0x2a09aa806e62f0c9b028eba3cb2580ddcb3bfedb820f5726bb52767aea5c8b7f",
+      "constructorArgs": [
+        "0x01bc91eea2Db757C1fE8838A32E8067d1DB7D86C"
+      ],
+      "predictedAddress": "0xb8A0e04692815a659051f12551b51dAFa926c933",
+      "deployedVia": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C"
+    },
+    "SkiaPaymaster": {
+      "name": "SkiaPaymaster",
+      "artifact": "SkiaPaymaster",
+      "salt": "0x9fc3125279abd6e5d69b94441bc1eee9c2be90b79206ffa6f2777790e13d9ab7",
+      "saltPreimage": "skia.paymaster.v2",
+      "initCodeHash": "0x081bc645082029a51d09bc80cc1c479167fe58c58e11b8992086d9c0361c19c1",
+      "constructorArgs": [
+        "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+        "0x0e8E1011fA2e8Fba521a733AAdb26732EF4a6DA2",
+        "0xb8A0e04692815a659051f12551b51dAFa926c933"
+      ],
+      "predictedAddress": "0xD14558D083F8Df1aFaa3C974F7BE8e7d7AAfFacd",
+      "deployedVia": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C"
+    }
+  },
+  "excluded": {
+    "MockUSDC": "testnet-only faucet mock — deliberately not in the mainnet predicted set",
+    "MockDAI": "testnet-only faucet mock — deliberately not in the mainnet predicted set"
+  },
+  "verification": {
+    "legA_proxyProof": {
+      "pass": true,
+      "signerRecovered": "0x3fAB184622Dc19b6109349B94811493BF2a45362",
+      "createdAddress": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+      "runtimeCodeSha3": "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989",
+      "matchesKnownAnswerRegistryPin": true
+    },
+    "legB_knownAnswerTest": {
+      "pass": true,
+      "source": "unichain-sepolia (chainId 1301)",
+      "checked": 6,
+      "mismatches": 0,
+      "perContract": [
+        {
+          "name": "SkiaFactory",
+          "initCodeHashMatch": true,
+          "addressMatch": true
+        },
+        {
+          "name": "SwapERC20",
+          "initCodeHashMatch": true,
+          "addressMatch": true
+        },
+        {
+          "name": "MockUSDC",
+          "initCodeHashMatch": true,
+          "addressMatch": true
+        },
+        {
+          "name": "MockDAI",
+          "initCodeHashMatch": true,
+          "addressMatch": true
+        },
+        {
+          "name": "SkiaPaymasterPolicy",
+          "initCodeHashMatch": true,
+          "addressMatch": true
+        },
+        {
+          "name": "SkiaPaymaster",
+          "initCodeHashMatch": true,
+          "addressMatch": true
+        }
+      ],
+      "purpose": "current artifacts + recorded args re-derive recorded on-chain results — proves artifact reproducibility, ABI encoding, salt derivation and CREATE2 math before the new-args prediction is trusted"
+    },
+    "legC_accountFactoryGeneration": {
+      "pass": true,
+      "v3ArgEncodingRejected": true,
+      "v4ArgEncodingAccepted": true,
+      "v4PinDiffersFromV3": true,
+      "fleetGeneration": "v3 (every deployed chain records skia.accountfactory.v3)",
+      "implication": "SkiaAccountFactory pin (skia.accountfactory.v4) has NO on-chain precedent — the 130 broadcast is the first v4 deployment; the deploy script's computed==actual assertion is the backstop"
+    },
+    "gate": "prediction emitted only after legs A–C passed in the same run"
+  },
+  "notes": [
+    "Addresses are a pure function of (proxy, salts, artifacts, topology args). Changing ANY input moves the set — re-run scripts/predict-create2.ts, never hand-edit this file.",
+    "Salt preimages unchanged: skia.factory.v1, skia.swaperc20.v4.v1, skia.accountfactory.v4, skia.paymasterpolicy.v1, skia.paymaster.v2.",
+    "MockUSDC / MockDAI excluded (testnet-only faucet mocks). The deploy script's contractSpecs() currently deploys mocks unconditionally — add a network-scoped spec filter before the 130 broadcast (SP-07 item).",
+    "Universal proxy presence on 130 is an SP-07 probe item; if absent, the deploy script funds the one-time signer and broadcasts the canonical pre-signed tx.",
+    "SP-07 remains the chain-130 config gate: RPC choice (Pocket vs native), real USDC/WETH pins, parity probe, NETWORKS entry.",
+    "Wording discipline: 'contracts deployed', never 'service live'; unaudited; caps in force; no user funds. Execution lane stays gated behind Gate B (SP-03 landed; SP-02 durable state, SP-04, MG1-8, SP-08, real signature auth outstanding).",
+    "inputCommitment = keccak256 of the topology argument set — pin this alongside the predicted set; the same commitment must reproduce the same addresses."
+  ]
+}
