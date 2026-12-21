@@ -31,7 +31,8 @@
  *     useless as an owner, hence the explicit arg)
  *
  * SP-07 BROADCAST GATES (2026-12-21, Qwen red-team hard requirements — these
- * are the gates that block the chain-130 broadcast, not nice-to-haves):
+ * are the gates that block the chain-130 broadcast, not nice-to-haves;
+ * round-two review additions are marked):
  *   (b) NETWORK-SCOPED SPEC FILTER — MockUSDC/MockDAI are tagged mock-only
  *       and are EXCLUDED on any mainnet-classified network (name carries
  *       "mainnet" or chainId == 130). The SP-01 predicted mainnet set has no
@@ -43,19 +44,37 @@
  *       too: a filtered mock is skipped with a loud log line, never a crash
  *       on contracts.MockUSDC being undefined (the trap a naive spec filter
  *       would have hit).
- *   (c) SET-LEVEL computed == actual — on a mainnet network the ENTIRE
- *       deployed set (SkiaFactory included) is asserted against
- *       deployments/<network>.predicted.json BEFORE any faucet or registry
- *       write: predicted-but-missing, deployed-but-unmanifested, and
- *       mismatched addresses ALL abort. This is the legC backstop —
- *       SkiaAccountFactory v4 has NO on-chain precedent, so the offline
- *       manifest is the only prior for the pin (Qwen: the per-deploy
- *       assertion alone is not enough for a first-of-its-kind deployment).
+ *   (c) SET-LEVEL computed == actual — TWO halves (round-two: fail BEFORE the
+ *       first spend, not after-spend-but-before-publish):
+ *         PRE-BROADCAST — the complete OFFLINE deployment plan (every
+ *           address, salt, initCodeHash, constructor arg, operational
+ *           wallet) is computed and asserted against
+ *           deployments/<network>.predicted.json BEFORE the first
+ *           irreversible transaction; a missing or mismatched manifest means
+ *           ZERO deployment transactions.
+ *         POST-DEPLOYMENT — the deployed set is re-asserted against the same
+ *           manifest BEFORE any faucet or registry write (the original gate,
+ *           KEPT as the after-the-fact control).
+ *       This is the legC backstop — SkiaAccountFactory v4 has NO on-chain
+ *       precedent, so the offline manifest is the only prior for the pin
+ *       (Qwen: the per-deploy assertion alone is not enough for a
+ *       first-of-its-kind deployment).
  *   (d) UNIVERSAL-PROXY BROADCAST CONFIRMATION — when the Arachnid proxy is
  *       ABSENT on a mainnet network, the fund-one-time-signer-and-broadcast
  *       path is NOT automatic: it requires an explicit --deploy-universal-proxy
- *       flag (or SKIA_ALLOW_UNIVERSAL_PROXY_DEPLOY=1). Run the SP-07 probe
- *       (P10 records proxy presence on 130) before authorizing.
+ *       flag (or SKIA_ALLOW_UNIVERSAL_PROXY_DEPLOY=1) AND an accepted SP-07
+ *       evidence artifact whose P10 record AGREES with the live absence
+ *       (round-two: the flag alone is an operational requirement; the
+ *       artifact check is the automated gate).
+ *   (e) VERIFICATION-EVIDENCE ACCEPTANCE (round-two, mainnet broadcasts) —
+ *       the newest tool-results/sp07-mainnet-parity/parity-*.json (or
+ *       SKIA_SP07_EVIDENCE_PATH) must carry verdict VERIFIED, verifierVersion
+ *       >= 2 (probe v1 evidence is refused), the matching chainId, every
+ *       hard-gate dimension verified, and a RESOLVED venue identity
+ *       ("verified — …" or "no_proxy_detected — …"; "unknown — …" refuses).
+ *       This is the OBSERVATION_COMPLETE vs VENUE_IDENTITY_VERIFIED
+ *       distinction enforced at the broadcast boundary: unresolved required
+ *       verification dimensions can never authorize a broadcast.
  *
  * TREASURY fee wallet is wired at CONSTRUCTION (constructor arg in initCode):
  * feeWallet = TREASURY from the first block of existence — no setFeeWallet
@@ -71,10 +90,13 @@
  *
  * Env: SKIA_DEPLOYER_KEY (or SKIA_DEPLOYER_PRIVATE_KEY / RELAYER_PRIVATE_KEY),
  *      SKIA_TREASURY_KEY / SKIA_TREASURY_ADDRESS,
- *      SKIA_TESTNET_RPC_URL, SKIA_LOCAL_RPC_URL.
+ *      SKIA_TESTNET_RPC_URL, SKIA_LOCAL_RPC_URL,
+ *      SKIA_SP07_EVIDENCE_PATH (override the probe-evidence artifact the
+ *      preflight accepts; default: newest parity-*.json in
+ *      tool-results/sp07-mainnet-parity/).
  */
 import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
   createPublicClient,
@@ -153,8 +175,11 @@ const NETWORKS = {
   },
   "polygon-amoy": {
     // Polygon Amoy (Bor PoS testnet) — promoted to the testnet scope Nov 9, 2026.
+    // RPC default is a JSON-RPC endpoint (the publicnode Bor RPC). The
+    // polygonscan URL below is the block EXPLORER and does NOT serve JSON-RPC —
+    // a round-two review caught that drift before it broke an Amoy deploy.
     chainId: 80002,
-    rpc: process.env.SKIA_EVM_RPC_POLYGON_AMOY ?? "https://amoy.polygonscan.com",
+    rpc: process.env.SKIA_EVM_RPC_POLYGON_AMOY ?? "https://polygon-amoy-bor-rpc.publicnode.com",
     explorer: "https://amoy.polygonscan.com",
     chain: polygonAmoy satisfies Chain,
   },
@@ -210,7 +235,7 @@ const NETWORKS = {
     chain: defineChain({
       id: 5003,
       name: "Mantle Sepolia",
-      nativeCurrency: { name: "MNT", symbol: "MNT", decimals: 18 },
+      nativeCurrency: { name: "Mantle", symbol: "MNT", decimals: 18 },
       rpcUrls: { default: { http: [process.env.SKIA_EVM_RPC_MANTLE_SEPOLIA ?? "https://rpc.sepolia.mantle.xyz"] } },
       testnet: true,
     }) satisfies Chain,
@@ -495,11 +520,19 @@ async function ensureDeterministicProxy(): Promise<ProxyRecord> {
           "     (or SKIA_ALLOW_UNIVERSAL_PROXY_DEPLOY=1) — this funds the one-time signer and",
           "     broadcasts the canonical pre-signed deployment tx. The byte-match guard below",
           "     still applies to every subsequent run.",
+          "  3. The probe evidence must EXIST and its P10 record must AGREE with this live",
+          "     absence — the flag alone is an operational requirement; the artifact check",
+          "     is the automated gate (validated below before anything is broadcast).",
         ].join("\n")
       );
       process.exit(1);
     }
-    console.log("[proxy] MAINNET broadcast explicitly authorized (--deploy-universal-proxy / SKIA_ALLOW_UNIVERSAL_PROXY_DEPLOY) — proceeding with fund + canonical broadcast");
+    // P10 ARTIFACT VALIDATION (round-two): the flag is the operator's explicit
+    // confirmation; the AUTOMATED half of the gate is the evidence check — the
+    // newest SP-07 evidence must be VERIFIED and its P10 record must AGREE
+    // with the live absence (evidence-present + live-absent = disagree → refuse).
+    const evidence = assertSp07EvidenceAccepts(net.chainId, { requireProxyAbsent: true });
+    console.log(`[proxy] MAINNET broadcast authorized: explicit flag present + SP-07 evidence accepted (${evidence.path}; P10 agrees with the live absence) — proceeding with fund + canonical broadcast`);
   }
 
   const need = PROXY_GAS_LIMIT * PROXY_GAS_PRICE;
@@ -686,6 +719,341 @@ async function deployViaFactory(
 }
 
 /* ------------------------------------------------------------------ */
+/* SP-07 pre-broadcast preflight (gate c pre-half + gate e)             */
+/* ------------------------------------------------------------------ */
+
+/** One planned CREATE2 deployment, computed OFFLINE — no RPC, no broadcast. */
+interface PlannedContract {
+  name: string;
+  artifact: string;
+  salt: string;
+  saltPreimage: string;
+  initCodeHash: string;
+  computedAddress: string;
+  constructorArgs: unknown[];
+  deployedVia: string;
+}
+
+interface DeploymentPlan {
+  proxyAddress: string;
+  factory: PlannedContract;
+  contracts: Record<string, PlannedContract>;
+}
+
+/** Compute the COMPLETE deployment plan offline — the exact math the deploy
+ *  steps below perform at run time (same forge artifacts, same saltFor
+ *  derivation, same ABI encoding), with dependent constructor args resolved
+ *  in the same order (the policy pins SwapERC20's COMPUTED address; the
+ *  paymaster pins the policy's COMPUTED address). Nothing here touches the
+ *  network; this runs on every network (artifact-loading and encoding
+ *  failures should fail before anything else, not mid-broadcast) — the
+ *  ASSERTIONS are mainnet-only. */
+async function computeDeploymentPlan(
+  treasury: string,
+  entryPoint: string,
+  paymasterSigner: string,
+  relayer: string
+): Promise<DeploymentPlan> {
+  const specs = contractSpecs(treasury, entryPoint, paymasterSigner, relayer).filter(
+    (spec) => !(isMainnetNetwork && spec.mockOnly === true),
+  );
+  const factoryArt = await loadArtifact("SkiaFactory");
+  const factoryInitCode = encodeDeployData({
+    // biome-ignore lint/suspicious/noExplicitAny: forge artifact ABI is untyped at load time
+    abi: factoryArt.abi as any,
+    bytecode: factoryArt.bytecode,
+    args: [deployer.address],
+  });
+  const factoryInitCodeHash = keccak256(factoryInitCode);
+  const factorySalt = saltFor("SkiaFactory");
+  const factoryComputed = create2Address(UNIVERSAL_PROXY_ADDRESS, factorySalt, factoryInitCodeHash);
+  const factory: PlannedContract = {
+    name: "SkiaFactory",
+    artifact: "SkiaFactory",
+    salt: factorySalt,
+    saltPreimage: SALT_PREIMAGES.SkiaFactory,
+    initCodeHash: factoryInitCodeHash,
+    computedAddress: factoryComputed,
+    constructorArgs: [deployer.address],
+    deployedVia: `universal proxy ${UNIVERSAL_PROXY_ADDRESS}`,
+  };
+  const contracts: Record<string, PlannedContract> = {};
+  const computed = new Map<string, string>();
+  for (const spec of specs) {
+    // Resolve dependent ctor args EXACTLY as the deploy loop does.
+    if (spec.name === "SkiaPaymasterPolicy") {
+      const swap = computed.get("SwapERC20");
+      if (!swap) throw new Error("SwapERC20 must be planned before SkiaPaymasterPolicy");
+      (spec as { args: unknown[] }).args = [swap];
+    }
+    if (spec.name === "SkiaPaymaster") {
+      const policy = computed.get("SkiaPaymasterPolicy");
+      if (!policy) throw new Error("SkiaPaymasterPolicy must be planned before SkiaPaymaster");
+      (spec as { args: unknown[] }).args = [entryPoint, paymasterSigner, policy];
+    }
+    const art = await loadArtifact(spec.artifact);
+    const initCode = encodeDeployData({
+      // biome-ignore lint/suspicious/noExplicitAny: forge artifact ABI is untyped at load time
+      abi: art.abi as any,
+      bytecode: art.bytecode,
+      args: spec.args as never[],
+    });
+    const initCodeHash = keccak256(initCode);
+    const salt = saltFor(spec.saltName);
+    const address = create2Address(factoryComputed, salt, initCodeHash);
+    computed.set(spec.name, address);
+    contracts[spec.name] = {
+      name: spec.name,
+      artifact: spec.artifact,
+      salt,
+      saltPreimage: SALT_PREIMAGES[spec.saltName],
+      initCodeHash,
+      computedAddress: address,
+      constructorArgs: spec.args,
+      deployedVia: `SkiaFactory@${factoryComputed}`,
+    };
+  }
+  return { proxyAddress: UNIVERSAL_PROXY_ADDRESS, factory, contracts };
+}
+
+/* ------------------------------------------------------------------ */
+/* SP-07 probe evidence (the venue-side prior — gate e)                 */
+/* ------------------------------------------------------------------ */
+
+interface Sp07Evidence {
+  verdict?: string;
+  verifierVersion?: number;
+  chain?: { venueChainIdNumeric?: number };
+  verdictDimensions?: Record<string, string>;
+  p10UniversalProxyPresence?: {
+    presentOnPrimary?: boolean;
+    presentOnReference?: boolean;
+  };
+}
+
+/** Newest SP-07 parity evidence: SKIA_SP07_EVIDENCE_PATH override, else the
+ *  newest tool-results/sp07-mainnet-parity/parity-<epoch>.json. */
+function findSp07EvidencePath(): string | null {
+  const override = process.env.SKIA_SP07_EVIDENCE_PATH;
+  if (override && override.trim() !== "") {
+    return existsSync(override.trim()) ? override.trim() : null;
+  }
+  const dir = `${ROOT}/tool-results/sp07-mainnet-parity`;
+  if (!existsSync(dir)) return null;
+  const files = readdirSync(dir)
+    .filter((f) => /^parity-\d+\.json$/.test(f))
+    .sort();
+  return files.length > 0 ? `${dir}/${files[files.length - 1]}` : null;
+}
+
+function loadSp07Evidence(): { path: string; evidence: Sp07Evidence } {
+  const path = findSp07EvidencePath();
+  if (!path) {
+    console.error(
+      [
+        "\nFATAL: no SP-07 parity evidence found (tool-results/sp07-mainnet-parity/parity-*.json,",
+        "or SKIA_SP07_EVIDENCE_PATH). A mainnet broadcast requires a verified probe run FIRST —",
+        "the probe evidence is the venue-side prior the preflight asserts against:",
+        "",
+        "  bun scripts/sp07-mainnet-parity.ts --samples 20 --interval-ms 1000",
+        "",
+      ].join("\n")
+    );
+    process.exit(1);
+  }
+  try {
+    return { path, evidence: JSON.parse(readFileSync(path, "utf8")) as Sp07Evidence };
+  } catch (err) {
+    console.error(`\nFATAL: SP-07 evidence ${path} is unreadable: ${String((err as Error).message)}`);
+    process.exit(1);
+  }
+}
+
+/** Gate (e) — evidence acceptance for a broadcast authorization. The probe is
+ *  observational, but a broadcast must REFUSE unresolved required verification
+ *  dimensions (round-two, PR #25 note): the OBSERVATION_COMPLETE vs
+ *  VENUE_IDENTITY_VERIFIED distinction is enforced HERE, at the consumer — a
+ *  probe run can never grant DEPLOYMENT_READY/EXECUTION_READY itself.
+ *  - verdict VERIFIED, verifierVersion >= 2 (v1 lacked the freshness/anchor
+ *    gates and P10), chainId match;
+ *  - every hard-gate dimension verified + P10 recorded;
+ *  - venue identity RESOLVED: "verified — …" (proxy with the implementation
+ *    address + code hash pinned) or "no_proxy_detected — …" (measured
+ *    self-standing runtime) are both resolutions; "unknown — …" refuses.
+ *  - executableDepth/settlement are deliberately NOT required here: they gate
+ *    EXECUTION enablement (Gate B), never the deployment broadcast.
+ *  With requireProxyAbsent (gate d): the P10 record must AGREE with the live
+ *  absence that routed here — evidence and reality must not disagree. */
+function assertSp07EvidenceAccepts(
+  chainId: number,
+  opts: { requireProxyAbsent?: boolean } = {}
+): { path: string; evidence: Sp07Evidence } {
+  const { path, evidence } = loadSp07Evidence();
+  const dims = evidence.verdictDimensions ?? {};
+  const errors: string[] = [];
+  if (evidence.verdict !== "VERIFIED") {
+    errors.push(`verdict is ${evidence.verdict ?? "absent"}, expected VERIFIED`);
+  }
+  if (typeof evidence.verifierVersion !== "number" || evidence.verifierVersion < 2) {
+    errors.push(`verifierVersion ${evidence.verifierVersion ?? "absent"} — probe v1 evidence is not accepted (v1 lacked the freshness/anchor gates and P10); run probe v2+`);
+  }
+  if (evidence.chain?.venueChainIdNumeric !== chainId) {
+    errors.push(`evidence chain is ${evidence.chain?.venueChainIdNumeric ?? "unknown"}, expected ${chainId}`);
+  }
+  const requiredVerified = [
+    "configIntegrity",
+    "chainIdentity",
+    "providerConsistencyBlockHash",
+    "providerFreshness",
+    "runtimeCodeParity",
+    "tokenMetadata",
+    "venueLiquidityPresence",
+    "quoteFunctionality",
+    "anchorIntegrityAcrossRun",
+  ] as const;
+  for (const dim of requiredVerified) {
+    const got = dims[dim];
+    if (!got || !got.startsWith("verified")) {
+      errors.push(`verdictDimension ${dim}: "${got ?? "absent"}" — required: verified`);
+    }
+  }
+  const p10dim = dims.universalProxyPresence;
+  if (!p10dim || !p10dim.startsWith("recorded")) {
+    errors.push(`verdictDimension universalProxyPresence: "${p10dim ?? "absent"}" — required: recorded (P10 must have RUN)`);
+  }
+  const identity = dims.proxyImplementationIdentity ?? "absent";
+  if (!identity.startsWith("verified") && !identity.startsWith("no_proxy_detected")) {
+    errors.push(`verdictDimension proxyImplementationIdentity: "${identity}" — unresolved venue identity cannot authorize a broadcast`);
+  }
+  if (opts.requireProxyAbsent) {
+    const p10 = evidence.p10UniversalProxyPresence;
+    if (!p10) {
+      errors.push("evidence carries no p10UniversalProxyPresence record");
+    } else if (p10.presentOnPrimary !== false || p10.presentOnReference !== false) {
+      errors.push(
+        `P10 records the universal proxy PRESENT (primary=${p10.presentOnPrimary}, reference=${p10.presentOnReference}) ` +
+          "but the live chain answered ABSENT — evidence and reality disagree; re-run the probe before broadcasting"
+      );
+    }
+  }
+  if (errors.length > 0) {
+    console.error(`\nFATAL: SP-07 evidence at ${path} does NOT authorize this broadcast:`);
+    for (const e of errors) console.error(`  - ${e}`);
+    console.error(
+      "\nUnresolved required verification dimensions refuse the broadcast — re-run the probe and\n" +
+        "re-verify (the failure IS the record; evidence is the venue-side prior):"
+    );
+    console.error("  bun scripts/sp07-mainnet-parity.ts --samples 20 --interval-ms 1000");
+    process.exit(1);
+  }
+  return { path, evidence };
+}
+
+/** Gate (c), PRE-BROADCAST half: assert the complete OFFLINE plan against the
+ *  SP-01 manifest BEFORE the first irreversible transaction — manifest exists,
+ *  network + chain match, every expected contract matches on address AND salt
+ *  AND initCodeHash AND constructor args, the set is exact (nothing missing,
+ *  nothing extra), and the operational wallets match the approved topology.
+ *  Any mismatch = ZERO deployment transactions. The post-deployment assertion
+ *  in main() is KEPT as the after-the-fact control (defense in depth, not a
+ *  replacement — round-two: fail-before-spend, not fail-after-spend-but-
+ *  before-publish). */
+function assertPreBroadcastManifest(
+  plan: DeploymentPlan,
+  wallets: ReturnType<typeof operationalWallets>,
+  pmSigner: string
+): void {
+  const predictedPath = `${ROOT}/deployments/${networkName}.predicted.json`;
+  if (!existsSync(predictedPath)) {
+    console.error(
+      [
+        `\nFATAL: ${networkName} is a MAINNET network and ${predictedPath} does not exist.`,
+        "SP-07 gate (c) pre-broadcast half refuses to authorize ANY deployment transaction",
+        "without the offline prediction manifest (SP-01): run scripts/predict-create2.ts with",
+        "the final topology FIRST — the manifest is the only prior for the legC v4 pin.",
+      ].join("\n")
+    );
+    process.exit(1);
+  }
+  const predicted = JSON.parse(readFileSync(predictedPath, "utf8")) as {
+    network?: string;
+    chainId?: number;
+    topology?: Record<string, { address?: string }>;
+    deterministic?: {
+      factory?: { salt?: string; initCodeHash?: string; constructorArgs?: unknown[]; predictedAddress?: string };
+    };
+    contracts?: Record<string, { salt?: string; initCodeHash?: string; constructorArgs?: unknown[]; predictedAddress?: string }>;
+  };
+  const errors: string[] = [];
+  if (predicted.network !== networkName) {
+    errors.push(`manifest network is ${predicted.network ?? "absent"}, expected ${networkName}`);
+  }
+  if (predicted.chainId !== net.chainId) {
+    errors.push(`manifest chainId is ${predicted.chainId ?? "absent"}, expected ${net.chainId} — the approved network is the one the manifest predicts`);
+  }
+  const planned: Record<string, PlannedContract> = { SkiaFactory: plan.factory, ...plan.contracts };
+  for (const [name, rec] of Object.entries(planned)) {
+    const m = name === "SkiaFactory" ? predicted.deterministic?.factory : predicted.contracts?.[name];
+    if (!m) {
+      errors.push(`${name}: planned at ${rec.computedAddress} but NOT in the manifest — nothing unpredictable may broadcast`);
+      continue;
+    }
+    if (m.predictedAddress?.toLowerCase() !== rec.computedAddress.toLowerCase()) {
+      errors.push(`${name}: manifest predicts ${m.predictedAddress ?? "nothing"}, plan computes ${rec.computedAddress}`);
+    }
+    if (m.initCodeHash?.toLowerCase() !== rec.initCodeHash.toLowerCase()) {
+      errors.push(`${name}: manifest initCodeHash ${m.initCodeHash ?? "absent"} != computed ${rec.initCodeHash} (artifact drift)`);
+    }
+    if (m.salt?.toLowerCase() !== rec.salt.toLowerCase()) {
+      errors.push(`${name}: manifest salt ${m.salt ?? "absent"} != computed ${rec.salt}`);
+    }
+    if (JSON.stringify(m.constructorArgs ?? null) !== JSON.stringify(rec.constructorArgs)) {
+      errors.push(`${name}: manifest constructorArgs ${JSON.stringify(m.constructorArgs ?? null)} != computed ${JSON.stringify(rec.constructorArgs)}`);
+    }
+  }
+  for (const name of Object.keys(predicted.contracts ?? {})) {
+    if (!planned[name]) {
+      errors.push(`${name}: in the manifest but NOT in the planned set — the plan and the SP-01 manifest disagree about WHAT broadcasts`);
+    }
+  }
+  // Operational wallets vs the approved topology (round-two checklist):
+  // deployer + treasury + relayer + paymasterSigner + sponsor, plus the
+  // EntryPoint pin. Address-only env lanes (SKIA_RELAYER_ADDRESS,
+  // SKIA_SPONSOR_ADDRESS, SKIA_PAYMASTER_SIGNER_ADDRESS) pin the approved
+  // addresses without holding keys.
+  const topo = predicted.topology ?? {};
+  const actualWallets: Record<string, string> = {
+    deployer: wallets.deployer,
+    treasury: wallets.treasury,
+    relayer: wallets.relayer,
+    paymasterSigner: pmSigner,
+    sponsor: wallets.sponsor,
+  };
+  for (const [role, actual] of Object.entries(actualWallets)) {
+    const want = topo[role]?.address;
+    if (!want) {
+      errors.push(`topology.${role}: the manifest pins no address — the approved topology is incomplete`);
+    } else if (want.toLowerCase() !== actual.toLowerCase()) {
+      errors.push(`topology.${role}: manifest pins ${want}, this run resolves ${actual} — operational wallets must match the approved topology (set the ${role} env lane to the approved address)`);
+    }
+  }
+  const ep = topo.entryPoint?.address;
+  if (ep && ep.toLowerCase() !== CANONICAL_ENTRY_POINT_V7.toLowerCase()) {
+    errors.push(`topology.entryPoint: manifest pins ${ep}, expected the canonical v0.7 singleton ${CANONICAL_ENTRY_POINT_V7}`);
+  }
+  if (errors.length > 0) {
+    console.error(`\nFATAL: SP-07 pre-broadcast preflight — the OFFLINE plan does NOT match ${predictedPath}:`);
+    for (const e of errors) console.error(`  - ${e}`);
+    console.error(
+      "\nZERO deployment transactions have been sent (fail-before-spend). Fix the drift — re-run\n" +
+        "scripts/predict-create2.ts with the approved topology and re-review — never broadcast a\n" +
+        "set that disagrees with the manifest."
+    );
+    process.exit(1);
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Main                                                                */
 /* ------------------------------------------------------------------ */
 
@@ -701,7 +1069,7 @@ async function main() {
   console.log(`deployer: ${deployer.address}`);
   console.log(`balance:  ${Number(deployerBalance) / 1e18} ETH`);
   if (isMainnetNetwork) {
-    console.log(`[sp07] MAINNET network detected — gates (b) mock filter, (c) predicted-set assertion, (d) universal-proxy confirmation are ACTIVE`);
+    console.log(`[sp07] MAINNET network detected — gates (b) mock filter, (c) pre-broadcast + post-deploy manifest assertions, (d) universal-proxy confirmation, (e) evidence acceptance are ACTIVE`);
   }
 
   const treasury = treasuryAddress();
@@ -714,6 +1082,36 @@ async function main() {
     previous = JSON.parse(await readFile(outFile, "utf8"));
   }
 
+  // Deployment inputs, hoisted ABOVE the first broadcast (round-two): the
+  // preflight needs the full operational topology to assert it against the
+  // manifest BEFORE any transaction is authorized.
+  const entryPoint = CANONICAL_ENTRY_POINT_V7;
+  const pmSigner = paymasterSignerAddress();
+  const wallets = operationalWallets(treasury); // addresses only — keys never leave env
+  console.log(`erc4337: EntryPoint ${entryPoint} (canonical v0.7 singleton), paymaster verifyingSigner ${pmSigner}, boot-default session maker (relayer) ${wallets.relayer}`);
+
+  // ── SP-07 gate (c), PRE-BROADCAST half + gate (e): fail BEFORE the first
+  // spend. The complete deployment plan is computed OFFLINE (same artifacts,
+  // same salt derivation, same ABI encoding as the deploy steps below — no
+  // RPC, no broadcast) and asserted against the SP-01 manifest BEFORE the
+  // first irreversible transaction; on mainnet the SP-07 probe evidence must
+  // also be present and accepted. A missing or mismatched manifest, a
+  // topology-wallet mismatch, or unresolved required verification dimensions
+  // means ZERO deployment transactions (round-two review: the post-deploy
+  // assertion alone is fail-after-spend-but-before-publish; that check is
+  // KEPT below as the after-the-fact control).
+  const plan = await computeDeploymentPlan(treasury, entryPoint, pmSigner, wallets.relayer);
+  if (isMainnetNetwork) {
+    assertPreBroadcastManifest(plan, wallets, pmSigner);
+    const evidence = assertSp07EvidenceAccepts(net.chainId);
+    const plannedCount = 1 + Object.keys(plan.contracts).length;
+    console.log(
+      `[sp07-preflight] PRE-BROADCAST preflight PASSED: ${plannedCount} planned addresses == deployments/${networkName}.predicted.json ` +
+        `(addresses, salts, initCodeHashes, ctor args), operational wallets == approved topology, evidence ${evidence.path} accepted ` +
+        `— zero transactions sent so far; broadcasting may begin`,
+    );
+  }
+
   // A. universal proxy
   const proxy = await ensureDeterministicProxy();
 
@@ -722,10 +1120,6 @@ async function main() {
   const { record: factory } = await deployFactoryViaProxy();
 
   // C. settlement + 4337 contracts through the factory
-  const entryPoint = CANONICAL_ENTRY_POINT_V7;
-  const pmSigner = paymasterSignerAddress();
-  const wallets = operationalWallets(treasury); // addresses only — keys never leave env
-  console.log(`erc4337: EntryPoint ${entryPoint} (canonical v0.7 singleton), paymaster verifyingSigner ${pmSigner}, boot-default session maker (relayer) ${wallets.relayer}`);
   // SP-07 gate (b): the network-scoped spec filter — mock-only specs never
   // reach the deployment set on a mainnet network. The SP-01 predicted set
   // for 130 has no mocks; deploying one would break determinism AND place
@@ -822,6 +1216,8 @@ async function main() {
   // set should be. Before ANY faucet or registry write, the entire deployed
   // set (SkiaFactory included) must match the manifest: predicted-but-missing,
   // deployed-but-unmanifested, and mismatched addresses all abort.
+  // (Round-two: KEPT as the after-the-fact control behind the pre-broadcast
+  // preflight — defense in depth, not a replacement.)
   if (isMainnetNetwork) {
     const predictedPath = `${ROOT}/deployments/${networkName}.predicted.json`;
     if (!existsSync(predictedPath)) {
@@ -1041,8 +1437,10 @@ async function main() {
     operationalWallets: wallets,
     sp07Gates: {
       mockFilter: isMainnetNetwork ? "ACTIVE — mock-only specs excluded from the deployment set (gate b)" : "not applicable (non-mainnet network)",
-      predictedSetAssertion: isMainnetNetwork ? "ACTIVE — deployed set asserted against deployments/" + networkName + ".predicted.json before any faucet or registry write (gate c)" : "not applicable (non-mainnet network)",
-      universalProxyConfirmation: "required on mainnet when the Arachnid proxy is absent (--deploy-universal-proxy / SKIA_ALLOW_UNIVERSAL_PROXY_DEPLOY) (gate d)",
+      preBroadcastManifestPreflight: isMainnetNetwork ? "ACTIVE — the complete OFFLINE plan (addresses, salts, initCodeHashes, ctor args, topology wallets) asserted against deployments/" + networkName + ".predicted.json BEFORE the first transaction; any mismatch = ZERO deployment transactions (gate c, pre-broadcast half)" : "not applicable (non-mainnet network)",
+      predictedSetAssertion: isMainnetNetwork ? "ACTIVE — deployed set re-asserted against deployments/" + networkName + ".predicted.json after deployment, before any faucet or registry write (gate c, post-deployment half)" : "not applicable (non-mainnet network)",
+      verificationEvidence: isMainnetNetwork ? "REQUIRED — SP-07 probe evidence accepted before the first transaction (verdict VERIFIED, verifierVersion >= 2, chain match, hard-gate dimensions verified, venue identity resolved, P10 recorded) (gate e)" : "not applicable (non-mainnet network)",
+      universalProxyConfirmation: "required on mainnet when the Arachnid proxy is absent: explicit --deploy-universal-proxy / SKIA_ALLOW_UNIVERSAL_PROXY_DEPLOY AND the probe evidence's P10 record must agree with the live absence (gate d)",
     },
     deterministic: {
       proxy,
