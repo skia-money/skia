@@ -105,7 +105,7 @@ contract SkiaAccountApprovalAuthorityTest {
         _assertTrue(vd != 1 && (vd & 1) == 0, why);
     }
 
-    function _assertFailed(uint256 vd, string memory why) internal pure {
+    function _assertFailed(uint256 vd, string memory why) internal {
         _assertEq(vd, 1, why);
     }
 
