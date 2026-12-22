@@ -271,7 +271,12 @@ abstract contract Mock4626Vault {
             totalSupply -= amount;
             balanceOf[from] -= amount;
         }
-        emit Transfer(address(0), from, amount);
+        // ERC-20 BURN form: `from` is the balance loser, to = address(0).
+        // Transfer(address(0), from, amount) is the MINT form — emitting it
+        // here makes every redeem/withdraw look like a fresh mint to the
+        // redeemer in event-space (indexers/reconciliation disagree with
+        // balances). Restored from the pre-PR-#30 tree.
+        emit Transfer(from, address(0), amount);
     }
 
     /* ------------------------------------------------------------------ */
@@ -290,6 +295,12 @@ abstract contract Mock4626Vault {
             balanceOf[msg.sender] -= amount;
             balanceOf[to] += amount;
         }
-        emit Transfer(address(0), to, amount);
+        // ERC-20 sender form: Transfer(msg.sender, to, amount). The mint form
+        // (Transfer(address(0), to, ...)) is wrong here, and a successful
+        // transfer MUST return true — the signature declares `returns (bool)`
+        // and bool-checking callers revert on a false. Restored from the
+        // pre-PR-#30 tree.
+        emit Transfer(msg.sender, to, amount);
+        return true;
     }
 }
