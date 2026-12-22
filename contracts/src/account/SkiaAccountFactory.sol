@@ -21,6 +21,25 @@ import {SkiaAccount} from "./SkiaAccount.sol";
  *      SimpleAccountFactory shape.
  *   2. No OpenZeppelin Create2: address derivation inlined via
  *      keccak256(abi.encodePacked(creationCode, abi.encode(entryPoint, owner, defaultMaker))).
+ *   3. v4 E2 (§2 round-two, decisions doc) — FACTORY ADMINISTRATIVE AUTHORITY
+ *      IS BOUNDED TO INITIALIZATION. This contract's ONLY lane into an
+ *      account is createAccount(): it wires the account at CONSTRUCTION with
+ *      (entryPoint, owner, defaultMaker) and nothing else. There is NO
+ *      post-initialization factory lane into accounts — no admin key, no
+ *      upgrade path, no policy-mutation authority, no callforwarding. After
+ *      initialization, EVERY policy mutation on the account (session keys,
+ *      generations, caps, boot posture) is OWNER-authorized only (all
+ *      SkiaAccount policy lanes are `onlyOwner`; the factory holds no key
+ *      and no role). Any future post-initialization factory exception must
+ *      be explicitly enumerated in the account contract, documented in the
+ *      decisions record, and reviewed as its own contract-generation change —
+ *      an implicit "the factory can also rewrite policies later" lane would
+ *      answer the sovereignty question the wrong way: a platform that can
+ *      silently rewrite its users' authorization policy is not sovereign
+ *      infrastructure. (Note: the SkiaFactory.adminCall lane that exists at
+ *      the SETTLEMENT tier scopes to Skia-owned contracts — paymaster policy
+ *      rebinding — and has no path into user accounts, which are created by
+ *      THIS factory, not by SkiaFactory.)
  *
  * CROSS-CHAIN DETERMINISM (Step-2 property carried into Step 3):
  *   account address = CREATE2(factory, bytes32(salt),
