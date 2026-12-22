@@ -80,7 +80,7 @@ contract SkiaAccountApprovalAuthorityTest {
         if (!cond) revert(string(abi.encodePacked("ASSERT FAILED: ", why)));
     }
 
-    function _assertEq(uint256 got, uint256 want, string memory why) internal view {
+    function _assertEq(uint256 got, uint256 want, string memory why) internal {
         if (got != want) {
             revert(
                 string(
@@ -105,22 +105,27 @@ contract SkiaAccountApprovalAuthorityTest {
         _assertTrue(vd != 1 && (vd & 1) == 0, why);
     }
 
-    function _assertFailed(uint256 vd, string memory why) internal pure {
+    function _assertFailed(uint256 vd, string memory why) internal {
         _assertEq(vd, 1, why);
     }
 
     /** EIP-191 signature by `pk` over the fixed op hash (the account recovers
      *  over keccak256("\x19Ethereum Signed Message:\n32" ++ userOpHash) —
      *  matching viem/ethers signMessage exactly). */
-    function _sigBy(uint256 pk) internal view returns (bytes memory) {
+    function _sigBy(uint256 pk) internal returns (bytes memory) {
         bytes32 digest = keccak256(abi.encodePacked("\x19Ethereum Signed Message:\n32", USER_OP_HASH));
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, digest);
-        return abi.encodePacked(v, r, s);
+        // Wire format is r || s || v: SkiaAccount._recoverEIP191 reads
+        // sig[:32]=r, sig[32:64]=s, sig[64]=v (eth-infinitism SimpleAccount
+        // convention, matching viem/ethers serialized signatures). Packing
+        // (v, r, s) makes v read as the LAST BYTE OF s -> recovery fails ->
+        // SIG_VALIDATION_FAILED for EVERY signer (owner AND session lanes
+        // alike — C4/C5 returned validationData = 1 for that reason alone).
+        return abi.encodePacked(r, s, v);
     }
 
     function _op(address dest, uint256 value, bytes memory inner, uint256 signerPk)
         internal
-        view
         returns (PackedUserOperation memory op)
     {
         op.sender = address(account);
@@ -189,6 +194,10 @@ contract SkiaAccountApprovalAuthorityTest {
     /// boundary: the refused op consumes nothing (no budget charge, no
     /// binding write) and the EntryPoint never executes it — the allowance
     /// stays zero.
+    /// NOTE (signature audit): this row asserts SIG_VALIDATION_FAILED, so a
+    /// broken harness signature ALSO satisfies it — the packing fix in
+    /// _sigBy is what makes this pass MEANINGFUL (refusal provably comes
+    /// from the unconditional approval check, not from signature failure).
     function test_C1_C2_sessionApproveRefusedUnconditionally() public {
         _grantPermissivePolicy();
 
@@ -211,11 +220,11 @@ contract SkiaAccountApprovalAuthorityTest {
             abi.encodeCall(MockERC20.approve, (address(token), uint256(1e18))),
             SESSION_PK
         );
-        _assertFailed(_validate(op2), "C2: session approve(allowlisted spender) refused — unconditional");
+        _assertFailed(_validate(op2), "C2: session approve(allowlisted spender) refused - unconditional");
 
         // Nothing executed: the standing allowance is untouched (zero).
-        _assertEq(token.allowance(address(account), attackerSpender), 0, "C1/C2: refused op never executed — allowance untouched");
-        _assertEq(token.allowance(address(account), address(token)), 0, "C1/C2: refused op never executed — allowance untouched (2)");
+        _assertEq(token.allowance(address(account), attackerSpender), 0, "C1/C2: refused op never executed - allowance untouched");
+        _assertEq(token.allowance(address(account), address(token)), 0, "C1/C2: refused op never executed - allowance untouched (2)");
     }
 
     /// Row 4 — owner approvals remain unrestricted (authority boundary):

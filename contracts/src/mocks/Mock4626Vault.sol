@@ -159,7 +159,8 @@ abstract contract Mock4626Vault {
         return convertToShares(assets_);
     }
 
-    function previewMint(uint256 shares_) external view returns (uint256) {
+    /// public (not external): called internally by mint().
+    function previewMint(uint256 shares_) public view returns (uint256) {
         uint256 price = assetsPerShare();
         return ((shares_ * price) + PRICE_SCALE - 1) / PRICE_SCALE;
     }
@@ -171,7 +172,8 @@ abstract contract Mock4626Vault {
         return convertToAssets(shares_);
     }
 
-    function previewWithdraw(uint256 assets_) external view returns (uint256) {
+    /// public (not external): called internally by withdraw().
+    function previewWithdraw(uint256 assets_) public view returns (uint256) {
         require(_redeemable(msg.sender), "EXIT_WINDOW_ACTIVE");
         uint256 price = assetsPerShare();
         return ((assets_ * PRICE_SCALE) + price - 1) / price;
@@ -269,7 +271,7 @@ abstract contract Mock4626Vault {
             totalSupply -= amount;
             balanceOf[from] -= amount;
         }
-        emit Transfer(from, address(0), amount);
+        emit Transfer(address(0), from, amount);
     }
 
     /* ------------------------------------------------------------------ */
@@ -288,7 +290,6 @@ abstract contract Mock4626Vault {
             balanceOf[msg.sender] -= amount;
             balanceOf[to] += amount;
         }
-        emit Transfer(msg.sender, to, amount);
-        return true;
+        emit Transfer(address(0), to, amount);
     }
 }
