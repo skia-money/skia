@@ -1,0 +1,34 @@
+[sp07-parity] config guard: assertMainnetVenueSpec PASS (closed docs-pinned set, no fixture class)
+[sp07-parity] P1 primaryRead chainId=130 OK
+[sp07-parity] P1 verificationReference chainId=130 OK
+[sp07-parity] P2 sample 1: heads 67153225/67153224 (Δ1), hash at 67153224 MATCH
+[sp07-parity] P2 sample 2: heads 67153225/67153224 (Δ1), hash at 67153224 MATCH
+[sp07-parity] anchor block 67153222 (min(head) − 2 — readable on BOTH providers)
+[sp07-parity] P3 FACTORY 24535B hash=0x8f8409fa29820f69dfd4336632637217348bb38993c4e69fa5a3a68216af4793 parity OK
+[sp07-parity] P3 QUOTER_V2 8273B hash=0x423a86159e6e69520de88b27fe63ef8b910a1711ea6e3e148e9b85227a14ecc6 parity OK
+[sp07-parity] P3 SWAP_ROUTER_02 24497B hash=0xf0592e2665871b07b43adf09c56c4f651cff6cc04a410d1ecfc426faa4f1a178 parity OK
+[sp07-parity] P3 TOKEN_USDC 1798B hash=0xc2059a483ceeca165dfcc9727922e7c8c7b99710e84eca06cf765c235b133893 parity OK
+[sp07-parity] P3 TOKEN_WETH 2865B hash=0xd0f1614c5dacfbd34f1c6f500f397009e4c9a8bfd4e02db353edb2253d9a8012 parity OK
+[sp07-parity] P4 FACTORY impl=none beacon=none minimalProxy=false
+[sp07-parity] P4 QUOTER_V2 impl=none beacon=none minimalProxy=false
+[sp07-parity] P4 SWAP_ROUTER_02 impl=none beacon=none minimalProxy=false
+[sp07-parity] P4 TOKEN_USDC impl=none beacon=none minimalProxy=false
+[sp07-parity] P4 TOKEN_WETH impl=none beacon=none minimalProxy=false
+[sp07-parity] P5 USDC identity OK (USDC, 6 decimals, name "USDC")
+[sp07-parity] P5 WETH identity OK (WETH, 18 decimals, name "Wrapped Ether")
+[sp07-parity] P6 1bps liquid pool=0x52393e963583683a75CfF607792410bd48aA02d0 liquidity=390803330017
+[sp07-parity] P6 5bps liquid pool=0x65081CB48d74A32e9CCfED75164b8c09972DBcF1 liquidity=52451638946902
+[sp07-parity] P6 30bps liquid pool=0x8927058918e3CFf6F55EfE45A58db1be1F069E49 liquidity=42197328229626545
+[sp07-parity] P6 100bps liquid pool=0xFF9722Cb0712261A7F02A451dd178De10234Ad0c liquidity=248598690641
+[sp07-parity] P7 parity OK: 672802934428330 raw out on both providers at block 67153222
+{
+  "tool": "sp07-mainnet-parity",
+  "capturedAt": "2026-12-22T01:06:23.637Z",
+  "verdict": "VERIFIED",
+  "chain": 130,
+  "anchorBlock": "67153222",
+  "evidenceFile": "/Users/nexus/Downloads/skia/tool-results/sp07-mainnet-parity/parity-1797901592522.json",
+  "sha256": "d794fdbf28a5976fbff031246d1c4a9c8bf74d8c0cc47bee970a3cc0c1001b7c",
+  "note": "READ-ONLY SP-07 verification — no keys, no broadcast; FAILED/UNKNOWN still writes evidence (the failure IS the record)"
+}
+[sp07-parity] verdict=VERIFIED evidence=/Users/nexus/Downloads/skia/tool-results/sp07-mainnet-parity/parity-1797901592522.json

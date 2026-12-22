@@ -74,6 +74,7 @@ const ROOT = fileURLToPath(new URL("..", import.meta.url));
 const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
 const DEFAULT_OUT = "deployments/unichain-mainnet.predicted.json";
 const DEFAULT_KNOWN_ANSWER_REGISTRY = "deployments/unichain-sepolia.json";
+const V4_KNOWN_ANSWER_REGISTRY = "deployments/known-answers/unichain-sepolia-v4.json";
 
 /** Contract name → forge artifact name (flattened out/<File>.sol/<File>.json). */
 const ARTIFACT_FOR: Record<string, string> = {
@@ -184,8 +185,11 @@ function requireAddress(role: string, flag: string, required: boolean): string |
 }
 
 const verifyOnly = process.argv.includes("--verify-only");
+const baselineV4 = process.argv.includes("--baseline-v4");
+const knownAnswerRegistry = baselineV4 ? V4_KNOWN_ANSWER_REGISTRY : DEFAULT_KNOWN_ANSWER_REGISTRY;
+const legBSourceLabel = baselineV4 ? "unichain-sepolia-v4 (baseline-v4)" : "unichain-sepolia (chainId 1301)";
 const outPathArg = argValue("--out") ?? DEFAULT_OUT;
-const knownAnswerPath = argValue("--known-answer-registry") ?? DEFAULT_KNOWN_ANSWER_REGISTRY;
+const knownAnswerPath = argValue("--known-answer-registry") ?? knownAnswerRegistry;
 
 const topology: Topology = {
   deployer: requireAddress("deployer", "deployer", true) as string,
@@ -302,7 +306,7 @@ console.log(`[legA] proxy runtime keccak ${proxyRuntimeSha3}`);
 
 console.log(`\n── Leg B — known-answer test (current artifacts + recorded args must re-derive recorded results)`);
 const registry = await loadKnownAnswerRegistry();
-console.log(`[legB] source: ${registry.network} (chainId ${registry.chainId})`);
+console.log(`[legB] source: ${legBSourceLabel}`);
 
 if (!eq(proxyRuntimeSha3, registry.deterministic.proxy.runtimeCodeSha3)) {
   fatal(

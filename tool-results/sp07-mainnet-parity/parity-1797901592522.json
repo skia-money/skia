@@ -1,0 +1,289 @@
+{
+  "tool": "sp07-mainnet-parity",
+  "capturedAt": "2026-12-22T01:06:23.637Z",
+  "charter": "SP-07 — docs/ops/unichain-mainnet-config.md; READ-ONLY, no keys, no broadcast",
+  "chain": {
+    "label": "unichain-mainnet",
+    "venueChainIdNumeric": 130,
+    "note": "Unichain MAINNET (130) — the first legitimate chain-130 contact by a tracked tool; poros-cadence.ts stays 1301-only"
+  },
+  "registrationStatus": "pre-registration — the config is NOT in CHAIN_CONFIGS; registration IS the separate cutover commit",
+  "args": {
+    "samples": 20,
+    "intervalMs": 1000,
+    "quoteAmountIn": "1000000",
+    "skipCadence": true
+  },
+  "config": {
+    "rpc": {
+      "primaryRead": "https://unichain.api.pocket.network",
+      "verificationReference": "https://mainnet.unichain.org",
+      "submission": null
+    },
+    "factory": "0x1F98400000000000000000000000000000000003",
+    "quoterV2": "0x385A5cf5F83e99f7BB2852b6A19C3538b9FA7658",
+    "swapRouter02": "0x73855d06DE49d0fe4A9c42636Ba96c62da12FF9C",
+    "feeTiers": [
+      100,
+      500,
+      3000,
+      10000
+    ],
+    "tokens": {
+      "USDC": {
+        "symbol": "USDC",
+        "address": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+        "decimals": 6,
+        "source": "Circle USDC on Unichain mainnet — Uniswap docs repo, content/unichain/technical-information/contract-addresses.mdx (mainnet column); independently cross-checked by the Qwen red-team pass 2026-12-20; on-chain identity verified by the SP-07 probe (symbol/decimals read from the contract)."
+      },
+      "WETH": {
+        "symbol": "WETH",
+        "address": "0x4200000000000000000000000000000000000006",
+        "decimals": 18,
+        "source": "Wrapped native (OP-stack WETH9 predeploy) — Uniswap docs repo, content/protocols/v3/deployments/v3-unichain-deployments.mdx (Unichain mainnet). The ONE pin that does NOT change across the 1301 → 130 cutover."
+      }
+    },
+    "sources": [
+      "Uniswap docs repo, content/protocols/v3/deployments/v3-unichain-deployments.mdx — Factory 0x1f98400000000000000000000000000000000003, QuoterV2 0x385a5cf5f83e99f7bb2852b6a19c3538b9fa7658, SwapRouter02 0x73855d06de49d0fe4a9c42636ba96c62da12ff9c, WETH 0x4200000000000000000000000000000000000006 (Unichain mainnet column)",
+      "Uniswap docs repo, content/unichain/technical-information/contract-addresses.mdx — Circle USDC 0x078d782b760474a361dda0af3839290b0ef57ad6 (Unichain mainnet)",
+      "Cross-check record: Copilot proposal + Qwen red-team verification (2026-12-20) — the FULL venue set changes at the 1301 → 130 cutover; only WETH (OP-stack predeploy) stays",
+      "SP-07 parity probe — scripts/sp07-mainnet-parity.ts verifies every pin on-chain (code parity + identity reads + pool discovery + cross-provider quote parity) BEFORE this config can ride anything — RUN 2026-12-21, VERIFIED (record §10)"
+    ]
+  },
+  "preProbeOperatorEvidence": {
+    "date": "2026-12-20",
+    "source": "operator terminal (Pete, Mac) — curl against both endpoints",
+    "facts": [
+      "eth_chainId → 0x82 (130) on BOTH endpoints",
+      "eth_blockNumber sequential reads: native 0x3ff5848 then Pocket 0x3ff585d — 21 blocks apart across two manual commands on a ~1s/block chain (sequencing, not provider lag)",
+      "eth_getCode on the Factory ran on both (bytecode too large to paste — this probe pins code HASHES instead)"
+    ]
+  },
+  "p1ChainIdentity": {
+    "endpoints": {
+      "primaryRead": {
+        "url": "https://unichain.api.pocket.network",
+        "chainId": 130,
+        "expected": 130,
+        "pass": true
+      },
+      "verificationReference": {
+        "url": "https://mainnet.unichain.org",
+        "chainId": 130,
+        "expected": 130,
+        "pass": true
+      }
+    },
+    "gate": true
+  },
+  "p2HeadConsistency": {
+    "samples": [
+      {
+        "at": "2026-12-22T01:06:24.793Z",
+        "headPocket": "67153225",
+        "headNative": "67153224",
+        "deltaBlocks": 1,
+        "commonHeight": "67153224",
+        "hashPocket": "0x8e79f723e8655bba4897a93bc2c6fe1248ff87dd866e97d65e02ad342b476f76",
+        "hashNative": "0x8e79f723e8655bba4897a93bc2c6fe1248ff87dd866e97d65e02ad342b476f76",
+        "hashMatch": true
+      },
+      {
+        "at": "2026-12-22T01:06:26.479Z",
+        "headPocket": "67153225",
+        "headNative": "67153224",
+        "deltaBlocks": 1,
+        "commonHeight": "67153224",
+        "hashPocket": "0x8e79f723e8655bba4897a93bc2c6fe1248ff87dd866e97d65e02ad342b476f76",
+        "hashNative": "0x8e79f723e8655bba4897a93bc2c6fe1248ff87dd866e97d65e02ad342b476f76",
+        "hashMatch": true
+      }
+    ],
+    "gate": true,
+    "note": "block-number deltas across sequential manual reads prove nothing (the chain advances between reads); the BLOCK HASH at the common height is the decisive test — trust a hash you can verify, never a provider's word"
+  },
+  "anchorBlock": "67153222",
+  "p3CodeParity": {
+    "anchorBlock": "67153222",
+    "rows": [
+      {
+        "name": "FACTORY",
+        "address": "0x1F98400000000000000000000000000000000003",
+        "byteLengthPocket": 24535,
+        "byteLengthNative": 24535,
+        "codeHashPocket": "0x8f8409fa29820f69dfd4336632637217348bb38993c4e69fa5a3a68216af4793",
+        "codeHashNative": "0x8f8409fa29820f69dfd4336632637217348bb38993c4e69fa5a3a68216af4793",
+        "codeParity": true,
+        "empty": false
+      },
+      {
+        "name": "QUOTER_V2",
+        "address": "0x385A5cf5F83e99f7BB2852b6A19C3538b9FA7658",
+        "byteLengthPocket": 8273,
+        "byteLengthNative": 8273,
+        "codeHashPocket": "0x423a86159e6e69520de88b27fe63ef8b910a1711ea6e3e148e9b85227a14ecc6",
+        "codeHashNative": "0x423a86159e6e69520de88b27fe63ef8b910a1711ea6e3e148e9b85227a14ecc6",
+        "codeParity": true,
+        "empty": false
+      },
+      {
+        "name": "SWAP_ROUTER_02",
+        "address": "0x73855d06DE49d0fe4A9c42636Ba96c62da12FF9C",
+        "byteLengthPocket": 24497,
+        "byteLengthNative": 24497,
+        "codeHashPocket": "0xf0592e2665871b07b43adf09c56c4f651cff6cc04a410d1ecfc426faa4f1a178",
+        "codeHashNative": "0xf0592e2665871b07b43adf09c56c4f651cff6cc04a410d1ecfc426faa4f1a178",
+        "codeParity": true,
+        "empty": false
+      },
+      {
+        "name": "TOKEN_USDC",
+        "address": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+        "byteLengthPocket": 1798,
+        "byteLengthNative": 1798,
+        "codeHashPocket": "0xc2059a483ceeca165dfcc9727922e7c8c7b99710e84eca06cf765c235b133893",
+        "codeHashNative": "0xc2059a483ceeca165dfcc9727922e7c8c7b99710e84eca06cf765c235b133893",
+        "codeParity": true,
+        "empty": false
+      },
+      {
+        "name": "TOKEN_WETH",
+        "address": "0x4200000000000000000000000000000000000006",
+        "byteLengthPocket": 2865,
+        "byteLengthNative": 2865,
+        "codeHashPocket": "0xd0f1614c5dacfbd34f1c6f500f397009e4c9a8bfd4e02db353edb2253d9a8012",
+        "codeHashNative": "0xd0f1614c5dacfbd34f1c6f500f397009e4c9a8bfd4e02db353edb2253d9a8012",
+        "codeParity": true,
+        "empty": false
+      }
+    ],
+    "note": "the §1 byte-parity standard that wired 1301, mirrored for 130: keccak256 of runtime code equal across providers at the same block; code HASHES pinned, bytecode never pasted"
+  },
+  "p4ProxyPresence": {
+    "note": "FACT RECORDS ONLY — no gate: USDC is expected to be a (FiatToken) proxy; WETH9 is not; record what IS, gate on nothing here",
+    "rows": [
+      {
+        "name": "FACTORY",
+        "address": "0x1F98400000000000000000000000000000000003",
+        "minimalProxyPattern": false,
+        "implementation": null,
+        "beacon": null,
+        "admin": null
+      },
+      {
+        "name": "QUOTER_V2",
+        "address": "0x385A5cf5F83e99f7BB2852b6A19C3538b9FA7658",
+        "minimalProxyPattern": false,
+        "implementation": null,
+        "beacon": null,
+        "admin": null
+      },
+      {
+        "name": "SWAP_ROUTER_02",
+        "address": "0x73855d06DE49d0fe4A9c42636Ba96c62da12FF9C",
+        "minimalProxyPattern": false,
+        "implementation": null,
+        "beacon": null,
+        "admin": null
+      },
+      {
+        "name": "TOKEN_USDC",
+        "address": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+        "minimalProxyPattern": false,
+        "implementation": null,
+        "beacon": null,
+        "admin": null
+      },
+      {
+        "name": "TOKEN_WETH",
+        "address": "0x4200000000000000000000000000000000000006",
+        "minimalProxyPattern": false,
+        "implementation": null,
+        "beacon": null,
+        "admin": null
+      }
+    ]
+  },
+  "p5OnChainIdentity": {
+    "note": "no assumed tickers — identity read FROM the contracts at the pinned anchor; the runtime half of the mock-spec filter (code parity across providers in P3 means identity holds on BOTH)",
+    "rows": [
+      {
+        "symbol": "USDC",
+        "address": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+        "onChainSymbol": "USDC",
+        "onChainDecimals": 6,
+        "onChainName": "USDC",
+        "symbolMatch": true,
+        "decimalsMatch": true,
+        "pass": true
+      },
+      {
+        "symbol": "WETH",
+        "address": "0x4200000000000000000000000000000000000006",
+        "onChainSymbol": "WETH",
+        "onChainDecimals": 18,
+        "onChainName": "Wrapped Ether",
+        "symbolMatch": true,
+        "decimalsMatch": true,
+        "pass": true
+      }
+    ]
+  },
+  "p6PoolsAndLiquidity": {
+    "anchorBlock": "67153222",
+    "rows": [
+      {
+        "feeTierBps": 1,
+        "pool": "0x52393e963583683a75CfF607792410bd48aA02d0",
+        "outcome": "liquid",
+        "token0": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+        "token1": "0x4200000000000000000000000000000000000006",
+        "onChainFeeUnits": 100,
+        "liquidityRaw": "390803330017",
+        "identityMatch": true
+      },
+      {
+        "feeTierBps": 5,
+        "pool": "0x65081CB48d74A32e9CCfED75164b8c09972DBcF1",
+        "outcome": "liquid",
+        "token0": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+        "token1": "0x4200000000000000000000000000000000000006",
+        "onChainFeeUnits": 500,
+        "liquidityRaw": "52451638946902",
+        "identityMatch": true
+      },
+      {
+        "feeTierBps": 30,
+        "pool": "0x8927058918e3CFf6F55EfE45A58db1be1F069E49",
+        "outcome": "liquid",
+        "token0": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+        "token1": "0x4200000000000000000000000000000000000006",
+        "onChainFeeUnits": 3000,
+        "liquidityRaw": "42197328229626545",
+        "identityMatch": true
+      },
+      {
+        "feeTierBps": 100,
+        "pool": "0xFF9722Cb0712261A7F02A451dd178De10234Ad0c",
+        "outcome": "liquid",
+        "token0": "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+        "token1": "0x4200000000000000000000000000000000000006",
+        "onChainFeeUnits": 10000,
+        "liquidityRaw": "248598690641",
+        "identityMatch": true
+      }
+    ],
+    "note": "the venue-liquidity precondition for the Poros lane on 130; a verified absence per tier is a RECORD, never a failure — UNKNOWN always is"
+  },
+  "p7QuoteParity": {
+    "outcome": "parity",
+    "tier": 3000,
+    "amountInRaw": "1000000",
+    "amountOutPocket": "672802934428330",
+    "amountOutNative": "672802934428330",
+    "sqrtPriceX96AfterPocket": "2058144248688187790462945160661074",
+    "sqrtPriceX96AfterNative": "2058144248688187790462945160661074",
+    "anchorBlock": "67153222",
+    "note": "the SAME quote call at the SAME pinned block on BOTH endpoints must answer the SAME amountOut (the S-1 spike standard)"
+  }
+}

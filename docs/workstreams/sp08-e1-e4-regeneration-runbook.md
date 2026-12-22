@@ -135,3 +135,7 @@ E1–E4 reach VERIFIED when steps 1–3 pass in one environment and the
 regenerated manifest is committed with the battery output. The chain-130
 broadcast DATE remains gated on the decisions doc §6: Verified → Deployed,
 plus gate (a) and gate (e) — this runbook promises no dates.
+
+### Session Allowlist Semantics (PR #29 Clarification)
+- **Shipped behavior:** `SkiaAccount._sessionCallAllowed` enforces **independent** target and selector allowlists evaluated at their respective per-group generations (plus unconditional refusal of approval selectors under E3). It does **not** ship a paired `(target, selector)` authorization table.
+- **Deferred scope:** A tuple-keyed `(target, selector)` allowlist remains a future approval-capable grade and is out of scope for this PR.
