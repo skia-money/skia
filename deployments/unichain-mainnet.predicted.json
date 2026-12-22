@@ -2,7 +2,7 @@
   "status": "predicted — NOT deployed (SP-01 offline simulation; no RPC, no keys)",
   "network": "unichain-mainnet",
   "chainId": 130,
-  "simulatedAt": "2026-12-21T00:44:24.715Z",
+  "simulatedAt": "2026-12-22T01:02:52.153Z",
   "rpc": null,
   "explorer": null,
   "deploymentPath": "universal proxy 0x4e59b44847b379578588920cA78FbF26c0B4956C → SkiaFactory (CREATE2, salt keccak(\"skia.factory.v1\")) → contracts (fixed salts); ERC-4337 stack binds to the canonical EntryPoint v0.7 singleton",
@@ -62,11 +62,11 @@
       "artifact": "SwapERC20",
       "salt": "0xc3315bf6858c49bdd285a6bae9feee2fd2b8c43ac182e5246fb37245457b69ae",
       "saltPreimage": "skia.swaperc20.v4.v1",
-      "initCodeHash": "0x8cc09e8b8f3fa98d802495f2f1147faa2d6b5bf51f97d94b2fe6de3205c3a808",
+      "initCodeHash": "0xe44bd357b34b4ec3706a8ccce0c142a9f27eee24a9ffc129a192c16cefd99ee4",
       "constructorArgs": [
         "0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4"
       ],
-      "predictedAddress": "0x01bc91eea2Db757C1fE8838A32E8067d1DB7D86C",
+      "predictedAddress": "0x9CE8F0eFed9825d038486732B87D0412cA3C8A0D",
       "deployedVia": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C"
     },
     "SkiaAccountFactory": {
@@ -74,12 +74,12 @@
       "artifact": "SkiaAccountFactory",
       "salt": "0x9639879b27c13706bb60ff5ba81906763392f59f81a65421f99e8b7393f515a7",
       "saltPreimage": "skia.accountfactory.v4",
-      "initCodeHash": "0xee55fa2efb2bf0221ea5200cd947c1723d23d2c7d3e9e9d629751db3a446e2b6",
+      "initCodeHash": "0xaa7b8d87e782061159b76b74e074e7ebfab57ee2c3903e8d47a91b15c55f9e9b",
       "constructorArgs": [
         "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
         "0xaab81ec8d5d965C3bBBfA9971851512F09a87174"
       ],
-      "predictedAddress": "0x2B9fA4452E67Fc8bF2D82c7A6192e4631300662D",
+      "predictedAddress": "0x3D93e5cdfB91128337A5681fF60bFE1146EA201B",
       "deployedVia": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
       "firstDeployment": true
     },
@@ -88,11 +88,11 @@
       "artifact": "SkiaDefaultPolicy",
       "salt": "0xe9ebd83bffa8f0f1dd487129375096fa301cdec16ce38ca2fa0e2b3810e57f94",
       "saltPreimage": "skia.paymasterpolicy.v1",
-      "initCodeHash": "0x2a09aa806e62f0c9b028eba3cb2580ddcb3bfedb820f5726bb52767aea5c8b7f",
+      "initCodeHash": "0x57153804cfae0076ebe6a537cb1a84dd219a341169e650ae116fa6a851cbce2b",
       "constructorArgs": [
-        "0x01bc91eea2Db757C1fE8838A32E8067d1DB7D86C"
+        "0x9CE8F0eFed9825d038486732B87D0412cA3C8A0D"
       ],
-      "predictedAddress": "0xb8A0e04692815a659051f12551b51dAFa926c933",
+      "predictedAddress": "0x9D26AdAdC02d5A2D31c51e480a0c9e5fd1830Ca6",
       "deployedVia": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C"
     },
     "SkiaPaymaster": {
@@ -100,13 +100,13 @@
       "artifact": "SkiaPaymaster",
       "salt": "0x9fc3125279abd6e5d69b94441bc1eee9c2be90b79206ffa6f2777790e13d9ab7",
       "saltPreimage": "skia.paymaster.v2",
-      "initCodeHash": "0x081bc645082029a51d09bc80cc1c479167fe58c58e11b8992086d9c0361c19c1",
+      "initCodeHash": "0x5122039fba997059ef494d05cb4c14f27509187a0c2eb7fc088b65e8fa63c0bf",
       "constructorArgs": [
         "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
         "0x0e8E1011fA2e8Fba521a733AAdb26732EF4a6DA2",
-        "0xb8A0e04692815a659051f12551b51dAFa926c933"
+        "0x9D26AdAdC02d5A2D31c51e480a0c9e5fd1830Ca6"
       ],
-      "predictedAddress": "0xD14558D083F8Df1aFaa3C974F7BE8e7d7AAfFacd",
+      "predictedAddress": "0xEfe62d72a569fe8EC7206EB5EB7D54f4A5CC3998",
       "deployedVia": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C"
     }
   },
