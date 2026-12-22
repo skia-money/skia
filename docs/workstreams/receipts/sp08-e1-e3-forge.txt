@@ -1,0 +1,53 @@
+commit:  d979f7a09fcb726fecfba298579914482d60c702 (sp08/test-harness-sig-fix)
+date:    2026-12-21 19:26:15 EST
+solc:    0.8.28
+forge:   forge Version: 1.10.1
+command: cd contracts && forge test -vv
+---
+Compiler run successful with warnings:
+Warning (6321): Unnamed return variable can remain unassigned when the function is called when "Mock4626InstantExit" is the most derived contract. Add an explicit return with value to all non-reverting code paths or name the variable.
+   --> src/mocks/Mock4626Vault.sol:287:69:
+    |
+287 |     function transfer(address to, uint256 amount) external returns (bool) {
+    |                                                                     ^^^^
+
+Warning (2072): Unused local variable.
+   --> test/SkiaAccountPolicyGenerations.t.sol:396:9:
+    |
+396 |         bytes memory inner = _swapInner(relayer, TOKEN_OUT, 1);
+    |         ^^^^^^^^^^^^^^^^^^
+
+
+Ran 3 tests for test/SkiaAccountApprovalAuthority.t.sol:SkiaAccountApprovalAuthorityTest
+[PASS] test_C1_C2_sessionApproveRefusedUnconditionally() (gas: 575756)
+[PASS] test_C4_ownerApprovalsUnrestricted() (gas: 559597)
+[PASS] test_C5_settlementLaneUnaffected() (gas: 630718)
+Suite result: ok. 3 passed; 0 failed; 0 skipped; finished in 19.65ms (17.66ms CPU time)
+
+Ran 10 tests for test/SwapERC20NonceSemantics.t.sol:SwapERC20NonceSemanticsTest
+[PASS] test_row1_sameNonceDifferentMakersBothSucceed() (gas: 334030)
+[PASS] test_row2_sameMakerSameNonceSecondReverts() (gas: 254666)
+[PASS] test_row2b_permissionlessOrderConsumedGlobally() (gas: 231019)
+[PASS] test_row3_cancelBlocksFill() (gas: 141104)
+[PASS] test_row4_consumedNonceCancelRevertsOrderStaysConsumed() (gas: 281979)
+[PASS] test_row5_cancelUpToWatermarkMakerScoped() (gas: 712029)
+[PASS] test_row6a_expiredOrderUnusedNonceRemainsUsable() (gas: 257846)
+[PASS] test_row6b_consumedNonceStaysInvalidAfterExpiry() (gas: 255125)
+[PASS] test_row7_crossDomainReplayRefused() (gas: 99169)
+[PASS] test_row8_senderSideCancelHasNoLane() (gas: 236357)
+Suite result: ok. 10 passed; 0 failed; 0 skipped; finished in 20.01ms (18.18ms CPU time)
+
+Ran 10 tests for test/SkiaAccountPolicyGenerations.t.sol:SkiaAccountPolicyGenerationsTest
+[PASS] test_row1_staleTargetRefusedAfterReplace() (gas: 560585)
+[PASS] test_row1b_revokeInvalidatesAllGroups() (gas: 570463)
+[PASS] test_row2_smallerCapBindsNoStaleLargerCap() (gas: 727539)
+[PASS] test_row3_sessionKeyCannotBumpGeneration() (gas: 404779)
+[PASS] test_row4_validatedAtNRefusedAtExecutionAfterBump() (gas: 535445)
+[PASS] test_row5_largeAllowlistReplaceGasIndependent() (gas: 3320399)
+[PASS] test_row6_bootPostureRetargetBumpsAndRefusesInFlight() (gas: 742927)
+[PASS] test_row7_bindingRefusedAtExecutionEvenWithValidSignature() (gas: 535401)
+[PASS] test_row7b_signatureStillValidPostBumpFreshBindingExecutes() (gas: 547415)
+[PASS] test_row8_rotationNeverRefillsCounter() (gas: 591354)
+Suite result: ok. 10 passed; 0 failed; 0 skipped; finished in 19.65ms (30.54ms CPU time)
+
+Ran 3 test suites in 33.24ms (59.31ms CPU time): 23 tests passed, 0 failed, 0 skipped (23 total tests)
