@@ -19,13 +19,25 @@
  *           on-chain pin — proving artifact reproducibility, ABI encoding,
  *           salt derivation and CREATE2 math end-to-end against results that
  *           are already on-chain.
- *   Leg C — SkiaAccountFactory generation proof: the recorded v3 pin cannot
- *           be reproduced by the current artifact (single-arg encoding is
- *           REJECTED), while the v4 two-arg ctor (entryPoint, defaultMaker)
- *           encodes cleanly and its pin differs from v3. Fleet-wide the v3
- *           generation is the only one ever deployed — the 130 broadcast is
- *           the FIRST v4 deployment, and the deploy script's computed==actual
- *           assertion is the on-chain backstop for that pin.
+ *   Leg C — GENERATION PROOFS: recorded pins whose ctor generation has moved
+ *           cannot be reproduced by the current artifacts — and a STALE
+ *           pre-move build reproduces them and FAILS the gate. Two proof
+ *           shapes, a generational identity proof per moved contract:
+ *               SkiaAccountFactory v3 → v4 (entryPoint, defaultMaker)
+ *                 — old single-arg arg-list REJECTED by the current ABI.
+ *               SkiaPaymasterPolicy  v1 → v2 (settlement, accountFactory)
+ *                 — SPSEC F3 (2026-12-18 Delynith disclosure): the policy
+ *                   ctor gains the account-factory registry pin; old
+ *                   single-arg arg-list REJECTED.
+ *               SwapERC20 / SkiaPaymaster: pre-SPSEC → SPSEC
+ *                 — SPSEC F1/F2/F3b: args stable, BYTECODE moved; recorded
+ *                   args still encode, the current pin differs, and a stale
+ *                   pre-fix build would reproduce the recorded pin (fatal).
+ *           Fleet-wide the v3 factory + v1 policy + pre-SPSEC settlement/
+ *           paymaster generations are the only ones ever deployed — the 130
+ *           broadcast is the FIRST of the new generations, and the deploy
+ *           script's computed==actual assertion is the on-chain backstop
+ *           for those pins.
  *
  * Usage:
  *   bun scripts/predict-create2.ts \
@@ -109,7 +121,11 @@ const MAINNET_SPECS: Record<
     name: "SkiaPaymasterPolicy",
     artifact: "SkiaDefaultPolicy",
     saltName: "SkiaPaymasterPolicy",
-    args: (c) => [c.swapERC20],
+    // SPSEC F3: policy ctor = (settlement, accountFactory) — the lane-3
+    // registry pin. Salt preimage UNCHANGED (skia.paymasterpolicy.v1); the
+    // initCodeHash moves, so the predicted address moves — the known-answer
+    // gate above proves the OLD pin is now unreproducible (generation moved).
+    args: (c) => [c.swapERC20, c.skiaAccountFactory],
   },
   skiaPaymaster: {
     name: "SkiaPaymaster",
@@ -124,6 +140,7 @@ interface ResolvedCascade {
   relayer: string;
   paymasterSigner: string;
   swapERC20: string;
+  skiaAccountFactory: string;
   skiaPaymasterPolicy: string;
 }
 
@@ -370,6 +387,25 @@ const legCSpecial = {
   fleetGeneration: "v3 (every deployed chain records skia.accountfactory.v3)",
 };
 
+const legCPolicySpecial = {
+  v1ArgEncodingRejected: false,
+  v2ArgEncodingAccepted: false,
+  v2PinDiffersFromV1: false,
+  fleetGeneration: "v1 (every deployed chain records skia.paymasterpolicy.v1)",
+};
+
+const legCSwapSpecial = {
+  recordedArgsEncodingAccepted: false,
+  pinDiffersFromRecorded: false,
+  generation: "pre-SPSEC → SPSEC (F1 sender-keyed authorization + F3b non-payable entry points; args stable)",
+};
+
+const legCPaymasterSpecial = {
+  recordedArgsEncodingAccepted: false,
+  pinDiffersFromRecorded: false,
+  generation: "pre-SPSEC → SPSEC (F2 stake-exit interface + passthroughs; args stable)",
+};
+
 for (const [name, rec] of Object.entries(registry.contracts)) {
   if (name === "SkiaAccountFactory") {
     // Leg C — generation proof. The recorded pin is v3 (single-arg ctor); the
@@ -415,6 +451,90 @@ for (const [name, rec] of Object.entries(registry.contracts)) {
     console.log(`[legC] no on-chain v4 pin exists fleet-wide — the 130 broadcast is the FIRST v4 deployment`);
     continue;
   }
+  if (name === "SkiaPaymasterPolicy") {
+    // Leg C — policy generation proof (SPSEC F3). The recorded pin is v1
+    // (single-arg ctor: settlement-only); the current artifact is v2
+    // (settlement, accountFactory). Same double assertion as the factory:
+    //   (1) the v1 arg-list is rejected by the current ABI (a stale v1
+    //       artifact would encode it — regression),
+    //   (2) the v2 arg-list encodes cleanly and yields a DIFFERENT pin.
+    console.log(`\n[legB] ${name} — recorded pin is the v1 generation; artifact moved to v2 (SPSEC F3 accountFactory pin)`);
+    const art = await loadArtifact(ARTIFACT_FOR[name]);
+    let v1Rejected = false;
+    try {
+      encodeDeployData({ abi: art.abi, bytecode: art.bytecode, args: rec.constructorArgs });
+    } catch {
+      v1Rejected = true;
+    }
+    if (!v1Rejected) {
+      fatal(
+        `Leg C: current SkiaDefaultPolicy artifact ACCEPTS the recorded v1 single-arg constructor — ` +
+          `the local artifact set is a stale v1 build (pre-SPSEC-F3). Rebuild: cd contracts && forge build`
+      );
+    }
+    const v2Args = [registry.deployer, registry.deployer]; // arity proof only
+    const v2InitCode = encodeDeployData({ abi: art.abi, bytecode: art.bytecode, args: v2Args });
+    const v2Hash = keccak256(v2InitCode);
+    if (eq(v2Hash, rec.initCodeHash)) {
+      fatal(`Leg C: v2-arg encoding reproduces the recorded v1 pin — impossible; investigate.`);
+    }
+    legCPolicySpecial.v1ArgEncodingRejected = true;
+    legCPolicySpecial.v2ArgEncodingAccepted = true;
+    legCPolicySpecial.v2PinDiffersFromV1 = true;
+    legBRows.push({
+      name,
+      initCodeHashMatch: false,
+      addressMatch: false,
+      recomputedInitCodeHash: v2Hash,
+      recomputedAddress: "(v2 — first broadcast lands on 130)",
+      recordedInitCodeHash: rec.initCodeHash,
+      recordedAddress: rec.computedAddress,
+    });
+    console.log(`[legC] v1 arg-list REJECTED by current ABI ✓ (artifact is v2-generation, not a stale build)`);
+    console.log(`[legC] v2 ctor (settlement, accountFactory) encodes cleanly ✓; pin differs from v1 ✓`);
+    console.log(`[legC] no on-chain v2 pin exists fleet-wide — the 130 broadcast is the FIRST v2 deployment`);
+    continue;
+  }
+  if (name === "SwapERC20" || name === "SkiaPaymaster") {
+    // Leg C — args-stable generation proof (SPSEC 2026-12-18, Delynith
+    // disclosure). The ctor GENERATION moved (F1 sender-keyed auth + F3b
+    // non-payable entry points for SwapERC20; F2 stake-exit interface +
+    // passthroughs for SkiaPaymaster) while the ctor ARGS stayed identical.
+    // Proof shape (mirrors the factory/policy arity proofs, args-stable
+    // variant):
+    //   (1) the RECORDED args still encode cleanly under the current ABI
+    //       (rederiveRecord throws on any ABI-shape drift — fatal),
+    //   (2) the current artifact's pin DIFFERS from the recorded pin — and
+    //       a stale PRE-FIX build would REPRODUCE the recorded pin, failing
+    //       right here: the gate cannot be run with a pre-fix artifact set.
+    // The recorded pins stay truthful history (pre-fix generations on 1301);
+    // the REAL post-fix pins are computed in the prediction leg, and the
+    // follow-up testnet redeploy + repin registry returns Leg B to strict
+    // re-derivation for this generation.
+    const gen = name === "SwapERC20"
+      ? { from: "pre-SPSEC", to: "SPSEC", reason: "F1 sender-keyed authorization + F3b non-payable entry points" }
+      : { from: "pre-SPSEC", to: "SPSEC", reason: "F2 stake-exit interface extension + paymaster passthroughs" };
+    console.log(`\n[legB] ${name} — recorded pin is the pre-SPSEC generation; artifact moved (${gen.reason})`);
+    const row = await rederiveRecord(rec, derivedFactoryAddress); // encodes recorded args (ABI-shape check)
+    if (row.initCodeHashMatch || row.addressMatch) {
+      fatal(
+        `Leg C [${name}]: the current artifact REPRODUCES the recorded pre-SPSEC pin — ` +
+          `the local build is a STALE pre-fix generation (must include the Delynith fixes). ` +
+          `Rebuild: cd contracts && forge build`
+      );
+    }
+    if (name === "SwapERC20") {
+      legCSwapSpecial.recordedArgsEncodingAccepted = true;
+      legCSwapSpecial.pinDiffersFromRecorded = true;
+    } else {
+      legCPaymasterSpecial.recordedArgsEncodingAccepted = true;
+      legCPaymasterSpecial.pinDiffersFromRecorded = true;
+    }
+    legBRows.push(row);
+    console.log(`[legC] recorded args encode cleanly under the current ABI ✓ (no shape drift)`);
+    console.log(`[legC] current pin differs from the recorded pre-SPSEC pin ✓ (generation moved; a stale pre-fix build would fail here)`);
+    continue;
+  }
   const row = await rederiveRecord(rec, derivedFactoryAddress);
   legBRows.push(row);
   const ok = row.initCodeHashMatch && row.addressMatch;
@@ -432,8 +552,16 @@ for (const [name, rec] of Object.entries(registry.contracts)) {
   }
 }
 
-const knownAnswerRows = legBRows.filter((r) => r.name !== "SkiaAccountFactory");
-console.log(`\n[legB] GATE: ${knownAnswerRows.length}/${knownAnswerRows.length} known-answer matches + Leg C generation proof ✓`);
+const knownAnswerRows = legBRows.filter(
+  (r) =>
+    r.name !== "SkiaAccountFactory" &&
+    r.name !== "SkiaPaymasterPolicy" &&
+    r.name !== "SwapERC20" &&
+    r.name !== "SkiaPaymaster"
+);
+console.log(
+  `\n[legB] GATE: ${knownAnswerRows.length}/${knownAnswerRows.length} known-answer matches + Leg C generation proofs (factory v3→v4 · policy v1→v2 · SwapERC20 + SkiaPaymaster pre-SPSEC→SPSEC) ✓`
+);
 
 /* -------- Leg D — prediction (only after the gate) ----------------- */
 
@@ -453,6 +581,7 @@ const cascade: ResolvedCascade = {
   relayer: topology.relayer,
   paymasterSigner: topology.paymasterSigner,
   swapERC20: "",
+  skiaAccountFactory: "",
   skiaPaymasterPolicy: "",
 };
 
@@ -494,11 +623,14 @@ console.log(`[predict] ${swapRec.name.padEnd(20)} ${swapRec.predictedAddress}  (
 
 const accountFactoryRec = await predictOne(MAINNET_SPECS.skiaAccountFactory, factoryRec.predictedAddress);
 accountFactoryRec.firstDeployment = true;
+cascade.skiaAccountFactory = accountFactoryRec.predictedAddress;
 console.log(`[predict] ${accountFactoryRec.name.padEnd(20)} ${accountFactoryRec.predictedAddress}  (entryPoint + defaultMaker = relayer ${short(topology.relayer)})`);
 
 const policyRec = await predictOne(MAINNET_SPECS.skiaPaymasterPolicy, factoryRec.predictedAddress);
 cascade.skiaPaymasterPolicy = policyRec.predictedAddress;
-console.log(`[predict] ${policyRec.name.padEnd(20)} ${policyRec.predictedAddress}  (settlement = SwapERC20 ${short(cascade.swapERC20)})`);
+console.log(
+  `[predict] ${policyRec.name.padEnd(20)} ${policyRec.predictedAddress}  (settlement = SwapERC20 ${short(cascade.swapERC20)}, accountFactory = ${short(cascade.skiaAccountFactory)})`
+);
 
 const paymasterRec = await predictOne(MAINNET_SPECS.skiaPaymaster, factoryRec.predictedAddress);
 console.log(`[predict] ${paymasterRec.name.padEnd(20)} ${paymasterRec.predictedAddress}  (verifyingSigner ${short(topology.paymasterSigner)}, policy ${short(policyRec.predictedAddress)})`);
@@ -591,11 +723,30 @@ const predictedJson = {
       implication:
         "SkiaAccountFactory pin (skia.accountfactory.v4) has NO on-chain precedent — the 130 broadcast is the first v4 deployment; the deploy script's computed==actual assertion is the backstop",
     },
+    legC_policyGeneration: {
+      pass: true,
+      ...legCPolicySpecial,
+      implication:
+        "SkiaDefaultPolicy pin (skia.paymasterpolicy.v1 salt, v2 ctor (settlement, accountFactory)) has NO on-chain precedent — SPSEC F3: the 130 broadcast is the first v2 deployment; the deploy script's computed==actual assertion is the backstop",
+    },
+    legC_swapGeneration: {
+      pass: true,
+      ...legCSwapSpecial,
+      implication:
+        "SwapERC20 pin generation moved (SPSEC F1/F3b) with NO on-chain precedent yet — the 130 broadcast (and the follow-up 1301 redeploy + repin registry) is the first SPSEC-generation deployment; a stale pre-fix build FAILS this gate (it would reproduce the recorded pin)",
+    },
+    legC_paymasterGeneration: {
+      pass: true,
+      ...legCPaymasterSpecial,
+      implication:
+        "SkiaPaymaster pin generation moved (SPSEC F2) with NO on-chain precedent yet — the 130 broadcast (and the follow-up 1301 redeploy + repin registry) is the first SPSEC-generation deployment; a stale pre-fix build FAILS this gate (it would reproduce the recorded pin)",
+    },
     gate: "prediction emitted only after legs A–C passed in the same run",
   },
   notes: [
     "Addresses are a pure function of (proxy, salts, artifacts, topology args). Changing ANY input moves the set — re-run scripts/predict-create2.ts, never hand-edit this file.",
     "Salt preimages unchanged: skia.factory.v1, skia.swaperc20.v4.v1, skia.accountfactory.v4, skia.paymasterpolicy.v1, skia.paymaster.v2.",
+    "SPSEC (2026-12-18 private disclosure, Delynith Security): this predicted set is generated from the POST-FIX artifact generation — SwapERC20 with the sender-keyed authorization (F1) + non-payable entry points (F3b), SkiaDefaultPolicy v2 ctor (settlement, accountFactory) with the lane-3 registry + selector allowlist (F3), SkiaAccountFactory with the createdAccount registry (F3), and the completed paymaster stake lifecycle (F2). The pre-fix generation is dead: the Leg C policy proof rejects the recorded v1 pin against any stale build.",
     "MockUSDC / MockDAI excluded (testnet-only faucet mocks). The deploy script's contractSpecs() is network-scoped since the SP-07 mock filter: mainnet-classified networks (name contains 'mainnet' or chainId 130) exclude mock-only specs automatically, and the deployed set is asserted against this manifest before any faucet or registry write (deploy-script gate c — the legC v4 backstop).",
     "Universal proxy presence on 130 is an SP-07 probe item (P10); if absent, the deploy script funds the one-time signer and broadcasts the canonical pre-signed tx — but on mainnet that path now requires explicit confirmation (--deploy-universal-proxy).",
     "SP-07 remains the chain-130 config gate: RPC choice (Pocket vs native), real USDC/WETH pins, parity probe, NETWORKS entry.",
@@ -612,7 +763,7 @@ if (verifyOnly) {
 const outPath = resolve(ROOT, outPathArg);
 await writeFile(outPath, JSON.stringify(predictedJson, null, 2) + "\n", "utf8");
 
-console.log(`\n[sp01] SP-01 SIMULATION COMPLETE — verification gate passed (Leg A ✓ · Leg B ${knownAnswerRows.length}/${knownAnswerRows.length} ✓ · Leg C ✓)`);
+console.log(`\n[sp01] SP-01 SIMULATION COMPLETE — verification gate passed (Leg A ✓ · Leg B ${knownAnswerRows.length}/${knownAnswerRows.length} ✓ · Leg C ✓✓)`);
 console.log(`[sp01] predicted address set (chain 130):`);
 console.log(`[sp01]   universal proxy      ${UNIVERSAL_PROXY_ADDRESS}  (canonical, chain-invariant)`);
 console.log(`[sp01]   SkiaFactory          ${factoryRec.predictedAddress}`);
