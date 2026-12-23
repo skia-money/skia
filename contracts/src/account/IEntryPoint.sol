@@ -69,6 +69,21 @@ interface IEntryPoint {
     function addStake(uint32 unstakeDelaySec) external payable;
 
     /**
+     * Unlock the stake of the calling contract: starts the unstake-delay
+     * countdown (withdrawable after `unstakeDelaySec` seconds have elapsed
+     * since this call). Upstream v0.7 IStakeManager signature (SPSEC F2,
+     * 2026-12-18 Delynith disclosure — the trimmed subset previously omitted
+     * both stake-exit functions, making the paymaster's stake unrecoverable).
+     */
+    function unlockStake() external;
+
+    /**
+     * Withdraw the (unlocked, delay-elapsed) stake of the calling contract to
+     * `withdrawAddress`. Upstream v0.7 IStakeManager signature.
+     */
+    function withdrawStake(address payable withdrawAddress) external;
+
+    /**
      * Withdraw from the (deposited) value of the calling contract.
      * The deposit is refundable immediately (not subject to unstake delay).
      */

@@ -59,6 +59,8 @@ import {_packValidationData} from "./AAHelpers.sol";
  * STAKE: paymasters must hold an EntryPoint stake (anti-DoS). Funded by the
  * SPONSOR operational key (the designated paymaster funder since Task 17):
  *   SkiaPaymaster.addStake{value}(delay) and SkiaPaymaster.deposit{value}().
+ * Full lifecycle is owner-recoverable (SPSEC F2): addStake → unlockStake →
+ * withdrawStake, plus deposit → withdrawTo for the gas balance.
  */
 contract SkiaPaymaster is IPaymaster {
     using UserOperationLib for PackedUserOperation;
@@ -243,6 +245,28 @@ contract SkiaPaymaster is IPaymaster {
     /** @notice Stake the paymaster (required by the EntryPoint; anti-DoS). */
     function addStake(uint32 unstakeDelaySec) public payable onlyOwner {
         entryPoint.addStake{value: msg.value}(unstakeDelaySec);
+    }
+
+    /**
+     * @notice Unlock the paymaster's stake — starts the unstake-delay
+     *         countdown. SPSEC F2 (2026-12-18 Delynith disclosure): the
+     *         EntryPoint stake is msg.sender-scoped, so the paymaster itself
+     *         must call unlockStake(); without this passthrough (and the
+     *         IEntryPoint declarations behind it) the staked ETH was locked
+     *         in the EntryPoint forever. Owner lane, upstream BasePaymaster
+     *         shape.
+     */
+    function unlockStake() external onlyOwner {
+        entryPoint.unlockStake();
+    }
+
+    /**
+     * @notice Withdraw the paymaster's (unlocked, delay-elapsed) stake to
+     *         `withdrawAddress`. Owner lane; requires unlockStake() followed
+     *         by the unstake-delay period (enforced by the EntryPoint).
+     */
+    function withdrawStake(address payable withdrawAddress) external onlyOwner {
+        entryPoint.withdrawStake(withdrawAddress);
     }
 
     /**

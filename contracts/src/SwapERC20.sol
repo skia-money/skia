@@ -20,7 +20,7 @@ interface IERC20 {
  *
  * Entry points (mirroring Skia reveal semantics):
  *   - swap(): the order binds a specific sender; only that sender (or an
- *     address authorized by the signer) may settle it.
+ *     address authorized by the SENDER) may settle it.
  *   - swapAnySender(): the order was signed with sender.wallet == address(0)
  *     (permissionless maker order — any taker may reveal); the CALLER is the
  *     taker (receives signer.token, pays sender.token). The signature is
@@ -61,6 +61,27 @@ interface IERC20 {
  *     mutation back with the rest of the state); a CONSUMED nonce stays
  *     consumed past its expiry (no expiry-replay). The §5-A battery:
  *     contracts/test/SwapERC20NonceSemantics.t.sol.
+ *
+ * SPSEC (2026-12-18 private disclosure, Delynith Security — fixed before the
+ * first mainnet broadcast; Finding 1 CRITICAL + Finding 3b):
+ *   - F1: the swap() sender-authorization check was keyed to the SIGNER
+ *     (`authorizedSender[signer.wallet][msg.sender]`) while authorizeSender()
+ *     writes `authorizedSender[msg.sender][account]` (sender-keyed, upstream
+ *     v4 shape). The two keys never meet, so the mapping was dead code — and
+ *     worse, an attacker could SELF-authorize under the signer key
+ *     (`authorizeSender(M, true)` sets authorizedSender[M][M]) then present a
+ *     self-signed order with signer.wallet = M and sender.wallet = victim:
+ *     the check passed and _settle pulled sender.token from the victim's
+ *     STANDING APPROVAL to the settlement contract. Fixed by keying the read
+ *     to the SENDER (the party whose approval is being exercised):
+ *     `authorizedSender[sender.wallet][msg.sender]` — the sender grants a
+ *     taker the right to settle orders that pull from the sender's wallet.
+ *     Battery: contracts/test/SwapERC20SenderAuthorization.t.sol.
+ *   - F3b: swap()/swapAnySender() were payable while the contract has NO
+ *     receive()/fallback() and NO native-extraction path — any attached ETH
+ *     was permanently stranded. Both entry points are now non-payable
+ *     (settlement is ERC-20-only, and the sponsorship policy additionally
+ *     rejects value-carrying settlement ops).
  *
  * Testnet implementation notes: deliberately self-contained (no OpenZeppelin);
  * dynamic domain separator (always follows block.chainid); simplified
@@ -155,7 +176,14 @@ contract SwapERC20 {
     address public owner;
     address public feeWallet;
 
-    /// @notice signer => caller => caller may settle signer's sender-bound orders.
+    /// @notice sender wallet => taker => taker may settle orders that bind
+    ///         this sender wallet (pulling sender.token from the sender's
+    ///         standing approval). SPSEC F1 (2026-12-18 Delynith): the key is
+    ///         the SENDER — the party whose approval is exercised — matching
+    ///         authorizeSender()'s write below and upstream SwapERC20 v4's
+    ///         senderAuthorized[sender][taker] shape. (The pre-fix read was
+    ///         keyed to the SIGNER — dead code relative to this write, and
+    ///         the root of the self-authorization drain.)
     mapping(address => mapping(address => bool)) public authorizedSender;
     /// @notice signer => delegate => delegate may sign orders on behalf of signer.
     mapping(address => mapping(address => bool)) public authorizedSigner;
@@ -264,7 +292,12 @@ contract SwapERC20 {
 
     /**
      * @notice Settle a sender-bound order. Caller must be the bound sender
-     *         (or signer-authorized). sender.wallet MUST NOT be address(0).
+     *         (or a party the SENDER authorized — SPSEC F1: keyed to
+     *         sender.wallet, not signer.wallet). sender.wallet MUST NOT be
+     *         address(0).
+     * @dev Non-payable (SPSEC F3b): settlement is ERC-20-only and the
+     *      contract has no native-extraction path — payable here would
+     *      permanently strand any attached ETH.
      */
     function swap(
         uint256 nonce,
@@ -274,10 +307,10 @@ contract SwapERC20 {
         Sender memory sender,
         Affiliate memory affiliate,
         bytes memory signature
-    ) external payable nonReentrant {
+    ) external nonReentrant {
         require(sender.wallet != address(0), "INVALID_SENDER");
         require(
-            msg.sender == sender.wallet || authorizedSender[signer.wallet][msg.sender],
+            msg.sender == sender.wallet || authorizedSender[sender.wallet][msg.sender],
             "UNAUTHORIZED"
         );
         _settle(nonce, expiry, protocolFee, signer, sender, affiliate, signature, sender.wallet);
@@ -297,6 +330,7 @@ contract SwapERC20 {
      *         managed by the maker's expiry and cancel lanes, not by nonce
      *         scoping.
      */
+    /// @dev Non-payable (SPSEC F3b) — same rationale as swap().
     function swapAnySender(
         uint256 nonce,
         uint256 expiry,
@@ -305,7 +339,7 @@ contract SwapERC20 {
         Sender memory sender,
         Affiliate memory affiliate,
         bytes memory signature
-    ) external payable nonReentrant {
+    ) external nonReentrant {
         require(sender.wallet == address(0), "SENDER_NOT_NULL");
         _settle(nonce, expiry, protocolFee, signer, sender, affiliate, signature, msg.sender);
     }
@@ -449,7 +483,12 @@ contract SwapERC20 {
     /* Authorizations                                                      */
     /* ------------------------------------------------------------------ */
 
-    /// @notice Grant/revoke `account` permission to settle signer-bound orders made by caller.
+    /// @notice Grant/revoke `account` (a TAKER) permission to settle orders
+    ///         that bind the CALLER as sender — the spender grant. The key is
+    ///         the caller's SENDER wallet (SPSEC F1: swap() reads
+    ///         authorizedSender[sender.wallet][msg.sender], so the grant and
+    ///         the check now meet under the same key). Pulls exercise the
+    ///         caller's standing approval of sender.token to this contract.
     function authorizeSender(address account, bool authorized) external {
         authorizedSender[msg.sender][account] = authorized;
         emit SetAuthorizations(msg.sender, account, authorized);
