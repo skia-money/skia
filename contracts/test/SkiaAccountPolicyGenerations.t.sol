@@ -393,7 +393,6 @@ contract SkiaAccountPolicyGenerationsTest {
     /// generation check rather than a signature failure.
     function test_row7b_signatureStillValidPostBumpFreshBindingExecutes() public {
         _grantPolicy(sessionKey, 0);
-        bytes memory inner = _swapInner(relayer, TOKEN_OUT, 1);
 
         vm.prank(owner);
         account.setDefaultSessionMaker(otherMaker); // bump the posture epoch FIRST

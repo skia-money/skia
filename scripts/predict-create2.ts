@@ -187,7 +187,6 @@ function requireAddress(role: string, flag: string, required: boolean): string |
 const verifyOnly = process.argv.includes("--verify-only");
 const baselineV4 = process.argv.includes("--baseline-v4");
 const knownAnswerRegistry = baselineV4 ? V4_KNOWN_ANSWER_REGISTRY : DEFAULT_KNOWN_ANSWER_REGISTRY;
-const legBSourceLabel = baselineV4 ? "unichain-sepolia-v4 (baseline-v4)" : "unichain-sepolia (chainId 1301)";
 const outPathArg = argValue("--out") ?? DEFAULT_OUT;
 const knownAnswerPath = argValue("--known-answer-registry") ?? knownAnswerRegistry;
 
@@ -306,6 +305,14 @@ console.log(`[legA] proxy runtime keccak ${proxyRuntimeSha3}`);
 
 console.log(`\n── Leg B — known-answer test (current artifacts + recorded args must re-derive recorded results)`);
 const registry = await loadKnownAnswerRegistry();
+// Provenance label — derived from the LOADED registry, never hardcoded, so
+// the CLI banner and the emitted manifest JSON always agree. With
+// --baseline-v4 the pins come from the post-E1 v4 baseline registry
+// (the file carries baseline: "v4"), not the v3-era canonical set; the
+// chainId stays 1301 either way — that is where the known-answer data lives.
+const legBSourceLabel = baselineV4
+  ? `${registry.network}-v4 baseline (chainId ${registry.chainId})`
+  : `${registry.network} (chainId ${registry.chainId})`;
 console.log(`[legB] source: ${legBSourceLabel}`);
 
 if (!eq(proxyRuntimeSha3, registry.deterministic.proxy.runtimeCodeSha3)) {
@@ -567,7 +574,7 @@ const predictedJson = {
     },
     legB_knownAnswerTest: {
       pass: true,
-      source: `${registry.network} (chainId ${registry.chainId})`,
+      source: legBSourceLabel,
       checked: knownAnswerRows.length,
       mismatches: 0,
       perContract: knownAnswerRows.map((r) => ({
