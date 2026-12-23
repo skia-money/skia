@@ -1,7 +1,9 @@
 # CONTRACT SEMANTICS DECISIONS — pre-deployment record (SP workstream)
 
 Recorded 2026-12-21, BEFORE the chain-130 broadcast. Amended 2026-12-21
-(round-two review; amendments marked **[round-two]**). Sources: the
+(round-two review; amendments marked **[round-two]**). Amended 2026-12-23
+(§7 fee economics appended — the economics decision + qwen/gemini review).
+Sources: the
 Gemini/Copilot deep review of the merged SP-07/SP-01/SP-03 work — findings 3.1
 (SwapERC20 order nonces) and 3.2 (SkiaAccount session-policy replacement +
 `approve()` semantics). These are CONTRACT-LEVEL findings: they change what
@@ -197,7 +199,7 @@ additions are binding for the v4 contract generation. The exact Solidity
 implementation + storage-layout change MUST land (with the §5-B tests) before
 the chain-130 broadcast of the v4 SkiaAccountFactory pin. Shipping v4 without
 the generation discipline — or with a validation-only generation read, or with
-counter-resetting rotations — would fossilize the flawed behavior at the
+a counter-resetting rotations — would fossilize the flawed behavior at the
 predicted addresses. **[E2 implementation note]** Landed on
 `sp08/contract-semantics-v4` (commits `9a64196` + `c42e5ad` + battery
 `88521a2c`). The `policyGeneration` counter is implemented as PER-GROUP
@@ -376,6 +378,7 @@ pre-broadcast half) asserts the NEW set before anything broadcasts.
 | E4 proof regeneration | E4 | RUNBOOKED — `docs/workstreams/sp08-e1-e4-regeneration-runbook.md` (commit `5b589261`) sequences the batteries + predict-create2 re-emission; initCode changes move every pin | SP-01 manifest re-emission; deploy preflight asserts the new set |
 | `amountOutMinimum` dust edge | — | CLOSED in code (round-two: precise 0-bps wording + `poros:min-out-regression` battery) | — |
 | Deploy-script gates (b)–(e) | — | LANDED (round-two: pre-broadcast preflight = fail-BEFORE-spend; evidence acceptance (e)) | `sp07/deploy-mock-filter` (scripts/deploy-contracts.ts) |
+| §7 fee economics (Phase 1 = no code; Phase 2 wrapper) | — | DECIDED (docs-only record; Phase 2 wrapper = post-desk-run work with its own review cycle) | future wrapper deploy + manifest entry + execute-lane retarget |
 
 Gate (a) — topology must match the actual offline keys — is PETE-SIDE and is
 not affected by this record. The broadcast additionally waits on the probe-v2
@@ -391,3 +394,92 @@ manifest re-emission, and ONE preflight assertion update instead of three.
 E1 ran verify-first per protocol and CONFIRMED A GAP (see §1 [E1
 verification]) — it is an initCode change, not a documentation-only pass.
 This record stays the arbiter of the semantics those gates implement.
+
+---
+
+## §7 Fee economics — DECIDED: uniform cross-chain two-layer output skim
+
+**[2026-12-23]** Sources: the §7 economics decision (Option A) reviewed by
+qwen and gemini; both reviews incorporated. This section is the canonical home
+for the fee model. Its placement rules are CONTRACT-LEVEL constraints (they
+protect initCode stability — the same asset §1–§3 just regenerated), so they
+live in this record, not in an app-level doc.
+
+Basis-point reference: 1 bp = 0.01% — 7 bps = 0.07% ($0.07 per $100 of
+executed output); the Phase-2 all-in cap (14 bps) = 0.14%. Market calibration:
+consumer wallets and bridge routes commonly take 25–100 bps (e.g. ~25 bps
+Rabby, ~100 bps on some bridge aggregators) — the capped Skia stack sits below
+half of the low end of that range.
+
+**Decision — ONE canonical model on every mainnet chain (Unichain 130 first,
+then Arbitrum, X Layer, Robinhood).** Rationale: byte-identical CREATE2
+deployments, no per-chain config drift, one uniform fee update moves every
+chain. Two phases — and they are not the same kind of work:
+
+**Phase 1 — chain-130 desk run (now): execution proof only, 0 bps venue fee.**
+- The funded desk run is an execution proof: relayer gas + native Circle USDC
+  (not test) inventory + the pinned-router approval. No treasury skim on Poros
+  venue fallback during proof-of-execution.
+- Revenue active during Phase 1: x402 per-call fees + the EXISTING SwapERC20
+  7 bps maker-rail protocolFee (treasury) — already in the deployed semantics;
+  no new economics code.
+- unichain-mainnet.json ships the five-contract set ONLY. The fee wrapper is
+  NOT in it. Phase 1 adds no economics code anywhere.
+
+**Phase 2 — canonical mainnet standard (post-desk-run, all chains): Option A,
+two-layer explicit output skim, mirroring SwapERC20's maker-rail fee.**
+Pinned integers — "enforced on-chain" requires numbers:
+
+| knob | default | hard cap | enforcement |
+|---|---|---|---|
+| `protocolFeeBps` | 7 | 25 | wrapper setter: `require(new <= 25)` |
+| `integratorFeeBps` | 0 | 7 | wrapper setter: `require(new <= 7)` |
+| `maxTotalFeeBps` | — | 14 | wrapper: `require(protocolFeeBps + integratorFeeBps <= 14)` |
+
+- The EFFECTIVE all-in ceiling is `maxTotalFeeBps` = 14 (0.14%). The 25
+  protocol cap is future headroom only, subordinate to the 14 total until a
+  deliberate decision re-pins the total.
+- Defaults are setter-configurable WITHIN the caps (so "one uniform fee
+  update" is a real lever, not a redeploy). The CAPS are bytecode constants:
+  raising a cap means a new wrapper generation (new CREATE2 address, new
+  manifest entry), never an in-place change — the same doctrine as §1: what
+  fossilizes at broadcast is the BOUND, not the default.
+
+**Placement rules (binding, both rails):**
+1. **The integrator fee lives in the settlement/wrapper layer on BOTH rails —
+   NEVER inside SwapERC20.** An integrator slot inside SwapERC20 (Order struct
+   or function param) mutates its initCodeHash → its CREATE2 address → a full
+   manifest re-cascade of the set E1–E4 just regenerated. SwapERC20 keeps its
+   7 bps protocolFee → treasury and its stable address, unchanged. Maker rail:
+   a wrapper around settlement adds the optional integrator skim. Venue rail:
+   the Poros wrapper takes protocol + integrator.
+2. **The Poros fee wrapper is a NEW contract surface, not a config flip:**
+   separate deployment with its own CREATE2 address, its own manifest entry,
+   its own audit/verification, and an execute-lane retarget (the lane targets
+   the wrapper instead of SwapRouter02 directly). Phase 2 is real engineering
+   — a contract plus an execute-lane change — gated after the desk-run proof,
+   with its own review cycle.
+
+**Receipts & disclosure:**
+- Every fee-taking fill emits
+  `PorosFeeCollected(tokenOut, protocolFeeAmount, treasury,
+  integratorFeeAmount, integratorFeeRecipient)` — protocol and integrator
+  revenue independently verifiable per receipt.
+- Fee disclosed in the quote + the evidence pack; zero hidden spreads or
+  quote spoofing; fees are deducted explicitly from the executed `amountOut`.
+- **Fee is SEPARATE from slippage:** `amountOutMinimum` stays the user's guard
+  from the pinned venue output; the fee is a fixed-bps skim, never a
+  positive-slippage skim.
+
+**Rejected alternative — recorded so it stays rejected:** an integrator fee
+slot inside SwapERC20 (struct field or function param). Rejected because it
+mutates initCodeHash → CREATE2 address → full manifest re-cascade, re-opening
+the regeneration this record just closed. Any proposal that silently mutates
+SwapERC20's initCode for fee purposes is refused on this section alone.
+
+**Drawer:** Option B (surplus share) is research-drawer only, not a per-chain
+variant; it does not graduate without a new decision record.
+
+**Status:** DECIDED. Phase 1 requires no code (true of the shipping artifacts
+today). Phase 2 is future contract work with its own gate and does not touch
+the v4 five-contract broadcast set — it is not a Gate A blocker.
