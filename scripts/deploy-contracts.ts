@@ -85,8 +85,9 @@
  * Targets:
  *   --network local-anvil       (default) chainId 31337 @ http://127.0.0.1:8545
  *   --network arbitrum-sepolia  chainId 421614, requires a FUNDED deployer key
- *   --network unichain-mainnet  chainId 130 — added by the CUTOVER commit; the
- *                               SP-07 gates above apply automatically
+ *   --network unichain-mainnet  chainId 130 — SP-07 mainnet entry (landed
+ *                               pre-broadcast, runbook step 2; the SP-07
+ *                               gates above apply automatically)
  *
  * Env: SKIA_DEPLOYER_KEY (or SKIA_DEPLOYER_PRIVATE_KEY / RELAYER_PRIVATE_KEY),
  *      SKIA_TREASURY_KEY / SKIA_TREASURY_ADDRESS,
@@ -240,6 +241,27 @@ const NETWORKS = {
       testnet: true,
     }) satisfies Chain,
   },
+  // SP-07 cutover — the chain-130 MAINNET entry (the code half of the
+  // cutover, sanctioned pre-broadcast by
+  // docs/workstreams/sp08-mainnet-broadcast-runbook.md step 2). Config-only:
+  // every mainnet gate — (b) mock filter, (c) pre-broadcast + post-deploy
+  // manifest assertions, (d) universal-proxy confirmation, (e) evidence
+  // acceptance — inherits it NAME-BASED ("unichain-mainnet" carries
+  // "mainnet"; the chainId == 130 check in isMainnetNetwork defends in
+  // depth) with ZERO further edits. RPC defaults to Unichain's public
+  // endpoint; SKIA_EVM_RPC_UNICHAIN_MAINNET overrides (the SP-07 parity
+  // probe ran against the operator RPC — pin that one for the broadcast).
+  "unichain-mainnet": {
+    chainId: 130,
+    rpc: process.env.SKIA_EVM_RPC_UNICHAIN_MAINNET ?? "https://mainnet.unichain.org",
+    explorer: "https://uniscan.xyz",
+    chain: defineChain({
+      id: 130,
+      name: "Unichain",
+      nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+      rpcUrls: { default: { http: [process.env.SKIA_EVM_RPC_UNICHAIN_MAINNET ?? "https://mainnet.unichain.org"] } },
+    }) satisfies Chain,
+  },
 } as const;
 
 type NetworkName = keyof typeof NETWORKS;
@@ -380,13 +402,13 @@ function operationalWallets(treasury: string) {
 }
 
 /** SkiaPaymaster verifying signer — an OFF-CHAIN-only key (signs sponsorship
- * tickets; needs no gas). Required on public networks; dev key on anvil.
+ *  tickets; needs no gas). Required on public networks; dev key on anvil.
  *
- * DETERMINISTIC PORT LANE: SKIA_PAYMASTER_SIGNER_ADDRESS may supply the
- * canonical verifyingSigner ADDRESS without holding its key. Only the address
- * enters the paymaster initCode, so the deployment stays byte-identical to
- * the cross-chain pin — but live ticket SIGNING requires the actual key
- * (operator-side). A loud warning is printed; keyHeld is pinned in registry. */
+ *  DETERMINISTIC PORT LANE: SKIA_PAYMASTER_SIGNER_ADDRESS may supply the
+ *  canonical verifyingSigner ADDRESS without holding its key. Only the address
+ *  enters the paymaster initCode, so the deployment stays byte-identical to
+ *  the cross-chain pin — but live ticket SIGNING requires the actual key
+ *  (operator-side). A loud warning is printed; keyHeld is pinned in registry. */
 let paymasterSignerKeyHeld = false;
 function paymasterSignerAddress(): string {
   const raw = process.env.SKIA_PAYMASTER_SIGNER_KEY || process.env.SKIA_PAYMASTER_SIGNER_PRIVATE_KEY;
@@ -1418,7 +1440,7 @@ async function main() {
       contracts: Object.fromEntries(
         commonKeys
           .filter((k) => prevAddresses[k].toLowerCase() !== newAddresses[k].toLowerCase())
-          .map((k) => [k, { address: prevAddresses[k], txHash: prevContracts[k]?.txHash ?? null }])
+          .map((k, , ) => [k, { address: prevAddresses[k], txHash: prevContracts[k]?.txHash ?? null }])
       ),
       releaseNotes: "docs/release-notes-v0.1.0.md",
     });
