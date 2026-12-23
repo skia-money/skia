@@ -126,13 +126,17 @@ disagreed with their local digest and misattributed the mismatch to an
 `INVALID_TOKEN` · `INVALID_AMOUNT` · `SELF_SWAP` · `INVALID_FEE` ·
 `NONCE_ALREADY_USED`
 
-**`UNAUTHORIZED` is overloaded (external round-3 triage).** Today it covers
-three different failures:
+**`UNAUTHORIZED` is overloaded (external round-3 triage; SPSEC F1 correction
+2026-12-23).** Today it covers three different failures:
 
 1. bad/malformed signature — including the hash-construction trap above;
 2. wrong `msg.sender` — `swap()` called by neither the bound senderWallet
-   nor a signer-authorized party;
-3. missing authorization link — the signer never authorized the submitter.
+   nor a sender-authorized party;
+3. missing authorization link — the SENDER never authorized the submitter
+   (`swap()` reads `authorizedSender[sender.wallet][msg.sender]` — SPSEC
+   F1: the read was previously keyed to `signer.wallet`, which never met
+   `authorizeSender()`'s sender-keyed write and opened a
+   self-authorization drain; see §7).
 
 **Self-diagnose in that order** (§3 self-check → caller identity → the
 `authorizedSender`/`authorizedSigner` mappings). A revert split into
@@ -144,11 +148,23 @@ against the three names now).
 ## 7. Authorization model (open wallet-keyed delegation)
 
 ```
-authorizedSender[signer][caller]    — signer grants a caller the right to settle the signer's sender-bound orders
+authorizedSender[sender][taker]     — the SENDER grants a taker the right to settle orders that bind the sender (pulling sender.token from the sender's standing approval)
 authorizedSigner[signer][delegate]  — signer grants a delegate the right to SIGN orders on the signer's behalf
-SetAuthorizations(signerWallet, account, authorized) — event
+SetAuthorizations(wallet, account, authorized) — event
 ```
 
+- SPSEC F1 (2026-12-18 private disclosure, Delynith Security; fixed before
+  the first mainnet broadcast): `swap()` reads the SENDER-keyed grant
+  `authorizedSender[sender.wallet][msg.sender]`, matching
+  `authorizeSender(account, bool)`'s write `authorizedSender[msg.sender][
+  account]` and upstream SwapERC20 v4's `senderAuthorized[sender][taker]`
+  shape. The pre-fix read was keyed to `signer.wallet`: the grant and the
+  check never met (dead delegation lane), and an attacker could
+  self-authorize under the signer key (`authorizeSender(M, true)` sets
+  `authorizedSender[M][M]`) then present a self-signed order with
+  `signer.wallet = M` / `sender.wallet = victim` — passing the check and
+  draining the victim's standing approval. Fix battery:
+  `contracts/test/SwapERC20SenderAuthorization.t.sol`.
 - `authorizeSender(account, authorized)` / `authorizeSigner(delegate, authorized)` — open to anyone; no allowlist, no gatekeeper.
 - Use cases: relayers and agents as submitters (authorizeSender), session
   keys and custodians as co-signers (authorizeSigner), **non-relayer
