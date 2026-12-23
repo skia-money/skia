@@ -17,14 +17,14 @@ sovereignty escape hatch.
 | `PackedUserOperation.sol` | `contracts/interfaces/PackedUserOperation.sol` | verbatim |
 | `IAccount.sol` | `contracts/interfaces/IAccount.sol` | verbatim |
 | `IPaymaster.sol` | `contracts/interfaces/IPaymaster.sol` | verbatim |
-| `IEntryPoint.sol` | `contracts/interfaces/IEntryPoint.sol` + `IStakeManager.sol` + `INonceManager.sol` | trimmed to the functions Skia calls; signatures byte-identical |
+| `IEntryPoint.sol` | `contracts/interfaces/IEntryPoint.sol` + `IStakeManager.sol` + `INonceManager.sol` | trimmed to the functions Skia calls; signatures byte-identical (**SPSEC F2: `unlockStake()` + `withdrawStake(address payable)` added — both upstream v0.7 IStakeManager signatures — so the paymaster's stake lifecycle is callable**) |
 | `AAHelpers.sol` | `contracts/core/Helpers.sol` | kept `_packValidationData(bool,...)`, `calldataKeccak`, `min`, `SIG_VALIDATION_*`; struct + parse variants not used by this fork removed |
 | `UserOperationLib.sol` | `contracts/core/UserOperationLib.sol` | verbatim |
 | `SkiaAccount.sol` | `contracts/samples/SimpleAccount.sol` (+ `core/BaseAccount.sol` logic inlined) | (1) UUPS/ERC1967 + OpenZeppelin removed — immutable account; (2) TokenCallbackHandler removed; (3) ADDITIVE session-key module (expiry, 24h native-spend cap, target+selector allowlists, approval-drain guard; **v4: per-key maker allowlist + per-token 24h outflow caps — the P0-3 fix — enforced in validateUserOp against fixed-order-shape calldata extraction**); (4) EIP-191 recovery inlined with EIP-2 s-bound |
-| `SkiaAccountFactory.sol` | `contracts/samples/SimpleAccountFactory.sol` | direct salted construction instead of ERC1967Proxy+UUPS (no upgrade path); CREATE2 derivation inlined; **v4: ctor pins the canonical relayer as the boot-default session maker** (default-relayer posture); otherwise the audited createAccount/getAddress pattern |
-| `SkiaPaymaster.sol` | `contracts/samples/VerifyingPaymaster.sol` + `core/BasePaymaster.sol` | flattened self-contained; ADDITIVE per-account sponsorship telemetry (postOp context = sender, `totalSponsoredWei`, `GasSponsored`); ADDITIVE on-chain sponsorship-policy hook (`ISponsorPolicy` consulted in validatePaymasterUserOp, soft-fail → EP AA34); stake/deposit management retained, admin = SkiaFactory |
+| `SkiaAccountFactory.sol` | `contracts/samples/SimpleAccountFactory.sol` | direct salted construction instead of ERC1967Proxy+UUPS (no upgrade path); CREATE2 derivation inlined; **v4: ctor pins the canonical relayer as the boot-default session maker** (default-relayer posture); otherwise the audited createAccount/getAddress pattern (**SPSEC F3: `createdAccount` registry — only this contract writes it, unfakeable provenance consumed by SkiaDefaultPolicy lane 3**) |
+| `SkiaPaymaster.sol` | `contracts/samples/VerifyingPaymaster.sol` + `core/BasePaymaster.sol` | flattened self-contained; ADDITIVE per-account sponsorship telemetry (postOp context = sender, `totalSponsoredWei`, `GasSponsored`); ADDITIVE on-chain sponsorship-policy hook (`ISponsorPolicy` consulted in validatePaymasterUserOp, soft-fail → EP AA34); stake/deposit management retained, admin = SkiaFactory (**SPSEC F2: `unlockStake()`/`withdrawStake(address payable)` onlyOwner passthroughs — the stake was previously unrecoverable**) |
 | `ISponsorPolicy.sol` | — (Skia-original interface) | the swappable on-chain sponsorship-policy seam (policy-driven, never hardcoded) |
-| `SkiaDefaultPolicy.sol` | — (Skia-original default policy) | "settlement-only" sponsorship: target == SwapERC20, ERC20 approvals granted TO SwapERC20, 0-value account self-management, deploy-only ops |
+| `SkiaDefaultPolicy.sol` | — (Skia-original default policy) | "settlement-only" sponsorship: target == SwapERC20, ERC20 approvals granted TO SwapERC20, deploy-only ops; **v2 ctor (settlement, accountFactory)** — 0-value account self-management narrowed (SPSEC F3, 2026-12-18 Delynith disclosure) to VERIFIED factory-created accounts (createdAccount registry) × the FIVE owner-lane session-policy selectors; settlement/approval lanes require value == 0; executeBatch arity guard replaces the OOB-panic fallback |
 
 ## EntryPoint
 
@@ -42,7 +42,7 @@ which also preserves the Step-2 cross-chain determinism story.
     universal proxy 0x4e59b44847b379578588920cA78FbF26c0B4956C
       └── SkiaFactory (salt "skia.factory.v1")
             ├── SkiaAccountFactory    salt "skia.accountfactory.v4"  ctor: (IEntryPoint, canonicalRelayer)   ← v4 (P0-3); v1/v2/v3 generations superseded
-            ├── SkiaDefaultPolicy     salt "skia.paymasterpolicy.v1" ctor: (SwapERC20)
+            ├── SkiaDefaultPolicy     salt "skia.paymasterpolicy.v1" ctor: (SwapERC20, SkiaAccountFactory)  ← v2 ctor (SPSEC F3); the v1 ctor generation is superseded by the Leg C generation proof
             └── SkiaPaymaster         salt "skia.paymaster.v2"       ctor: (IEntryPoint, verifyingSigner, policy)
 
 Smart-account addresses are then a pure function of
@@ -81,6 +81,42 @@ the paymaster address (deploy script reuses the artifact and rebinds when the
 (e.entryPoint, verifyingSigner) still match). Superseded artifact generations
 (accountfactory v1/v2, paymaster v1) remain on-chain, empty and non-canonical;
 the registry keeps them in history.
+
+## SPSEC (2026-12-18 private security disclosure — Delynith Security)
+
+Three findings, all confirmed against main and fixed BEFORE the first
+mainnet broadcast (battery: `contracts/test/SwapERC20SenderAuthorization.t.sol`
++ `contracts/test/SponsorshipGateHardening.t.sol`):
+
+- **F1 (critical, SwapERC20):** the sender-authorization check was keyed to
+  the signer (`authorizedSender[signer.wallet][msg.sender]`) while
+  `authorizeSender()` writes sender-keyed rows — dead lane + a
+  self-authorization drain against any sender's standing approval. Fixed:
+  `swap()` reads `authorizedSender[sender.wallet][msg.sender]` (spender-keyed,
+  upstream v4 shape). AIRSWAP V4 PROVENANCE NOTE: the vulnerable keying was
+  Skia's own rewrite slip, NOT an upstream trait — upstream v4 reads
+  `senderAuthorized[order.sender.wallet][msg.sender]` and the write is
+  `senderAuthorized[msg.sender][sender]`.
+- **F2 (high, SkiaPaymaster/IEntryPoint):** the trimmed IEntryPoint subset
+  omitted `unlockStake()`/`withdrawStake(address payable)` and the paymaster
+  had no passthrough — a staked paymaster could never exit. Fixed: both
+  interface declarations (byte-identical upstream v0.7 IStakeManager
+  signatures) + onlyOwner passthroughs; full lifecycle
+  addStake → unlockStake → withdrawStake now battery-tested.
+- **F3 (high, SkiaDefaultPolicy/SkiaAccountFactory):** sponsored
+  "self-management" was an unconditional pass for any 0-value self-call —
+  a sponsored self-approve could arm a drainer against tokens held by the
+  account, a fake account contract could pump free sponsored gas, settlement
+  lanes ignored attached value, and a mismatched non-empty values[] in
+  executeBatch panicked OOB instead of refusing. Fixed: lane 3 narrowed to
+  (verified factory-created account — new unfakeable `createdAccount`
+  registry) × (five owner-lane session-policy selectors); value == 0 on the
+  settlement and approval lanes; executeBatch arity guard. PAYABLE REMOVAL
+  (F3b): swap/swapAnySender non-payable — no ETH lane, nothing to strand.
+
+Operator response to the disclosing party: fixes landed + batteries green;
+a fixed-price independent full review quote ($600 USDC) was declined for
+now (open-source fixing + regression batteries recorded instead).
 
 ## Verification
 
