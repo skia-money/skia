@@ -64,6 +64,21 @@ contract SkiaAccountFactory {
     ///         least-privilege boot default, never a rule.
     address public immutable defaultMaker;
 
+    /// @notice SPSEC F3 (2026-12-18 Delynith disclosure): registry of accounts
+    ///         CREATED BY THIS FACTORY. The row is written only inside
+    ///         createAccount's deploy branch — reachable exclusively through
+    ///         the factory itself — so `createdAccount[a] == true` is
+    ///         unfakeable proof that `a` is a genuine, immutable SkiaAccount
+    ///         built from THIS factory's pinned bytecode. An attacker can
+    ///         neither deploy lookalike code at a factory-derived CREATE2
+    ///         address (the derivation pins this contract as the CREATE2
+    ///         sender) nor write this mapping (only this contract writes it).
+    ///         Consumer: SkiaDefaultPolicy gates sponsored account
+    ///         self-management on this registry + a session-policy selector
+    ///         allowlist, so sponsorship can never pay for arbitrary calls
+    ///         into a non-genuine (or lookalike) "account".
+    mapping(address => bool) public createdAccount;
+
     event AccountCreated(address indexed account, address indexed owner, uint256 indexed salt);
 
     constructor(IEntryPoint _entryPoint, address _defaultMaker) {
@@ -80,9 +95,17 @@ contract SkiaAccountFactory {
         address addr = getAddress(owner, salt);
         uint256 codeSize = addr.code.length;
         if (codeSize > 0) {
+            // Airtight-by-derivation: code at getAddress(owner, salt) can only
+            // have been created by THIS factory (the CREATE2 sender is pinned
+            // by the address derivation), so the registry row was written by
+            // the original deploy. Re-asserting it costs an idempotent SSTORE
+            // and keeps the invariant true by construction under any future
+            // refactor of the early-return path.
+            createdAccount[addr] = true;
             return SkiaAccount(payable(addr));
         }
         account = new SkiaAccount{salt: bytes32(salt)}(entryPoint, owner, defaultMaker);
+        createdAccount[address(account)] = true; // SPSEC F3 registry write
         emit AccountCreated(address(account), owner, salt);
     }
 
