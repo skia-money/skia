@@ -295,9 +295,12 @@ function contractSpecs(treasury: string, entryPoint: string, paymasterSigner: st
     // session maker; the account OWNER may retarget/clear it per account).
     { name: "SkiaAccountFactory", artifact: "SkiaAccountFactory", saltName: "SkiaAccountFactory" as SaltName, args: [entryPoint, relayer] },
     // On-chain sponsorship policy (policy-driven, swappable via admin lane):
-    // only settlement operations (target == SwapERC20 + its approvals) are
-    // sponsorable — drain-prevention backstop beneath the off-chain quota.
-    { name: "SkiaPaymasterPolicy", artifact: "SkiaDefaultPolicy", saltName: "SkiaPaymasterPolicy" as SaltName, args: [] }, // args resolved below (needs SwapERC20 address)
+    // only settlement operations (target == SwapERC20 + its approvals) and
+    // session-policy self-management (verified factory-created accounts,
+    // five owner-lane selectors) are sponsorable — drain-prevention backstop
+    // beneath the off-chain quota. SPSEC F3: the ctor also pins
+    // SkiaAccountFactory (lane-3 registry verification).
+    { name: "SkiaPaymasterPolicy", artifact: "SkiaDefaultPolicy", saltName: "SkiaPaymasterPolicy" as SaltName, args: [] }, // args resolved below (needs SwapERC20 + SkiaAccountFactory addresses)
     { name: "SkiaPaymaster", artifact: "SkiaPaymaster", saltName: "SkiaPaymaster" as SaltName, args: [entryPoint, paymasterSigner, "POLICY"] }, // "POLICY" resolved at deploy time
   ];
 }
@@ -806,7 +809,12 @@ async function computeDeploymentPlan(
     if (spec.name === "SkiaPaymasterPolicy") {
       const swap = computed.get("SwapERC20");
       if (!swap) throw new Error("SwapERC20 must be planned before SkiaPaymasterPolicy");
-      (spec as { args: unknown[] }).args = [swap];
+      // SPSEC F3: policy ctor = (settlement, accountFactory). SkiaAccountFactory
+      // is declared BEFORE SkiaPaymasterPolicy in contractSpecs, so its
+      // computed address is already in the map here.
+      const accountFactory = computed.get("SkiaAccountFactory");
+      if (!accountFactory) throw new Error("SkiaAccountFactory must be planned before SkiaPaymasterPolicy (SPSEC F3 ctor arg)");
+      (spec as { args: unknown[] }).args = [swap, accountFactory];
     }
     if (spec.name === "SkiaPaymaster") {
       const policy = computed.get("SkiaPaymasterPolicy");
@@ -1160,11 +1168,14 @@ async function main() {
   let paymasterPolicyRebind: { from: string; to: string } | null = null;
   for (const spec of specs) {
     // resolve dependent constructor args at run time: the policy pins
-    // SwapERC20; the paymaster pins (entryPoint, verifyingSigner, policy).
+    // (SwapERC20, SkiaAccountFactory) — SPSEC F3; the paymaster pins
+    // (entryPoint, verifyingSigner, policy).
     if (spec.name === "SkiaPaymasterPolicy") {
       const swap = contracts["SwapERC20"];
       if (!swap) throw new Error("SwapERC20 must deploy before SkiaPaymasterPolicy");
-      (spec as { args: unknown[] }).args = [swap.address];
+      const accountFactory = contracts["SkiaAccountFactory"];
+      if (!accountFactory) throw new Error("SkiaAccountFactory must deploy before SkiaPaymasterPolicy (SPSEC F3 ctor arg)");
+      (spec as { args: unknown[] }).args = [swap.address, accountFactory.address];
     }
     if (spec.name === "SkiaPaymaster") {
       const policy = contracts["SkiaPaymasterPolicy"];
@@ -1414,10 +1425,19 @@ async function main() {
   if (policySettlement.toLowerCase() !== contracts.SwapERC20.address.toLowerCase()) {
     throw new Error(`SkiaDefaultPolicy.settlement is ${policySettlement}, expected SwapERC20 ${contracts.SwapERC20.address}`);
   }
+  const policyAccountFactory = (await publicClient.readContract({
+    address: contracts.SkiaPaymasterPolicy.address as `0x${string}`,
+    // biome-ignore lint/suspicious/noExplicitAny: forge artifact ABI is untyped at load time
+    abi: (await loadArtifact("SkiaDefaultPolicy")).abi as any,
+    functionName: "accountFactory",
+  })) as string;
+  if (policyAccountFactory.toLowerCase() !== contracts.SkiaAccountFactory.address.toLowerCase()) {
+    throw new Error(`SkiaDefaultPolicy.accountFactory is ${policyAccountFactory}, expected SkiaAccountFactory ${contracts.SkiaAccountFactory.address}`);
+  }
   if (pmOwner.toLowerCase() !== factory.address.toLowerCase()) {
     throw new Error(`SkiaPaymaster.owner is ${pmOwner}, expected SkiaFactory ${factory.address}`);
   }
-  console.log(`[sanity] SkiaAccountFactory.entryPoint == canonical EP ✓   SkiaAccountFactory.defaultMaker == canonical relayer ✓   SkiaPaymaster bound + signer/policy/owner ✓   policy.settlement == SwapERC20 ✓`);
+  console.log(`[sanity] SkiaAccountFactory.entryPoint == canonical EP ✓   SkiaAccountFactory.defaultMaker == canonical relayer ✓   SkiaPaymaster bound + signer/policy/owner ✓   policy.settlement == SwapERC20 ✓   policy.accountFactory == SkiaAccountFactory ✓`);
 
   // Registry v2 (deterministic block + history preservation).
   const history: unknown[] = Array.isArray((previous as { history?: unknown[] })?.history)
@@ -1440,7 +1460,7 @@ async function main() {
       contracts: Object.fromEntries(
         commonKeys
           .filter((k) => prevAddresses[k].toLowerCase() !== newAddresses[k].toLowerCase())
-          .map((k, , ) => [k, { address: prevAddresses[k], txHash: prevContracts[k]?.txHash ?? null }])
+          .map((k) => [k, { address: prevAddresses[k], txHash: prevContracts[k]?.txHash ?? null }])
       ),
       releaseNotes: "docs/release-notes-v0.1.0.md",
     });
