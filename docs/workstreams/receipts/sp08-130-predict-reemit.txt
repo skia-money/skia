@@ -1,0 +1,53 @@
+[sp01] SP-01 CREATE2 SIMULATION — offline (no RPC, no keys, no chain state)
+[sp01] topology: deployer 0x0227BC2D…2fBED4 · treasury 0xFa8f5669…E132C4 · relayer 0xaab81ec8…a87174 · paymasterSigner 0x0e8E1011…4a6DA2 · sponsor 0x954c2de1…E34A5F
+[sp01] known-answer source: deployments/known-answers/unichain-sepolia-v4.json
+
+── Leg A — universal proxy proof
+[legA] signer 0x3fAB184622Dc19b6109349B94811493BF2a45362 recovered from fixed (v,r,s) ✓
+[legA] CREATE(signer, nonce 0) = 0x4e59b44847b379578588920cA78FbF26c0B4956C ✓
+[legA] proxy runtime keccak 0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989
+
+── Leg B — known-answer test (current artifacts + recorded args must re-derive recorded results)
+[legB] source: unichain-sepolia-v4 baseline (chainId 1301)
+[legA] proxy runtime hash == unichain-sepolia registry pin ✓
+[legB] SkiaFactory          initCodeHash ✓  address ✓  (recomputed 0x88672995…e0Db42 vs recorded 0x88672995…e0Db42)
+
+[legB] SwapERC20 — recorded pin is the pre-SPSEC generation; artifact moved (F1 sender-keyed authorization + F3b non-payable entry points)
+[legC] recorded args encode cleanly under the current ABI ✓ (no shape drift)
+[legC] current pin differs from the recorded pre-SPSEC pin ✓ (generation moved; a stale pre-fix build would fail here)
+[legB] MockUSDC             initCodeHash ✓  address ✓  (recomputed 0x23251ccD…1e083B vs recorded 0x23251ccD…1e083B)
+[legB] MockDAI              initCodeHash ✓  address ✓  (recomputed 0x5D5Fe290…3f851a vs recorded 0x5D5Fe290…3f851a)
+
+[legB] SkiaAccountFactory — recorded pin is the v3 generation; artifact moved to v4 (P0-3 defaultMaker)
+[legC] v3 arg-list REJECTED by current ABI ✓ (artifact is v4-generation, not a stale build)
+[legC] v4 ctor (entryPoint, defaultMaker) encodes cleanly ✓; pin differs from v3 ✓
+[legC] no on-chain v4 pin exists fleet-wide — the 130 broadcast is the FIRST v4 deployment
+
+[legB] SkiaPaymasterPolicy — recorded pin is the v1 generation; artifact moved to v2 (SPSEC F3 accountFactory pin)
+[legC] v1 arg-list REJECTED by current ABI ✓ (artifact is v2-generation, not a stale build)
+[legC] v2 ctor (settlement, accountFactory) encodes cleanly ✓; pin differs from v1 ✓
+[legC] no on-chain v2 pin exists fleet-wide — the 130 broadcast is the FIRST v2 deployment
+
+[legB] SkiaPaymaster — recorded pin is the pre-SPSEC generation; artifact moved (F2 stake-exit interface extension + paymaster passthroughs)
+[legC] recorded args encode cleanly under the current ABI ✓ (no shape drift)
+[legC] current pin differs from the recorded pre-SPSEC pin ✓ (generation moved; a stale pre-fix build would fail here)
+
+[legB] GATE: 3/3 known-answer matches + Leg C generation proofs (factory v3→v4 · policy v1→v2 · SwapERC20 + SkiaPaymaster pre-SPSEC→SPSEC) ✓
+
+── Leg D — Unichain mainnet (130) prediction from the NEW topology
+[predict] SkiaFactory          0x632ebdA5127247ee1d0889250Fc085A082dCEF0C  (owner = deployer 0x0227BC2D…2fBED4)
+[predict] SwapERC20            0x19386941106310eBb2A2860F540021Bb1bcdFb49  (feeWallet = treasury 0xFa8f5669…E132C4)
+[predict] SkiaAccountFactory   0x37F9B48C4C137a7D9203a5e6Aeb2b289C7669164  (entryPoint + defaultMaker = relayer 0xaab81ec8…a87174)
+[predict] SkiaPaymasterPolicy  0x62189b55AB10E202f48dDe73E4e08d1Ba80C7724  (settlement = SwapERC20 0x19386941…cdFb49, accountFactory = 0x37F9B48C…669164)
+[predict] SkiaPaymaster        0x428c56E0833c5F9036E16e8bF5c477C481EAeB70  (verifyingSigner 0x0e8E1011…4a6DA2, policy 0x62189b55…0C7724)
+
+[sp01] SP-01 SIMULATION COMPLETE — verification gate passed (Leg A ✓ · Leg B 3/3 ✓ · Leg C ✓✓)
+[sp01] predicted address set (chain 130):
+[sp01]   universal proxy      0x4e59b44847b379578588920cA78FbF26c0B4956C  (canonical, chain-invariant)
+[sp01]   SkiaFactory          0x632ebdA5127247ee1d0889250Fc085A082dCEF0C
+[sp01]   SwapERC20            0x19386941106310eBb2A2860F540021Bb1bcdFb49
+[sp01]   SkiaAccountFactory   0x37F9B48C4C137a7D9203a5e6Aeb2b289C7669164  (FIRST v4-generation deployment)
+[sp01]   SkiaPaymasterPolicy  0x62189b55AB10E202f48dDe73E4e08d1Ba80C7724
+[sp01]   SkiaPaymaster        0x428c56E0833c5F9036E16e8bF5c477C481EAeB70
+[sp01]   EntryPoint v0.7      0x0000000071727De22E5E9d8BAf0edAc6f37da032  (canonical singleton, not ours)
+[sp01] wrote deployments/unichain-mainnet.predicted.json — status "predicted — NOT deployed"
