@@ -46,6 +46,16 @@ import {_packValidationData, SIG_VALIDATION_FAILED, SIG_VALIDATION_SUCCESS} from
  *      UNCONDITIONALLY (no policy grade reachable from the shipped artifacts
  *      grants them); settlement allowances are OWNER-side standing grants,
  *      and session keys settle within them and within the per-token caps.
+ *      v4 E3 extension (F4 wave, 2026-12-25 Morpho governance red-team): the
+ *      refusal extends to the settlement contract's AUTHORITY-ROW selectors
+ *      — authorizeSender()/authorizeSigner() (+ the upstream v4
+ *      single-argument grant variants and revokeSender()/revokeSigner()) —
+ *      refused UNCONDITIONALLY on the session lane. authorizeSigner(attacker,
+ *      true) executes with msg.sender == this account and mints a STANDING
+ *      signing authorization over it — exactly the approval class E3
+ *      removed — and the revoke variants would let a compromised key disrupt
+ *      owner-configured delegation. Authority rows are OWNER-managed
+ *      standing state (§5-D battery).
  *   4. EIP-191 recovery is inlined (no OpenZeppelin ECDSA) with the EIP-2
  *      malleability s-bound, matching SwapERC20's verifier discipline.
  *
@@ -282,6 +292,16 @@ contract SkiaAccount is IAccount {
     /*     a separate reviewed contract-generation change, constrained      */
     /*     on-chain and required to be an explicit (target, selector)       */
     /*     PAIRED table — never a bare target allowlist.                    */
+    /*   - v4 E3 extension (F4 wave): settlement AUTHORITY ROWS are owner-  */
+    /*     managed standing state. The session lane refuses the SwapERC20   */
+    /*     authority selectors unconditionally — authorizeSender()/         */
+    /*     authorizeSigner() mint standing pull/signing authorization the   */
+    /*     per-swap bounds never constrain (a granted delegate signs ANY    */
+    /*     order as this account, outside the maker allowlist and the       */
+    /*     per-token caps), and the revoke variants would let a compromised */
+    /*     key disrupt the owner's delegation lanes. Same doctrine as the   */
+    /*     approval refusal: no grade reachable from the shipped artifacts  */
+    /*     touches authority rows (§5-D battery).                           */
     /*   - v4 (P0-3): TWO on-chain bounds close the "unknown maker" blind   */
     /*     spot (spec v0.3.1 R4-3 CAUTION: with a session key holding the   */
     /*     pen, a shape-only allowlist lets a raw userops batch fill ANY    */
@@ -331,6 +351,25 @@ contract SkiaAccount is IAccount {
         bytes4(keccak256("increaseAllowance(address,uint256)"));
     bytes4 private constant SELECTOR_SET_APPROVAL_FOR_ALL =
         bytes4(keccak256("setApprovalForAll(address,bool)"));
+
+    /// @dev v4 E3 extension (F4 wave): the settlement contract's authority-
+    ///      row selectors — refused UNCONDITIONALLY on the session lane (see
+    ///      _sessionCallAllowed). Includes the upstream v4 single-argument
+    ///      grant variants and the revoke pair so the deny holds for any
+    ///      settlement generation that re-syncs to the upstream surface
+    ///      (selector denylist, not a per-deployment table).
+    bytes4 private constant SEL_AUTHORIZE_SENDER =
+        bytes4(keccak256("authorizeSender(address,bool)"));
+    bytes4 private constant SEL_AUTHORIZE_SIGNER =
+        bytes4(keccak256("authorizeSigner(address,bool)"));
+    bytes4 private constant SEL_AUTHORIZE_SENDER_ADDR =
+        bytes4(keccak256("authorizeSender(address)"));
+    bytes4 private constant SEL_AUTHORIZE_SIGNER_ADDR =
+        bytes4(keccak256("authorizeSigner(address)"));
+    bytes4 private constant SEL_REVOKE_SENDER =
+        bytes4(keccak256("revokeSender(address)"));
+    bytes4 private constant SEL_REVOKE_SIGNER =
+        bytes4(keccak256("revokeSigner(address)"));
 
     /// @dev v4 (P0-3): the two AirSwap settlement entry points. Both share the
     ///      identical parameter shape — (nonce, expiry, protocolFee, Signer,
@@ -630,7 +669,8 @@ contract SkiaAccount is IAccount {
      *      order's sender outflow (sender.token / sender.amount — what the
      *      account GIVES) must fit the per-token budget. Non-swap-shaped
      *      calls pass through untouched (their risk is bounded by the
-     *      target+selector allowlist and the E3 approval refusal).
+     *      target+selector allowlist and the E3 approval + settlement-
+     *      authority refusals).
      *      Note: a swap() call with sender.wallet != this account cannot move
      *      THIS account's tokens (transferFrom pulls from the bound sender);
      *      the budget is still charged — conservative by design.
@@ -757,7 +797,8 @@ contract SkiaAccount is IAccount {
      * @dev Per-call policy check: target allowlisted AND selector allowlisted
      *      (E2: each row consulted ONLY at its group's current generation),
      *      and — v4 E3 (§3) — approval authority is REFUSED UNCONDITIONALLY
-     *      on the session lane.
+     *      on the session lane; settlement AUTHORITY-ROW selectors likewise
+     *      (v4 E3 extension, F4 wave — see below).
      */
     function _sessionCallAllowed(
         address key,
@@ -797,6 +838,31 @@ contract SkiaAccount is IAccount {
             // PAIRED allowlist table — never a bare target allowlist — with
             // the standing allowance governed by the same per-token cap that
             // governs swaps.
+            return false;
+        }
+        // v4 E3 extension (F4 wave, 2026-12-25 Morpho governance red-team):
+        // the settlement contract's AUTHORITY-ROW selectors are refused
+        // UNCONDITIONALLY — allowlist grants above are deliberately
+        // irrelevant. authorizeSigner(attacker, true) executes with
+        // msg.sender == this account, so it writes
+        // authorizedSigner[account][attacker]: a STANDING signing
+        // authorization over the account. A delegate so granted signs ANY
+        // order as this account — outside the maker allowlist (WHO) and the
+        // per-token caps (HOW MUCH) — and the grant is invisible to
+        // _enforceOrderConstraints (it is not swap-shaped calldata).
+        // authorizeSender(attacker, true) likewise mints a standing pull
+        // right over the account's settlement allowance; the revoke variants
+        // would let a compromised key disrupt the OWNER-configured
+        // delegation lanes. Authority rows are owner-managed standing state
+        // (§5-D battery).
+        if (
+            selector == SEL_AUTHORIZE_SENDER ||
+            selector == SEL_AUTHORIZE_SIGNER ||
+            selector == SEL_AUTHORIZE_SENDER_ADDR ||
+            selector == SEL_AUTHORIZE_SIGNER_ADDR ||
+            selector == SEL_REVOKE_SENDER ||
+            selector == SEL_REVOKE_SIGNER
+        ) {
             return false;
         }
         return true;
