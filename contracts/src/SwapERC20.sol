@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+/// @dev Selector + encodeCall anchor only — settlement never makes typed
+///      calls against this interface (F4: transfers ride the low-level
+///      _callBool wrapper), so USDT-class tokens that return no data settle
+///      fine.
 interface IERC20 {
     function transferFrom(address from, address to, uint256 amount) external returns (bool);
 }
@@ -82,6 +86,35 @@ interface IERC20 {
  *     was permanently stranded. Both entry points are now non-payable
  *     (settlement is ERC-20-only, and the sponsorship policy additionally
  *     rejects value-carrying settlement ops).
+ *
+ * F4 (2026-12-25 Morpho governance pre-rollout review — R1 token hardening):
+ *   _settle()'s three transferFrom sites used a STRICT typed interface —
+ *   `IERC20.transferFrom(...) returns (bool)` under require — which reverts
+ *   at ABI decode on tokens that return ZERO returndata on success
+ *   (USDT-class). The deleted "testnet token set is known-standard
+ *   MockERC20s" comment admitted the assumption; the launch venue set is
+ *   wider than the testnet mocks, so the assumption had to go BEFORE the
+ *   first mainnet broadcast (folding the fix into the pre-broadcast wave
+ *   absorbs the initCodeHash change into the same generation cascade,
+ *   instead of moving settlement addresses after the venue is live). All
+ *   three sites now route through a self-contained `_callBool` wrapper
+ *   (upstream v4's SafeTransferLib posture — no OpenZeppelin):
+ *     success AND code present AND (returndata empty OR decodes to true).
+ *   Behavior matrix:
+ *     - bool-returning tokens (standard ERC20 / MockERC20): IDENTICAL
+ *       outcomes and revert strings;
+ *     - zero-return tokens (USDT-class): previously UNSETTLEABLE (typed
+ *       decode revert) — now settle;
+ *     - false-returning tokens: still fail closed, uniform per-site reason
+ *       (SIGNER/FEE/SENDER_TRANSFER_FAILED);
+ *     - reverting tokens: fail closed, own reason masked (Solmate/OZ
+ *       posture);
+ *     - codeless token addresses: still fail closed (the code guard keeps
+ *       the pre-fix typed-call posture — without it, empty returndata from
+ *       a dead address would read as success);
+ *     - a failed fill reverts ATOMICALLY — the nonce burn rolls back (E1
+ *       §1: a reverted fill never consumes the nonce).
+ *   Battery: contracts/test/SwapERC20TokenCompatibility.t.sol.
  *
  * Testnet implementation notes: deliberately self-contained (no OpenZeppelin);
  * dynamic domain separator (always follows block.chainid); simplified
@@ -419,19 +452,25 @@ contract SwapERC20 {
         );
 
         // --- Transfers: signer gives signer.token (+ fee on top), taker gives sender.token ---
-        // Return values checked (testnet token set is known-standard MockERC20s).
-        require(
-            IERC20(signer.token).transferFrom(signer.wallet, takerWallet, signer.amount),
+        // F4: SafeERC20-style wrapper (see header) — zero-return tokens pass,
+        // explicit `false` or a reverted call fails with the uniform per-site
+        // reason. A failed fill reverts the whole settlement: the nonce burn
+        // above rolls back with it (E1 §1 — a reverted fill never consumes).
+        _callBool(
+            signer.token,
+            abi.encodeCall(IERC20.transferFrom, (signer.wallet, takerWallet, signer.amount)),
             "SIGNER_TRANSFER_FAILED"
         );
         if (feeAmount > 0) {
-            require(
-                IERC20(signer.token).transferFrom(signer.wallet, feeWallet, feeAmount),
+            _callBool(
+                signer.token,
+                abi.encodeCall(IERC20.transferFrom, (signer.wallet, feeWallet, feeAmount)),
                 "FEE_TRANSFER_FAILED"
             );
         }
-        require(
-            IERC20(sender.token).transferFrom(takerWallet, signer.wallet, sender.amount),
+        _callBool(
+            sender.token,
+            abi.encodeCall(IERC20.transferFrom, (takerWallet, signer.wallet, sender.amount)),
             "SENDER_TRANSFER_FAILED"
         );
     }
@@ -519,6 +558,34 @@ contract SwapERC20 {
     /* ------------------------------------------------------------------ */
     /* Internal helpers                                                    */
     /* ------------------------------------------------------------------ */
+
+    /**
+     * @dev F4 (Morpho R1, 2026-12-25): SafeERC20-style low-level token call,
+     *      self-contained (the upstream v4 SafeTransferLib posture — no
+     *      OpenZeppelin). Success requires the call to succeed AND the token
+     *      to have code AND the returndata, when present, to decode to `true`:
+     *        - zero returndata (USDT-class)   → passes;
+     *        - explicit `true`                → passes;
+     *        - explicit `false`               → fails (`reason`);
+     *        - reverted call                  → fails (`reason` — the token's
+     *          own revert reason is masked, the Solmate/OZ posture);
+     *        - malformed returndata           → abi.decode reverts (fail
+     *          closed);
+     *        - codeless target                → fails (`reason` — keeps the
+     *          PRE-FIX typed-call posture, where a codeless address failed at
+     *          ABI decode; without the guard, empty returndata from a dead
+     *          address would read as success).
+     *      Generic over calldata, so any future call site (e.g. an approve
+     *      toward USDT-class tokens, whose approve() also returns nothing)
+     *      inherits the same compatibility.
+     */
+    function _callBool(address token, bytes memory data, string memory reason) internal {
+        (bool success, bytes memory returndata) = token.call(data);
+        require(
+            success && token.code.length > 0 && (returndata.length == 0 || abi.decode(returndata, (bool))),
+            reason
+        );
+    }
 
     function _setNonceUsed(address maker, uint256 nonce) internal {
         nonceBitmap[maker][nonce >> 8] |= 1 << (nonce & 0xff);
