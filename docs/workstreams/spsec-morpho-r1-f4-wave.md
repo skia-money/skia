@@ -1,0 +1,124 @@
+# SPSEC/Morpho F4 wave — settlement token hardening + authority-row refusal (2026-12-25)
+
+Status: IMPLEMENTED (branch `spsec/morpho-r1-token-hardening`, base main @
+b5fcc587 — contract sources unchanged since d9d72b5, SwapERC20 blob
+05d0ab0) — pre-broadcast hardening; NOT yet redeployed. Provenance: Morpho
+governance pre-rollout review of post-SPSEC main + red-team round. Triage
+recorded here; both fixes fold into ONE generation cascade so the
+broadcast regenerates once, not twice.
+
+## Review round
+
+| # | Finding | Verdict | Severity | Disposition |
+|---|---|---|---|---|
+| R1 | typed `IERC20.transferFrom` declares `returns (bool)`; zero-return tokens (USDT-class) revert at ABI decode on a SUCCESSFUL transfer | TRUE — atomic revert (nonce rolls back, no partial fill, no fund loss): liveness only | HIGH liveness / 0 funds at risk | F4 `_callBool` wrapper (this wave) |
+| R2 | signatures are `ecrecover`-only (EOA makers; no EIP-1271) | TRUE — by design for the launch venue: maker = relayer EOA, taker = SkiaAccount (no signature); contract signers ride `authorizedSigner` delegation | accepted posture | EIP-1271 next generation (F5 roadmap, post-broadcast) |
+| E3-ext (red-team) | lane-1 sponsors ANY SwapERC20 calldata incl. `authorizeSigner`/`authorizeSender`; a session key that flips an `authorizedSigner` row mints STANDING signing authority over the account — the exact class E3 removed for approvals | TRUE | HIGH (privilege-escalation class) | E3 extension: account-level unconditional refusal (this wave) |
+
+Upstream cross-check (verified against `airswap/airswap-protocols`
+`source/swap-erc20/contracts/SwapERC20.sol`): upstream v4 already uses
+`SafeTransferLib` (Solmate) for transfers and `isValidSignatureNow`
+(EIP-1271) for signatures — the two Morpho findings are both gaps our
+rewrite introduced relative to the audited upstream posture, which is why
+R1 adopts the SafeTransferLib semantics exactly and R2 is queued as F5.
+
+## What lands
+
+### 1. F4 — settlement token hardening (contracts/src/SwapERC20.sol)
+
+`_settle()`'s three `transferFrom` sites move from the strict typed
+interface (reverts at ABI decode on zero-returndata tokens on SUCCESSFUL
+transfers) to a self-contained `_callBool` wrapper (upstream v4's
+SafeTransferLib posture, no OpenZeppelin):
+
+    success AND code present AND (returndata empty OR decodes to true)
+
+Behavior matrix:
+
+| token class | pre-fix | post-fix |
+|---|---|---|
+| bool-returning (standard ERC20 / MockERC20) | settles | IDENTICAL outcomes + revert strings |
+| zero-return (USDT-class) | UNSETTLEABLE (typed decode revert) | settles |
+| explicit `false`, no revert | fails (`*_TRANSFER_FAILED`) | fails, same reason, nonce survives |
+| reverts with own reason | reason bubbles | fails, uniform reason (masked — Solmate/OZ posture) |
+| codeless address (misconfigured venue) | fails at decode | fails via code guard (parity kept) |
+
+Every failed fill is ATOMIC: the nonce burn rolls back (E1 §1 — a reverted
+fill never consumes). The wrapper is generic over calldata, so future
+`approve`-toward-USDT-class call sites inherit the same compatibility.
+
+### 2. E3 extension — authority rows are owner-managed (contracts/src/account/SkiaAccount.sol)
+
+`_sessionCallAllowed` now refuses the settlement contract's AUTHORITY-ROW
+selectors UNCONDITIONALLY on the session lane — the refusal beats any
+allowlist (deliberate misconfiguration included). Selector denylist
+(compile-time keccak; upstream v4 surface included so the deny holds for
+any settlement generation that re-syncs to it):
+
+| selector | value | surface |
+|---|---|---|
+| `authorizeSender(address,bool)` | `0xca4e7337` | shipped settlement |
+| `authorizeSigner(address,bool)` | `0x8824aefe` | shipped settlement |
+| `authorizeSender(address)` | `0x53755b8f` | upstream v4 shape |
+| `authorizeSigner(address)` | `0xbfe51c10` | upstream v4 shape |
+| `revokeSender(address)` | `0xab204282` | upstream v4 shape |
+| `revokeSigner(address)` | `0xc34b44a0` | upstream v4 shape |
+
+Rationale: `authorizeSigner(attacker, true)` executes with
+`msg.sender == this account`, so it writes
+`authorizedSigner[account][attacker]` — a STANDING signing authorization
+over the account. A delegate so granted signs ANY order as this account,
+outside the maker allowlist (WHO) and the per-token caps (HOW MUCH), and
+the grant is invisible to `_enforceOrderConstraints` (not swap-shaped
+calldata). The revoke variants would let a compromised key disrupt the
+owner-configured delegation lanes. Authority rows are OWNER-managed
+standing state; the session lane can neither grant nor revoke them.
+
+### 3. Policy triage (deliberately NOT changed)
+
+`SkiaDefaultPolicy` lane-1 still sponsors settlement-targeted calldata
+including authority selectors. The policy cannot distinguish owner-signed
+from session-key-signed ops; the account boundary is the authority
+boundary (session ops are refused there), and owner-signed admin ops (the
+documented SkiaAccount-as-maker delegation path) remain sponsorable. The
+account-level refusal carries the entire security delta; a policy-side
+narrowing would only break owner-sponsored admin ops with zero security
+gain.
+
+## Batteries
+
+- `contracts/test/SwapERC20TokenCompatibility.t.sol` — F4 rows 1–4
+  (zero-return settle end-to-end incl. fee leg; false-return fail-closed;
+  reverting token uniform reason; codeless guard parity).
+- `contracts/test/SkiaAccountSettlementAuthorityRefusal.t.sol` — §5-D rows
+  D1–D4 (signer family refused under an allow-everything policy; sender
+  family ditto; owner grant lands; settlement lane unaffected).
+
+## Generation cascade (Leg C) — refresh checklist
+
+F4 changes SwapERC20 initCode; the E3 extension changes SkiaAccount
+initCode (and therefore SkiaAccountFactory initCode, which embeds the
+account creationCode). Salt preimages are UNCHANGED (same topology args:
+`skia.factory.v1`, `skia.swaperc20.v4.v1`, `skia.accountfactory.v4`,
+`skia.paymasterpolicy.v1`, `skia.paymaster.v2`) — every initCodeHash moves,
+every predicted address moves. Per
+`docs/workstreams/sp08-e1-e4-regeneration-runbook.md` (E4 sequence):
+
+1. `cd contracts && forge build` (solc 0.8.28 / optimizer 200 / paris).
+2. Full battery floor: §5-A/B/C + F4 + §5-D — zero failures.
+3. `bun scripts/predict-create2.ts` → re-emit
+   `deployments/unichain-mainnet.predicted.json` (NEVER hand-edit); commit
+   with battery output.
+4. 1301 redeploy (fresh generation proof) + SP-01 simulation re-run.
+5. SP-07 mainnet parity evidence re-emitted (anchor + sha256 under
+   `tool-results/sp07-mainnet-parity/`).
+6. SP-07 pre-broadcast preflight consumes the NEW set automatically
+   (manifest re-emission = the wiring; any mismatch = zero deployment
+   transactions).
+7. Wave record + release-notes entry appended at merge.
+
+## Broadcast hold (unchanged)
+
+Step 4 relayer funding — 130 native USDC to `0xaab8…7174` — remains the
+ONLY blocker (operator-side). F4 merges BEFORE the redeploy so the cascade
+regenerates once.
