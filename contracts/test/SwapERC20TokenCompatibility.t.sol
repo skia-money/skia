@@ -20,6 +20,78 @@ interface Vm {
     function toString(uint256 value) external returns (string memory);
 }
 
+/// USDT-class token: successful transferFrom moves balances but returns ZERO
+/// returndata (a function without a `returns` clause compiles to an empty
+/// returndata). This is the class the PRE-FIX strict typed interface could
+/// never settle against (ABI decode revert on a successful transfer).
+contract MockZeroReturnToken {
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    function mint(uint256 amount) external {
+        balanceOf[msg.sender] += amount;
+    }
+
+    function approve(address spender, uint256 amount) external returns (bool) {
+        allowance[msg.sender][spender] = amount;
+        return true;
+    }
+
+    /// No `returns` clause — zero returndata on success (USDT-class wire).
+    function transferFrom(address from, address to, uint256 amount) external {
+        uint256 allowed = allowance[from][msg.sender];
+        require(allowed >= amount, "INSUFFICIENT_ALLOWANCE");
+        if (allowed != type(uint256).max) {
+            allowance[from][msg.sender] = allowed - amount;
+        }
+        balanceOf[from] -= amount;
+        balanceOf[to] += amount;
+    }
+}
+
+/// Pathological token: transferFrom returns an explicit FALSE without
+/// reverting and moves nothing — the class the wrapper must still fail
+/// closed on (a naive success-only wrapper would accept the silent no-op and
+/// burn the nonce on an order that moved nothing).
+contract MockFalseReturnToken {
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    function mint(uint256 amount) external {
+        balanceOf[msg.sender] += amount;
+    }
+
+    function approve(address spender, uint256 amount) external returns (bool) {
+        allowance[msg.sender][spender] = amount;
+        return true; // only transferFrom lies
+    }
+
+    function transferFrom(address, address, uint256) external returns (bool) {
+        return false; // silent failure — never reverts, never moves
+    }
+}
+
+/// Reverting token: transferFrom reverts with its own reason — proves the
+/// wrapper masks it with the uniform per-site settlement reason (the
+/// Solmate SafeTransferLib / OZ SafeERC20 posture).
+contract MockRevertingToken {
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    function mint(uint256 amount) external {
+        balanceOf[msg.sender] += amount;
+    }
+
+    function approve(address spender, uint256 amount) external returns (bool) {
+        allowance[msg.sender][spender] = amount;
+        return true;
+    }
+
+    function transferFrom(address, address, uint256) external pure {
+        revert("TOKEN_SAYS_NO");
+    }
+}
+
 /// F4 battery (2026-12-25 Morpho governance pre-rollout review — R1 token
 /// hardening): the SafeERC20-style _callBool wrapper in _settle(). The
 /// PRE-FIX strict typed interface (`IERC20.transferFrom(...) returns (bool)`
@@ -70,10 +142,190 @@ contract SwapERC20TokenCompatibilityTest {
     uint256 internal constant B_AMOUNT = 100e18;
     uint256 internal constant FEE_BPS = 100; // 1% — exercises the FEE call site
 
-    /// USDT-class token: successful transferFrom moves balances but returns
-    /// ZERO returndata (a function without a `returns` clause compiles to an
-    /// empty returndata). This is the class the PRE-FIX strict typed
-    /// interface could never settle against (ABI decode revert on a
-    /// successful transfer).
-    contract-level mocks live below;
+    function setUp() public {
+        swap = new SwapERC20(address(this)); // feeWallet = this battery (fee receipts observable)
+        zeroReturn = new MockZeroReturnToken();
+        falseReturn = new MockFalseReturnToken();
+        reverting = new MockRevertingToken();
+        tokenB = new MockERC20("Token B", "B", 18);
+        maker = vm.addr(MAKER_PK);
+        taker = vm.addr(TAKER_PK);
+        vm.prank(maker);
+        zeroReturn.mint(AMOUNT * 10); // headroom for the signer amount + fee
+        vm.prank(maker);
+        falseReturn.mint(AMOUNT);
+        vm.prank(maker);
+        reverting.mint(AMOUNT);
+        vm.prank(taker);
+        tokenB.faucet();
+        // Standing approvals to the settlement contract (the exercised
+        // surface): the maker approves every signer token, the taker the
+        // sender token.
+        vm.prank(maker);
+        zeroReturn.approve(address(swap), type(uint256).max);
+        vm.prank(maker);
+        falseReturn.approve(address(swap), type(uint256).max);
+        vm.prank(maker);
+        reverting.approve(address(swap), type(uint256).max);
+        vm.prank(taker);
+        tokenB.approve(address(swap), type(uint256).max);
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Helpers                                                             */
+    /* ------------------------------------------------------------------ */
+
+    /// Permissionless order (sender.wallet = 0) — settled via swapAnySender
+    /// from the taker, mirroring the desk-run shape.
+    function _permissionlessOrder(
+        uint256 nonce,
+        address signerToken,
+        uint256 signerAmount,
+        uint256 protocolFee,
+        address senderToken,
+        uint256 senderAmount
+    ) internal view returns (SwapERC20.Order memory o) {
+        o = SwapERC20.Order({
+            nonce: nonce,
+            expiry: block.timestamp + 1_000,
+            protocolFee: protocolFee,
+            signer: SwapERC20.Signer({wallet: maker, token: signerToken, amount: signerAmount}),
+            sender: SwapERC20.Sender({wallet: address(0), token: senderToken, amount: senderAmount}),
+            affiliate: SwapERC20.Affiliate({wallet: address(0), token: address(0), amount: 0})
+        });
+    }
+
+    /// Sign `o` with the maker key and return the wire bytes. MUST be called
+    /// BEFORE arming vm.prank/vm.expectRevert (hashOrder is a real staticcall
+    /// — see the harness call-ordering contract in the file header).
+    function _sign(SwapERC20.Order memory o) internal returns (bytes memory sig) {
+        bytes32 digest = swap.hashOrder(o);
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(MAKER_PK, digest);
+        sig = abi.encodePacked(r, s, v); // r || s || v (AirSwap wire convention)
+    }
+
+    /// The exact revert data of `require(false, r)` — matched by
+    /// expectRevert(bytes) full-data comparison across forge versions.
+    function _revertString(string memory r) internal pure returns (bytes memory) {
+        return abi.encodeWithSignature("Error(string)", r);
+    }
+
+    function _assertTrue(bool cond, string memory why) internal pure {
+        if (!cond) revert(string(abi.encodePacked("ASSERT FAILED: ", why)));
+    }
+
+    function _assertEq(uint256 got, uint256 want, string memory why) internal {
+        if (got != want) {
+            revert(
+                string(
+                    abi.encodePacked(
+                        "ASSERT FAILED: ",
+                        why,
+                        " (got ",
+                        vm.toString(got),
+                        ", want ",
+                        vm.toString(want),
+                        ")"
+                    )
+                )
+            );
+        }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* F4 rows                                                             */
+    /* ------------------------------------------------------------------ */
+
+    /// Row 1 — zero-return (USDT-class) tokens settle END-TO-END: the signer
+    /// leg AND the fee leg ride the zero-return token (1% protocolFee), the
+    /// sender leg rides a standard bool-returning token — all three _settle()
+    /// call sites exercised in one row. PRE-FIX this order was UNSETTLEABLE:
+    /// the first typed transferFrom reverted at ABI decode on the empty
+    /// returndata of a SUCCESSFUL transfer.
+    /// [POSITIVE CONTROL] the F4 happy path.
+    function test_row1_zeroReturnTokensSettleEndToEnd() public {
+        uint256 feeAmount = (AMOUNT * FEE_BPS) / 10_000; // 1% of AMOUNT
+        SwapERC20.Order memory o = _permissionlessOrder(
+            41, address(zeroReturn), AMOUNT, FEE_BPS, address(tokenB), B_AMOUNT
+        );
+        bytes memory sig = _sign(o); // precompute BEFORE arming
+
+        uint256 makerZRBefore = zeroReturn.balanceOf(maker);
+        uint256 takerBBefore = tokenB.balanceOf(taker);
+        uint256 makerBBefore = tokenB.balanceOf(maker);
+
+        vm.prank(taker);
+        swap.swapAnySender(o.nonce, o.expiry, o.protocolFee, o.signer, o.sender, o.affiliate, sig);
+
+        // SIGNER site (zero-return): the taker received the full signer amount.
+        _assertEq(zeroReturn.balanceOf(taker), AMOUNT, "row1: taker received signer.token in full (zero-return leg)");
+        // FEE site (zero-return): feeWallet received exactly feeAmount on top.
+        _assertEq(zeroReturn.balanceOf(address(this)), feeAmount, "row1: feeWallet received the 1% fee (zero-return leg)");
+        // SENDER site (bool-return): the taker leg moved exactly.
+        _assertEq(tokenB.balanceOf(maker), makerBBefore + B_AMOUNT, "row1: maker received sender.token");
+        _assertEq(tokenB.balanceOf(taker), takerBBefore - B_AMOUNT, "row1: taker paid sender.token");
+        _assertEq(zeroReturn.balanceOf(maker), makerZRBefore - AMOUNT - feeAmount, "row1: maker paid signer.amount + fee exactly once");
+        _assertTrue(swap.nonceUsed(maker, 41), "row1: nonce consumed under the maker key");
+    }
+
+    /// Row 2 — explicit `false` (no revert) FAILS CLOSED: the wrapper still
+    /// decodes the returndata; a naive success-only wrapper would have
+    /// "settled" an order that moved nothing and burned the nonce.
+    /// [NEGATIVE CONTROL] SIGNER_TRANSFER_FAILED; atomic rollback.
+    function test_row2_falseReturnTokenFailsClosed() public {
+        SwapERC20.Order memory o = _permissionlessOrder(
+            42, address(falseReturn), AMOUNT, 0, address(tokenB), B_AMOUNT
+        );
+        bytes memory sig = _sign(o); // precompute BEFORE arming
+
+        uint256 makerFalseBefore = falseReturn.balanceOf(maker);
+        uint256 takerBBefore = tokenB.balanceOf(taker);
+
+        vm.prank(taker);
+        vm.expectRevert(_revertString("SIGNER_TRANSFER_FAILED"));
+        swap.swapAnySender(o.nonce, o.expiry, o.protocolFee, o.signer, o.sender, o.affiliate, sig);
+
+        _assertTrue(!swap.nonceUsed(maker, 42), "row2: failed fill never consumes the nonce (E1)");
+        _assertEq(falseReturn.balanceOf(maker), makerFalseBefore, "row2: maker's token untouched");
+        _assertEq(tokenB.balanceOf(taker), takerBBefore, "row2: taker's token untouched");
+        _assertEq(falseReturn.allowance(maker, address(swap)), type(uint256).max, "row2: allowance untouched (nothing pulled)");
+    }
+
+    /// Row 3 — a REVERTING token fails with the uniform per-site reason: the
+    /// token's own revert reason ("TOKEN_SAYS_NO") is masked — the Solmate
+    /// SafeTransferLib / OZ SafeERC20 posture (uniform, no reason leakage).
+    /// [NEGATIVE CONTROL] SIGNER_TRANSFER_FAILED; atomic rollback.
+    function test_row3_revertingTokenFailsWithUniformReason() public {
+        SwapERC20.Order memory o = _permissionlessOrder(
+            43, address(reverting), AMOUNT, 0, address(tokenB), B_AMOUNT
+        );
+        bytes memory sig = _sign(o); // precompute BEFORE arming
+
+        vm.prank(taker);
+        vm.expectRevert(_revertString("SIGNER_TRANSFER_FAILED"));
+        swap.swapAnySender(o.nonce, o.expiry, o.protocolFee, o.signer, o.sender, o.affiliate, sig);
+
+        _assertTrue(!swap.nonceUsed(maker, 43), "row3: failed fill never consumes the nonce (E1)");
+        _assertEq(reverting.balanceOf(maker), AMOUNT, "row3: maker's token untouched");
+    }
+
+    /// Row 4 — a CODELESS token address (non-zero, no code — a misconfigured
+    /// venue entry) fails closed via the code-existence guard. PRE-FIX
+    /// parity: a typed call to a codeless address failed at ABI decode;
+    /// without the guard, the wrapper would read empty returndata from the
+    /// dead address as SUCCESS and "settle" an order that moved nothing.
+    /// [NEGATIVE CONTROL] SIGNER_TRANSFER_FAILED; atomic rollback.
+    function test_row4_codelessTokenFailsClosed() public {
+        address codeless = address(uint160(0xDEAD1));
+        SwapERC20.Order memory o = _permissionlessOrder(
+            44, codeless, AMOUNT, 0, address(tokenB), B_AMOUNT
+        );
+        bytes memory sig = _sign(o); // precompute BEFORE arming
+
+        vm.prank(taker);
+        vm.expectRevert(_revertString("SIGNER_TRANSFER_FAILED"));
+        swap.swapAnySender(o.nonce, o.expiry, o.protocolFee, o.signer, o.sender, o.affiliate, sig);
+
+        _assertTrue(!swap.nonceUsed(maker, 44), "row4: failed fill never consumes the nonce (E1)");
+    }
 }
