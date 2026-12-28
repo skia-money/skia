@@ -124,6 +124,39 @@ contract MockRevertingToken {
 /// REAL external staticcall — so it MUST run before arming vm.prank /
 /// vm.expectRevert. Every row: construct → precompute sig → prank →
 /// expectRevert (armed rows) → execute.
+/// Succeeds on its FIRST transferFrom call, then lies with an explicit
+/// `false` — isolates the FEE leg (the second pull on signer.token when
+/// protocolFee > 0) from the signer leg, proving the per-site reason
+/// survives the audited primitive.
+contract MockLiarAfterFirstToken {
+    uint256 public calls;
+    mapping(address => uint256) public balanceOf;
+    mapping(address => mapping(address => uint256)) public allowance;
+
+    function mint(uint256 amount) external {
+        balanceOf[msg.sender] += amount;
+    }
+
+    function approve(address spender, uint256 amount) external returns (bool) {
+        allowance[msg.sender][spender] = amount;
+        return true;
+    }
+
+    function transferFrom(address from, address to, uint256 amount) external returns (bool) {
+        calls += 1;
+        if (calls == 1) {
+            require(allowance[from][msg.sender] >= amount, "LIAR: allowance");
+            if (allowance[from][msg.sender] != type(uint256).max) {
+                allowance[from][msg.sender] = allowance[from][msg.sender] - amount;
+            }
+            balanceOf[from] -= amount;
+            balanceOf[to] += amount;
+            return true;
+        }
+        return false; // the fee leg lies
+    }
+}
+
 contract SwapERC20TokenCompatibilityTest {
     Vm constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
 
@@ -131,6 +164,7 @@ contract SwapERC20TokenCompatibilityTest {
     MockZeroReturnToken internal zeroReturn; // USDT-class — the F4 subject
     MockFalseReturnToken internal falseReturn;
     MockRevertingToken internal reverting;
+    MockLiarAfterFirstToken internal liar; // succeeds once, then lies (fee-leg trap)
     MockERC20 internal tokenB; // standard bool-returning token (taker leg)
 
     uint256 internal constant MAKER_PK = 0xA11CE;
@@ -147,6 +181,7 @@ contract SwapERC20TokenCompatibilityTest {
         zeroReturn = new MockZeroReturnToken();
         falseReturn = new MockFalseReturnToken();
         reverting = new MockRevertingToken();
+        liar = new MockLiarAfterFirstToken();
         tokenB = new MockERC20("Token B", "B", 18);
         maker = vm.addr(MAKER_PK);
         taker = vm.addr(TAKER_PK);
@@ -156,8 +191,12 @@ contract SwapERC20TokenCompatibilityTest {
         falseReturn.mint(AMOUNT);
         vm.prank(maker);
         reverting.mint(AMOUNT);
+        vm.prank(maker);
+        liar.mint(AMOUNT * 10);
         vm.prank(taker);
         tokenB.faucet();
+        vm.prank(taker);
+        falseReturn.mint(AMOUNT); // row5 needs the taker holding the false token
         // Standing approvals to the settlement contract (the exercised
         // surface): the maker approves every signer token, the taker the
         // sender token.
@@ -169,6 +208,10 @@ contract SwapERC20TokenCompatibilityTest {
         reverting.approve(address(swap), type(uint256).max);
         vm.prank(taker);
         tokenB.approve(address(swap), type(uint256).max);
+        vm.prank(taker);
+        falseReturn.approve(address(swap), type(uint256).max); // row5
+        vm.prank(maker);
+        liar.approve(address(swap), type(uint256).max); // row6
     }
 
     /* ------------------------------------------------------------------ */
@@ -327,5 +370,54 @@ contract SwapERC20TokenCompatibilityTest {
         swap.swapAnySender(o.nonce, o.expiry, o.protocolFee, o.signer, o.sender, o.affiliate, sig);
 
         _assertTrue(!swap.nonceUsed(maker, 44), "row4: failed fill never consumes the nonce (E1)");
+    }
+
+    /// Row 5 — explicit `false` on the SENDER leg (the taker's paying leg):
+    /// the per-site reason is what the relayer error taxonomy maps
+    /// (chain/aa-revert.ts → INSUFFICIENT_BALANCE, non-retryable); the
+    /// maker's signer token is untouched because the revert rolls back.
+    /// [NEGATIVE CONTROL] SENDER_TRANSFER_FAILED; atomic rollback.
+    function test_row5_falseSenderLegFailsClosed() public {
+        SwapERC20.Order memory o = _permissionlessOrder(
+            45, address(zeroReturn), AMOUNT, 0, address(falseReturn), B_AMOUNT
+        );
+        bytes memory sig = _sign(o); // precompute BEFORE arming
+
+        uint256 makerZRBefore = zeroReturn.balanceOf(maker);
+        uint256 takerFalseBefore = falseReturn.balanceOf(taker);
+
+        vm.prank(taker);
+        vm.expectRevert(_revertString("SENDER_TRANSFER_FAILED"));
+        swap.swapAnySender(o.nonce, o.expiry, o.protocolFee, o.signer, o.sender, o.affiliate, sig);
+
+        _assertTrue(!swap.nonceUsed(maker, 45), "row5: failed fill never consumes the nonce (E1)");
+        _assertEq(zeroReturn.balanceOf(maker), makerZRBefore, "row5: maker's signer token untouched (rolled back)");
+        _assertEq(falseReturn.balanceOf(taker), takerFalseBefore, "row5: taker's token untouched");
+    }
+
+    /// Row 6 — explicit `false` on the FEE leg: the signer leg succeeds
+    /// (call 1), the fee pull lies (call 2) → the uniform per-site reason
+    /// FEE_TRANSFER_FAILED (maps to RELAYER_INVENTORY, retryable). The first
+    /// leg's mutation rolls back with the revert — balances whole, nonce
+    /// unburned.
+    /// [NEGATIVE CONTROL] FEE_TRANSFER_FAILED; atomic rollback.
+    function test_row6_falseFeeLegFailsClosed() public {
+        uint256 feeAmount = (AMOUNT * FEE_BPS) / 10_000;
+        SwapERC20.Order memory o = _permissionlessOrder(
+            46, address(liar), AMOUNT, FEE_BPS, address(tokenB), B_AMOUNT
+        );
+        bytes memory sig = _sign(o); // precompute BEFORE arming
+
+        uint256 makerLiarBefore = liar.balanceOf(maker);
+        uint256 takerBBefore = tokenB.balanceOf(taker);
+
+        vm.prank(taker);
+        vm.expectRevert(_revertString("FEE_TRANSFER_FAILED"));
+        swap.swapAnySender(o.nonce, o.expiry, o.protocolFee, o.signer, o.sender, o.affiliate, sig);
+
+        _assertTrue(!swap.nonceUsed(maker, 46), "row6: failed fill never consumes the nonce (E1)");
+        _assertEq(liar.balanceOf(maker), makerLiarBefore, "row6: signer-leg mutation rolled back");
+        _assertEq(liar.balanceOf(address(this)), 0, "row6: feeWallet received nothing");
+        _assertEq(tokenB.balanceOf(taker), takerBBefore, "row6: taker untouched");
     }
 }
