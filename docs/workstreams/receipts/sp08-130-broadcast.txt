@@ -1,0 +1,120 @@
+
+=== Skia DETERMINISTIC deployment — unichain-mainnet (chainId 130) ===
+rpc:      https://mainnet.unichain.org
+deployer: 0x0227BC2DAE5dACf547BBa030496cD429c62fBED4
+balance:  0.000533036888888158 ETH
+[sp07] MAINNET network detected — gates (b) mock filter, (c) pre-broadcast + post-deploy manifest assertions, (d) universal-proxy confirmation, (e) evidence acceptance are ACTIVE
+feeWallet (TREASURY, constructor-wired): 0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4
+erc4337: EntryPoint 0x0000000071727De22E5E9d8BAf0edAc6f37da032 (canonical v0.7 singleton), paymaster verifyingSigner 0x0e8E1011fA2e8Fba521a733AAdb26732EF4a6DA2, boot-default session maker (relayer) 0xaab81ec8d5d965C3bBBfA9971851512F09a87174
+[sp07-preflight] PRE-BROADCAST preflight PASSED: 5 planned addresses == deployments/unichain-mainnet.predicted.json (addresses, salts, initCodeHashes, ctor args), operational wallets == approved topology, evidence /Users/nexus/Downloads/skia/tool-results/sp07-mainnet-parity/parity-1798481304130.json accepted — zero transactions sent so far; broadcasting may begin
+
+[proxy] verifying canonical raw tx (provenance-free)...
+[proxy] signer 0x3fAB184622Dc19b6109349B94811493BF2a45362 (recovered from fixed v/r/s)
+[proxy] CREATE(signer, nonce 0) = 0x4e59b44847b379578588920cA78FbF26c0B4956C
+[proxy] initCode 83 bytes, runtime 69 bytes
+[proxy] already deployed with canonical runtime (sha3 0x2fa86add0aed31f3…) — nothing to broadcast
+
+[SkiaFactory] salt 0xc4a4d4adaa8ed66c75c210a1fb90c0ac061222fe000af0d740fb92ba98a77fdf (keccak "skia.factory.v1")
+[SkiaFactory] initCodeHash 0x7f79351dc53274532274e368d3bb08b8bcb728fa253fe64177889467cbff00a4
+[SkiaFactory] predicted (proxy, salt, hash) → 0x632ebdA5127247ee1d0889250Fc085A082dCEF0C
+[hasCode] 0x632ebdA5127247ee1d0889250Fc085A082dCEF0C returned empty (attempt 1/6) — L2 RPC lag; retrying…
+[hasCode] 0x632ebdA5127247ee1d0889250Fc085A082dCEF0C returned empty (attempt 2/6) — L2 RPC lag; retrying…
+[hasCode] 0x632ebdA5127247ee1d0889250Fc085A082dCEF0C returned empty (attempt 3/6) — L2 RPC lag; retrying…
+[hasCode] 0x632ebdA5127247ee1d0889250Fc085A082dCEF0C returned empty (attempt 4/6) — L2 RPC lag; retrying…
+[hasCode] 0x632ebdA5127247ee1d0889250Fc085A082dCEF0C returned empty (attempt 5/6) — L2 RPC lag; retrying…
+[hasCode] 0x632ebdA5127247ee1d0889250Fc085A082dCEF0C returned empty (attempt 1/6) — L2 RPC lag; retrying…
+
+DEPLOY FAILED: 29 |                 cause: err,
+30 |             });
+31 |         }
+32 |         return err;
+33 |     })();
+34 |     return new ContractFunctionExecutionError(cause, {
+                ^
+ContractFunctionExecutionError: The contract function "owner" returned no data ("0x").
+
+This could be due to any of the following:
+  - The contract does not have the function "owner",
+  - The parameters passed to the contract function may be invalid, or
+  - The address is not a contract.
+ 
+Contract Call:
+  address:   0x632ebdA5127247ee1d0889250Fc085A082dCEF0C
+  function:  owner()
+
+Docs: https://viem.sh/docs/contract/readContract
+Version: viem@2.57.7
+    details: undefined,
+   docsPath: "/docs/contract/readContract",
+ metaMessages: [ "This could be due to any of the following:",
+  "  - The contract does not have the function \"owner\",", "  - The parameters passed to the contract function may be invalid, or",
+  "  - The address is not a contract.", " ", "Contract Call:", "  address:   0x632ebdA5127247ee1d0889250Fc085A082dCEF0C\n  function:  owner()"
+],
+ shortMessage: "The contract function \"owner\" returned no data (\"0x\").",
+    version: "2.57.7",
+        abi: [
+  [Object ...], [Object ...], [Object ...], [Object ...], [Object ...], [Object ...], [Object ...]
+],
+       args: undefined,
+ contractAddress: "0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
+ formattedArgs: undefined,
+ functionName: "owner",
+     sender: undefined,
+
+      at getContractError (/Users/nexus/Downloads/skia/node_modules/viem/_esm/utils/errors/getContractError.js:34:12)
+      at readContract (/Users/nexus/Downloads/skia/node_modules/viem/_esm/actions/public/readContract.js:58:15)
+      at async deployFactoryViaProxy (/Users/nexus/Downloads/skia/scripts/deploy-contracts.ts:666:37)
+      at async main (/Users/nexus/Downloads/skia/scripts/deploy-contracts.ts:1162:37)
+
+11 |             ? err.walk((err) => typeof err === 'object' && err !== null && 'data' in err) || err.walk()
+12 |             : {});
+13 |     const { code, data, details, message, shortMessage } = error;
+14 |     const cause = (() => {
+15 |         if (err instanceof AbiDecodingZeroDataError)
+16 |             return new ContractFunctionZeroDataError({ functionName, cause: err });
+                        ^
+ContractFunctionZeroDataError: The contract function "owner" returned no data ("0x").
+
+This could be due to any of the following:
+  - The contract does not have the function "owner",
+  - The parameters passed to the contract function may be invalid, or
+  - The address is not a contract.
+
+Version: viem@2.57.7
+    details: undefined,
+   docsPath: undefined,
+ metaMessages: [
+  "This could be due to any of the following:", "  - The contract does not have the function \"owner\",",
+  "  - The parameters passed to the contract function may be invalid, or", "  - The address is not a contract."
+],
+ shortMessage: "The contract function \"owner\" returned no data (\"0x\").",
+    version: "2.57.7",
+
+      at <anonymous> (/Users/nexus/Downloads/skia/node_modules/viem/_esm/utils/errors/getContractError.js:16:20)
+      at getContractError (/Users/nexus/Downloads/skia/node_modules/viem/_esm/utils/errors/getContractError.js:32:16)
+      at readContract (/Users/nexus/Downloads/skia/node_modules/viem/_esm/actions/public/readContract.js:58:15)
+      at async deployFactoryViaProxy (/Users/nexus/Downloads/skia/scripts/deploy-contracts.ts:666:37)
+      at async main (/Users/nexus/Downloads/skia/scripts/deploy-contracts.ts:1162:37)
+
+ 9 | import { getArrayComponents } from './encodeAbiParameters.js';
+10 | export function decodeAbiParameters(params, data) {
+11 |     const bytes = typeof data === 'string' ? hexToBytes(data) : data;
+12 |     const cursor = createCursor(bytes);
+13 |     if (size(bytes) === 0 && params.length > 0)
+14 |         throw new AbiDecodingZeroDataError();
+                   ^
+AbiDecodingZeroDataError: Cannot decode zero data ("0x") with ABI parameters.
+
+Version: viem@2.57.7
+    details: undefined,
+   docsPath: undefined,
+ metaMessages: undefined,
+ shortMessage: "Cannot decode zero data (\"0x\") with ABI parameters.",
+    version: "2.57.7",
+
+      at decodeAbiParameters (/Users/nexus/Downloads/skia/node_modules/viem/_esm/utils/abi/decodeAbiParameters.js:14:15)
+      at decodeFunctionResult (/Users/nexus/Downloads/skia/node_modules/viem/_esm/utils/abi/decodeFunctionResult.js:18:20)
+      at readContract (/Users/nexus/Downloads/skia/node_modules/viem/_esm/actions/public/readContract.js:50:16)
+      at async deployFactoryViaProxy (/Users/nexus/Downloads/skia/scripts/deploy-contracts.ts:666:37)
+      at async main (/Users/nexus/Downloads/skia/scripts/deploy-contracts.ts:1162:37)
+

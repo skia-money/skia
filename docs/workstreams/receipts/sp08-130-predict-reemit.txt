@@ -36,18 +36,18 @@
 
 ── Leg D — Unichain mainnet (130) prediction from the NEW topology
 [predict] SkiaFactory          0x632ebdA5127247ee1d0889250Fc085A082dCEF0C  (owner = deployer 0x0227BC2D…2fBED4)
-[predict] SwapERC20            0x19386941106310eBb2A2860F540021Bb1bcdFb49  (feeWallet = treasury 0xFa8f5669…E132C4)
-[predict] SkiaAccountFactory   0x37F9B48C4C137a7D9203a5e6Aeb2b289C7669164  (entryPoint + defaultMaker = relayer 0xaab81ec8…a87174)
-[predict] SkiaPaymasterPolicy  0x62189b55AB10E202f48dDe73E4e08d1Ba80C7724  (settlement = SwapERC20 0x19386941…cdFb49, accountFactory = 0x37F9B48C…669164)
-[predict] SkiaPaymaster        0x428c56E0833c5F9036E16e8bF5c477C481EAeB70  (verifyingSigner 0x0e8E1011…4a6DA2, policy 0x62189b55…0C7724)
+[predict] SwapERC20            0x465b405a678fF3604EddD012b13dDFb3eB181F86  (feeWallet = treasury 0xFa8f5669…E132C4)
+[predict] SkiaAccountFactory   0x5F4d51Ac76fB1542E642F8496bB7C38B5c918cDb  (entryPoint + defaultMaker = relayer 0xaab81ec8…a87174)
+[predict] SkiaPaymasterPolicy  0x7B6d85057732bC7b2d634fa3190652182b8b5b87  (settlement = SwapERC20 0x465b405a…181F86, accountFactory = 0x5F4d51Ac…918cDb)
+[predict] SkiaPaymaster        0x40B2B55462A287317AE0BFbD0FeA2CDD6518fCd6  (verifyingSigner 0x0e8E1011…4a6DA2, policy 0x7B6d8505…8b5b87)
 
 [sp01] SP-01 SIMULATION COMPLETE — verification gate passed (Leg A ✓ · Leg B 3/3 ✓ · Leg C ✓✓)
 [sp01] predicted address set (chain 130):
 [sp01]   universal proxy      0x4e59b44847b379578588920cA78FbF26c0B4956C  (canonical, chain-invariant)
 [sp01]   SkiaFactory          0x632ebdA5127247ee1d0889250Fc085A082dCEF0C
-[sp01]   SwapERC20            0x19386941106310eBb2A2860F540021Bb1bcdFb49
-[sp01]   SkiaAccountFactory   0x37F9B48C4C137a7D9203a5e6Aeb2b289C7669164  (FIRST v4-generation deployment)
-[sp01]   SkiaPaymasterPolicy  0x62189b55AB10E202f48dDe73E4e08d1Ba80C7724
-[sp01]   SkiaPaymaster        0x428c56E0833c5F9036E16e8bF5c477C481EAeB70
+[sp01]   SwapERC20            0x465b405a678fF3604EddD012b13dDFb3eB181F86
+[sp01]   SkiaAccountFactory   0x5F4d51Ac76fB1542E642F8496bB7C38B5c918cDb  (FIRST v4-generation deployment)
+[sp01]   SkiaPaymasterPolicy  0x7B6d85057732bC7b2d634fa3190652182b8b5b87
+[sp01]   SkiaPaymaster        0x40B2B55462A287317AE0BFbD0FeA2CDD6518fCd6
 [sp01]   EntryPoint v0.7      0x0000000071727De22E5E9d8BAf0edAc6f37da032  (canonical singleton, not ours)
 [sp01] wrote deployments/unichain-mainnet.predicted.json — status "predicted — NOT deployed"

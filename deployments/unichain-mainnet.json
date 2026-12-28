@@ -1,0 +1,160 @@
+{
+  "network": "unichain-mainnet",
+  "chainId": 130,
+  "rpc": "https://mainnet.unichain.org",
+  "explorer": "https://uniscan.xyz",
+  "deployedAt": "2026-12-28T18:20:07.271Z",
+  "compiler": "solc 0.8.28 (forge, optimizer 200 runs, evm_version paris)",
+  "deploymentPath": "universal proxy 0x4e59b44847b379578588920cA78FbF26c0B4956C → SkiaFactory (CREATE2, salt keccak(\"skia.factory.v1\")) → contracts (fixed salts) — identical addresses on every EVM chain; ERC-4337 stack binds to the canonical EntryPoint v0.7 singleton",
+  "deployer": "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4",
+  "operationalWallets": {
+    "deployer": "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4",
+    "relayer": "0xaab81ec8d5d965C3bBBfA9971851512F09a87174",
+    "treasury": "0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4",
+    "sponsor": "0x954c2de1Bdd1810C7351D6f0976E51a937E34A5F",
+    "paymasterSigner": "0x0e8E1011fA2e8Fba521a733AAdb26732EF4a6DA2",
+    "feeRecipient": "0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4",
+    "feeWiring": "constructor (deterministic deployment) — feeWallet is TREASURY from the first block"
+  },
+  "sp07Gates": {
+    "mockFilter": "ACTIVE — mock-only specs excluded from the deployment set (gate b)",
+    "preBroadcastManifestPreflight": "ACTIVE — the complete OFFLINE plan (addresses, salts, initCodeHashes, ctor args, topology wallets) asserted against deployments/unichain-mainnet.predicted.json BEFORE the first transaction; any mismatch = ZERO deployment transactions (gate c, pre-broadcast half)",
+    "predictedSetAssertion": "ACTIVE — deployed set re-asserted against deployments/unichain-mainnet.predicted.json after deployment, before any faucet or registry write (gate c, post-deployment half)",
+    "verificationEvidence": "REQUIRED — SP-07 probe evidence accepted before the first transaction (verdict VERIFIED, verifierVersion >= 2, chain match, hard-gate dimensions verified, venue identity resolved, P10 recorded) (gate e)",
+    "universalProxyConfirmation": "required on mainnet when the Arachnid proxy is absent: explicit --deploy-universal-proxy / SKIA_ALLOW_UNIVERSAL_PROXY_DEPLOY AND the probe evidence's P10 record must agree with the live absence (gate d)"
+  },
+  "deterministic": {
+    "proxy": {
+      "address": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+      "kind": "arachnid/deterministic-deployment-proxy (keyless one-time signer)",
+      "preexisting": true,
+      "runtimeCodeSha3": "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989",
+      "signer": "0x3fab184622dc19b6109349b94811493bf2a45362",
+      "nonce": 0
+    },
+    "factory": {
+      "name": "SkiaFactory",
+      "address": "0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
+      "salt": "0xc4a4d4adaa8ed66c75c210a1fb90c0ac061222fe000af0d740fb92ba98a77fdf",
+      "saltPreimage": "skia.factory.v1",
+      "initCodeHash": "0x7f79351dc53274532274e368d3bb08b8bcb728fa253fe64177889467cbff00a4",
+      "computedAddress": "0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
+      "txHash": null,
+      "blockNumber": null,
+      "constructorArgs": [
+        "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4"
+      ],
+      "owner": "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4",
+      "preexisting": true
+    },
+    "saltPreimages": {
+      "SkiaFactory": "skia.factory.v1",
+      "SwapERC20": "skia.swaperc20.v4.v1",
+      "MockUSDC": "skia.mockusdc.v1",
+      "MockDAI": "skia.mockdai.v1",
+      "SkiaAccountFactory": "skia.accountfactory.v4",
+      "SkiaPaymaster": "skia.paymaster.v2",
+      "SkiaPaymasterPolicy": "skia.paymasterpolicy.v1"
+    },
+    "note": "CREATE2 targets are pure functions of (deployer address, salt, initCodeHash). Recompiling with a different solc/settings changes initCodeHash and therefore the address — treat the recorded initCodeHash as the artifact pin. TREASURY address is part of SwapERC20's initCode (feeWallet constructor arg) and must stay identical across chains."
+  },
+  "contracts": {
+    "SwapERC20": {
+      "name": "SwapERC20",
+      "address": "0x465b405a678fF3604EddD012b13dDFb3eB181F86",
+      "salt": "0xc3315bf6858c49bdd285a6bae9feee2fd2b8c43ac182e5246fb37245457b69ae",
+      "saltPreimage": "skia.swaperc20.v4.v1",
+      "initCodeHash": "0xa73f283ef1f59c014e2fd2e238422b9cb03876d31a9a4dfe6e26086786ea2c7a",
+      "computedAddress": "0x465b405a678fF3604EddD012b13dDFb3eB181F86",
+      "txHash": "0x829f75c26224fd86a371931619e2398dbc5c535328a39a44040fa7f77246e6ad",
+      "blockNumber": 67733543,
+      "constructorArgs": [
+        "0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4"
+      ],
+      "deployer": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
+      "preexisting": false
+    },
+    "SkiaAccountFactory": {
+      "name": "SkiaAccountFactory",
+      "address": "0x5F4d51Ac76fB1542E642F8496bB7C38B5c918cDb",
+      "salt": "0x9639879b27c13706bb60ff5ba81906763392f59f81a65421f99e8b7393f515a7",
+      "saltPreimage": "skia.accountfactory.v4",
+      "initCodeHash": "0xfc4154fce11033f7b8cb84cb880ae09a6f8a3fd51807f58a137db38aaad152ac",
+      "computedAddress": "0x5F4d51Ac76fB1542E642F8496bB7C38B5c918cDb",
+      "txHash": "0x92f6f79b90e6469436eeab9a9198b126f36df0a54b4772979c2c95ad993cb6a9",
+      "blockNumber": 67733575,
+      "constructorArgs": [
+        "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+        "0xaab81ec8d5d965C3bBBfA9971851512F09a87174"
+      ],
+      "deployer": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
+      "preexisting": false
+    },
+    "SkiaPaymasterPolicy": {
+      "name": "SkiaPaymasterPolicy",
+      "address": "0x7B6d85057732bC7b2d634fa3190652182b8b5b87",
+      "salt": "0xe9ebd83bffa8f0f1dd487129375096fa301cdec16ce38ca2fa0e2b3810e57f94",
+      "saltPreimage": "skia.paymasterpolicy.v1",
+      "initCodeHash": "0x8b92d598bc57e15851930b57b54995e7571de90bf62eb8e70872daa904ce6328",
+      "computedAddress": "0x7B6d85057732bC7b2d634fa3190652182b8b5b87",
+      "txHash": "0x1f5b6d29a0a8cf58f46fe93034e095a0124bf3a981142c0603b059d2e90f09ea",
+      "blockNumber": 67733610,
+      "constructorArgs": [
+        "0x465b405a678fF3604EddD012b13dDFb3eB181F86",
+        "0x5F4d51Ac76fB1542E642F8496bB7C38B5c918cDb"
+      ],
+      "deployer": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
+      "preexisting": false
+    },
+    "SkiaPaymaster": {
+      "name": "SkiaPaymaster",
+      "address": "0x40B2B55462A287317AE0BFbD0FeA2CDD6518fCd6",
+      "salt": "0x9fc3125279abd6e5d69b94441bc1eee9c2be90b79206ffa6f2777790e13d9ab7",
+      "saltPreimage": "skia.paymaster.v2",
+      "initCodeHash": "0x47d821eddd6cec323789a3611fc389a7dbff1bb857474bf097cb35a86a3d33b4",
+      "computedAddress": "0x40B2B55462A287317AE0BFbD0FeA2CDD6518fCd6",
+      "txHash": "0x3453f692b23f7c5b6de7fe00e05051e95b970e33bd5efe558aa6527da6ba379e",
+      "blockNumber": 67733644,
+      "constructorArgs": [
+        "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+        "0x0e8E1011fA2e8Fba521a733AAdb26732EF4a6DA2",
+        "0x7B6d85057732bC7b2d634fa3190652182b8b5b87"
+      ],
+      "deployer": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
+      "preexisting": false
+    }
+  },
+  "history": [],
+  "erc4337": {
+    "entryPoint": {
+      "address": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+      "kind": "canonical eth-infinitism EntryPoint v0.7 singleton (pre-audited, same address on every major chain) — never deployed by Skia",
+      "verifiedBehavior": "getUserOpHash matches v0.7 UserOperationLib math byte-for-byte on live bytecode; handleOps/getNonce/getSenderAddress/stake manager present"
+    },
+    "accountFactory": {
+      "name": "SkiaAccountFactory",
+      "address": "0x5F4d51Ac76fB1542E642F8496bB7C38B5c918cDb",
+      "saltPreimage": "skia.accountfactory.v4",
+      "fork": "eth-infinitism/account-abstraction v0.7.0 SimpleAccountFactory (GPL-3.0), direct salted construction (no proxy/UUPS); v4 = P0-3 session-key hardening (per-key maker allowlist + per-token 24h caps on the account) + boot-default maker injection",
+      "accountAddressFormula": "CREATE2(SkiaAccountFactory, bytes32(salt), keccak(creationCode ++ abi.encode(entryPoint, owner, defaultMaker))) — chainId-free, identical on every chain; defaultMaker = canonical relayer (boot-default session maker, owner-retargetable per account)"
+    },
+    "paymaster": {
+      "name": "SkiaPaymaster",
+      "address": "0x40B2B55462A287317AE0BFbD0FeA2CDD6518fCd6",
+      "saltPreimage": "skia.paymaster.v2",
+      "fork": "eth-infinitism/account-abstraction v0.7.0 VerifyingPaymaster + BasePaymaster (GPL-3.0), flattened + Skia sponsorship telemetry + ON-CHAIN sponsorship policy hook (ISponsorPolicy)",
+      "verifyingSigner": "0x0e8E1011fA2e8Fba521a733AAdb26732EF4a6DA2",
+      "verifyingSignerKeyHeld": true,
+      "sponsorPolicy": {
+        "name": "SkiaDefaultPolicy",
+        "address": "0x7B6d85057732bC7b2d634fa3190652182b8b5b87",
+        "saltPreimage": "skia.paymasterpolicy.v1",
+        "rule": "only settlement operations are sponsorable: target == SwapERC20, ERC20 approvals granted TO SwapERC20, 0-value account self-management, and deploy-only ops — everything else is rejected on-chain (EP AA34), even if the off-chain ticket signer were compromised",
+        "swappable": "owner binds new ISponsorPolicy contracts via factory.adminCall — policy-driven, never hardcoded (future: user-pays, merchant-pays, treasury-subsidized)"
+      },
+      "funder": "SPONSOR operational key (deposit + stake) — Skia-owned sponsorship, no vendor-hosted paymaster"
+    },
+    "note": "SkiaAccount/SkiaAccountFactory/SkiaPaymaster are audited-source forks with delimited additive sections — see contracts/src/account/PROVENANCE.md. Session keys (expiry, 24h native cap, independent target×selector allowlists, v4: per-key maker allowlist + per-token 24h caps with default-relayer boot posture; E2 policy generations — every replace/revoke/retarget bumps the generation, stale entries are ignored at read time, spending counters are cumulative across rotations, authorizations are bound to the generation tuple at BOTH validation and the execution boundary; E3 approval authority — the session lane refuses approve/increaseAllowance/setApprovalForAll unconditionally, and no policy grade reachable from the shipped artifacts grants it) are additive on SkiaAccount. Skia derives components from previously audited upstream implementations of AirSwap and eth-infinitism account abstraction. Skia-specific modifications, their integration and the resulting deployed system have not yet received an independent security audit."
+  },
+  "notes": "SwapERC20 is AirSwap-SwapERC20-v4-domain-compatible (name 'SwapERC20', version '4'); Mock tokens have an open faucet() for testnet-only self-serve mints (mocks are excluded entirely on mainnet networks — SP-07 gate b). All contracts deployed deterministically via SkiaFactory (children see msg.sender == factory; owner-gated calls relay through factory.adminCall). This registry is the address source of truth for the chain adapter and the x-testnet contract block."
+}

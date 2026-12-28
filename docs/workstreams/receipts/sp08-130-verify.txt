@@ -1,0 +1,11 @@
+195 |   contracts: Record<"SwapERC20" | "MockUSDC" | "MockDAI", { address: string; txHash: string }>;
+196 | };
+197 | const registry: Registry = JSON.parse(await readFile(registryPath, "utf8"));
+198 | 
+199 | const SWAP = registry.contracts.SwapERC20.address as `0x${string}`;
+200 | const USDC = registry.contracts.MockUSDC.address as `0x${string}`;
+                                      ^
+TypeError: undefined is not an object (evaluating 'registry.contracts.MockUSDC.address')
+      at /Users/nexus/Downloads/skia/scripts/verify-deployment.ts:200:33
+
+Bun v1.4.5 (macOS arm64)
