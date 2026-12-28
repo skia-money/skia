@@ -48,3 +48,33 @@ place per the fork decision).
   preflight, release notes) are the documented post-merge path — the 1301
   redeploy needs the operator's funded deployer key, which never enters this
   sandbox.
+
+## CORRECTION 2026-12-29 — the "130 target" was a chain-ID misreading (funding verdict withdrawn)
+
+Gemini's independent review caught it; the operator confirmed: the funding
+report was "1.144286 USDC on chain 130" — transcribed in item 1 above as
+"1.144286 of the 130 target". 130 is the CHAIN ID of Unichain mainnet. No
+130-USDC funding target ever existed, so the "shortfall 128.86 USDC → Step 4
+broadcast HOLD" verdict is WITHDRAWN — it measured a target that was never
+real.
+
+Corrected state (live re-probe 2026-12-29 via `mainnet.unichain.org`,
+chainId 0x82; token identity re-verified: name=USDC symbol=USDC decimals=6):
+
+- Relayer `0xaab8…7174` holds **1.144286 native Circle USDC**
+  (`0x078D782b…57AD6`) plus **0.0005 ETH** gas — hundreds of settlements of
+  gas headroom at ~0.0015 gwei.
+- The **micro-sized Step 4 desk-run smoke test (0.25–1.00 USDC fills) is
+  UNBLOCKED at current balances — no top-up required** (a worst-case 1.00
+  USDC fill leaves ~0.14 USDC of inventory; gas is ample).
+- Any larger-fill inventory remains a SEPARATE operator-side sizing
+  decision — it gates fill SIZE, not the smoke test.
+- `scripts/check_relayer_funding.py` is re-gated accordingly: the synthetic
+  130-USDC shortfall verdict is replaced by the micro smoke-test sufficiency
+  check (USDC ≥ the worst-case 1.00 fill; ETH ≥ 0.0001 gas floor).
+
+The on-chain facts in item 1 (token address, decimals verification, 0.0005
+ETH) stand unchanged; only the "130 target / HOLD" interpretation is
+corrected. The wave record carries the matching addendum, the broadcast
+runbook's preconditions carry the same note, and the two spec-yaml one-liners
+referenced in item 4 landed 2026-12-28 via PR #44.
