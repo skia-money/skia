@@ -30,7 +30,7 @@ export interface RegisteredError {
   status: number;
   retryable: boolean;
   when: string;
-  group: "validation" | "commit-reveal" | "phase-gating" | "custody-sponsored" | "transport" | "invoice";
+  group: "validation" | "commit-reveal" | "phase-gating" | "custody-sponsored" | "transport" | "invoice" | "auth";
   surface: ErrorSurface;
   entryStatus: ErrorStatus;
   cites?: string[];
@@ -885,6 +885,70 @@ export const ERROR_REGISTRY: RegisteredError[] = [
     surface: "rest",
     entryStatus: "live",
     cites: ["src/lib/server/issuance-gate.ts", "src/lib/server/invoice-rest.ts", "src/app/api/invoices/route.ts", "src/app/api/invoices/demo/route.ts"],
+  },
+
+  // ---- auth (WS-G Phase 1, server v1.7.0 cut — /api/auth/* surface) --------
+  // Existing routes keep UNAUTHORIZED/FORBIDDEN unchanged (posture §5); these
+  // codes live on the NEW challenge/verify surface only.
+  {
+    code: "AUTH_MALFORMED_MESSAGE",
+    status: 400,
+    retryable: false,
+    when: "The SIWE message or agent challenge text does not parse as the server-issued EIP-4361/challenge form, or the statement binding mismatches.",
+    group: "auth",
+    surface: "rest",
+    entryStatus: "live",
+    cites: ["src/lib/server/auth-siwe.ts", "src/app/api/auth/challenge/route.ts", "src/app/api/auth/verify/route.ts"],
+  },
+  {
+    code: "AUTH_NONCE_UNKNOWN",
+    status: 400,
+    retryable: false,
+    when: "The nonce is unknown, expired, wrong-mode, or already consumed (single-use replay refusal). Request a fresh challenge.",
+    group: "auth",
+    surface: "rest",
+    entryStatus: "live",
+    cites: ["src/lib/server/auth-siwe.ts", "src/app/api/auth/verify/route.ts"],
+  },
+  {
+    code: "AUTH_DOMAIN_MISMATCH",
+    status: 401,
+    retryable: false,
+    when: "The signed message's domain, URI, or chain ID does not match the server-issued challenge (anti-phishing binding).",
+    group: "auth",
+    surface: "rest",
+    entryStatus: "live",
+    cites: ["src/lib/server/auth-siwe.ts", "src/app/api/auth/verify/route.ts"],
+  },
+  {
+    code: "AUTH_MESSAGE_EXPIRED",
+    status: 401,
+    retryable: false,
+    when: "The signed message is past its Expiration Time / Not Before time, or the challenge text is past its expiry.",
+    group: "auth",
+    surface: "rest",
+    entryStatus: "live",
+    cites: ["src/lib/server/auth-siwe.ts", "src/app/api/auth/verify/route.ts"],
+  },
+  {
+    code: "AUTH_SIGNATURE_INVALID",
+    status: 401,
+    retryable: false,
+    when: "EIP-191 recovery failed or the recovered signer does not match the challenged address (address is RECOVERED, never asserted).",
+    group: "auth",
+    surface: "rest",
+    entryStatus: "live",
+    cites: ["src/lib/server/auth-siwe.ts", "src/app/api/auth/verify/route.ts"],
+  },
+  {
+    code: "AUTH_NOT_CONFIGURED",
+    status: 500,
+    retryable: true,
+    when: "SKIA_AUTH_SECRET is missing (challenge/token issuance impossible) — operator configuration gap, not a caller error.",
+    group: "auth",
+    surface: "rest",
+    entryStatus: "live",
+    cites: ["src/lib/server/auth-siwe.ts", "src/app/api/auth/challenge/route.ts"],
   },
 ];
 

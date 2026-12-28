@@ -1,0 +1,55 @@
+SP-08 chain-130 — creation tx cross-check (sandbox read-only probe, no keys)
+=============================================================================
+Date: 2026-12-29
+Tool: scripts/probe-launch-readiness.py (pure JSON-RPC reads, pycryptodome keccak)
+RPCs: https://mainnet.unichain.org, https://unichain-rpc.publicnode.com
+Evidence file: tool-results/launch-readiness-probe-2026-12-29.json
+
+PURPOSE
+  Feeds the SP-02 record commit (deployments/unichain-mainnet.json):
+  the script-emitted registry must carry these creation tx hashes; this file
+  is the independent cross-check of what the operator-side deploy script emits.
+
+RESULT — 5/5 creation transactions recovered, all from deployer 0x0227BC2DAE5dACf547BBa030496cD429c62fBED4
+
+  SkiaFactory (via universal proxy 0x4e59b44847b379578588920cA78FbF26c0B4956C)
+    tx 0x06fc9c8f029f92ff92ec5d7908290283c68eef6c82af54016e4a7e7ed9df7654   block 67733355
+
+  SwapERC20            0x465b405a678fF3604EddD012b13dDFb3eB181F86
+    tx 0x829f75c26224fd86a371931619e2398dbc5c535328a39a44040fa7f77246e6ad   block 67733543
+
+  SkiaAccountFactory   0x5F4d51Ac76fB1542E642F8496bB7C38B5c918cDb
+    tx 0x92f6f79b90e6469436eeab9a9198b126f36df0a54b4772979c2c95ad993cb6a9   block 67733575
+
+  SkiaPaymasterPolicy  0x7B6d85057732bC7b2d634fa3190652182b8b5b87
+    tx 0x1f5b6d29a0a8cf58f46fe93034e095a0124bf3a981142c0603b059d2e90f09ea   block 67733610
+
+  SkiaPaymaster        0x40B2B55462A287317AE0BFbD0FeA2CDD6518fCd6
+    tx 0x3453f692b23f7c5b6de7fe00e05051e95b970e33bd5efe558aa6527da6ba379e   block 67733644
+
+BLOCK-CORRELATION CHECK
+  The four factory-directed txs land in exactly the blocks the independent
+  verify receipt (sp08-mainnet-verify-2026-12-29.json, VERIFIED 25/25) reports
+  per contract: 67733543 / 67733575 / 67733610 / 67733644 — 1:1, no strays.
+  Factory creation at 67733355 precedes all four, as CREATE2 via the proxy
+  requires. Scan windows: 67733100-67733646; sole proxy-directed tx in the
+  window is the factory creation; no to==null creations in the window.
+
+BYTECODE RE-VERIFICATION (live, 2026-12-29)
+  Runtime keccak256 re-derived from eth_getCode and compared against the
+  25/25 verify receipt pins: 4/4 MATCH
+    SwapERC20            0x74ed59eed260c245d20c475560b9f731943c0e784092281e676460db5dbf5065
+    SkiaAccountFactory   0xead5da2aa32aa254ce23c2c7d24f902859e377362ff5fff473e85cc996cd83e1
+    SkiaPaymasterPolicy  0x032a85bc198ae48aad7e2d5de9976aaf3fbf8224756ef67d079f1ae8499fb88a
+    SkiaPaymaster        0xbe3aad9542e6f7f093d9a68860f2a93af18896eff416adcd41cb0d2f974d227a
+  All five addresses carry code; EntryPoint v0.7 (16035 B) and the universal
+  proxy (69 B) present at canonical pins.
+
+OPERATIONAL STATE (same probe — feeds gate-b-flip-decision-2026-12-29.md §3)
+  Paymaster deposit on EntryPoint: 0 ETH, staked=false, stake=0, unstakeDelay=0
+  Balances: relayer 0.0005 ETH + 1.144286 USDC | deployer 0.000522 ETH
+            treasury 0 | pm-signer 0 | sponsor 0
+
+STATUS
+  Uniscan UI cross-check: operator-side (reported done 2026-12-29).
+  This probe is the independent machine-side half of the SP-02 evidence pair.
