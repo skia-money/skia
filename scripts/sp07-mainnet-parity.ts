@@ -570,6 +570,7 @@ async function main(): Promise<void> {
         } else {
           pinnedAnchorHash = anchorP.hash.toLowerCase();
           anchorPinned = true;
+          if (p2Pass) phaseStatus["P2"] = "verified";
           console.error(`[sp07-parity] anchor hash pinned on BOTH providers: ${pinnedAnchorHash.slice(0, 18)}…`);
         }
       } catch (err) {
