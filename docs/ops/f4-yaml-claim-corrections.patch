@@ -1,0 +1,37 @@
+# F4-wave claim corrections for the two spec yamls (2026-12-28)
+#
+# The "AirSwap SwapERC20 v4-domain-compatible settlement" note line in each
+# spec is corrected to "AirSwap-inspired original settlement, NOT
+# AirSwap-domain-compatible" — per the 2026-12-28 divergence sweep (the
+# domain SwapERC20/4 and the nested Order typehash are Skia's own; no
+# interoperability with AirSwap deployments is claimed).
+#
+# APPLY (repo root):  git apply docs/ops/f4-yaml-claim-corrections.patch
+# VERIFY:             grep -c "AirSwap-inspired original settlement" docs/mvp-spec-v0.4.*.yaml  # -> 1 1
+#
+diff --git a/docs/mvp-spec-v0.4.0.yaml b/docs/mvp-spec-v0.4.0.yaml
+index 0803810..25cc006 100755
+--- a/docs/mvp-spec-v0.4.0.yaml
++++ b/docs/mvp-spec-v0.4.0.yaml
+@@ -790,7 +790,7 @@ info:
+     contracts:
+       SwapERC20:
+         address: "0xe5Ee89fA4b3Ea79937a69609EC93Cd3b83E24bAc"
+-        note: "AirSwap SwapERC20 v4-domain-compatible settlement (swap / swapAnySender,
++        note: "AirSwap-inspired original settlement, NOT AirSwap-domain-compatible (swap / swapAnySender,
+           fee-on-signer). NONCE BEHAVIOR (contract-verified; x-verification: pending
+           two-wallet receipt, SV-5): nonceBitmap is TAKER-keyed and swapAnySender burns under
+           the CALLER's bitmap — one signed permissionless quote is fillable once PER DISTINCT
+diff --git a/docs/mvp-spec-v0.4.7.yaml b/docs/mvp-spec-v0.4.7.yaml
+index 143c204..ed9be45 100755
+--- a/docs/mvp-spec-v0.4.7.yaml
++++ b/docs/mvp-spec-v0.4.7.yaml
+@@ -1623,7 +1623,7 @@ info:
+     contracts:
+       SwapERC20:
+         address: "0xe5Ee89fA4b3Ea79937a69609EC93Cd3b83E24bAc"
+-        note: "AirSwap SwapERC20 v4-domain-compatible settlement (swap / swapAnySender,
++        note: "AirSwap-inspired original settlement, NOT AirSwap-domain-compatible (swap / swapAnySender,
+           fee-on-signer). NONCE BEHAVIOR (contract-verified; x-verification CLOSED v0.4.5 —
+           SV-5 closes on the external round-3 two-wallet receipt: two distinct takers filled
+           the same permissionless quote form atomically, each burn under the CALLER's bitmap):

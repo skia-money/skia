@@ -37,7 +37,7 @@ and verified end-to-end on-chain. Two targets share one pipeline:
   NONCE BEHAVIOR — one story, contract-verified (de-duplicated 2026-11-15,
   round-4 pass R4-7; this doc previously carried two contradictory stories in
   one breath): the nonce bitmap is **TAKER-keyed**
-  (`nonceBitmap[taker][……]`, SwapERC20.sol:138-139) and `swapAnySender()` burns
+  (`nonceBitmap[taker][…]`, SwapERC20.sol:138-139) and `swapAnySender()` burns
   under the **CALLER's** bitmap (line 271) — so ONE signed permissionless
   quote is fillable **once per distinct taker** (a relayer multi-fill hazard,
   not a global one-fill), and maker `cancel()` burns only the caller's own
