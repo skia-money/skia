@@ -57,6 +57,9 @@ contract SkiaAccountSettlementAuthorityRefusalTest {
     bytes4 internal constant SEL_AUTHORIZE_SIGNER_ADDR = bytes4(keccak256("authorizeSigner(address)"));
     bytes4 internal constant SEL_REVOKE_SENDER = bytes4(keccak256("revokeSender(address)"));
     bytes4 internal constant SEL_REVOKE_SIGNER = bytes4(keccak256("revokeSigner(address)"));
+    // upstream v4.3's ACTUAL grant/revoke pair — the fork-generation surface
+    bytes4 internal constant SEL_AUTHORIZE_UPSTREAM = bytes4(keccak256("authorize(address)")); // 0xb6a5d7de
+    bytes4 internal constant SEL_REVOKE_UPSTREAM = bytes4(keccak256("revoke()")); // 0xb6549f75
     bytes4 internal constant SELECTOR_EXECUTE = bytes4(keccak256("execute(address,uint256,bytes)"));
 
     bytes32 internal constant USER_OP_HASH = keccak256("skia settlement-authority battery");
@@ -145,8 +148,8 @@ contract SkiaAccountSettlementAuthorityRefusalTest {
         vd = account.validateUserOp(op, USER_OP_HASH, 0);
     }
 
-    /// DELIBERATELY PERMISSIVE policy: ALL SIX authority-row selectors ARE in
-    /// the selector allowlist and the REAL settlement contract IS the
+    /// DELIBERATELY PERMISSIVE policy: ALL EIGHT authority-row selectors ARE
+    /// in the selector allowlist and the REAL settlement contract IS the
     /// allowlisted target — the E3-extension refusal must beat all of them
     /// (the strongest form: no grade reachable from the shipped artifacts
     /// can mint or mutate settlement authority, not even an owner
@@ -155,14 +158,16 @@ contract SkiaAccountSettlementAuthorityRefusalTest {
         address[] memory targets = new address[](2);
         targets[0] = address(swap);
         targets[1] = address(token);
-        bytes4[] memory selectors = new bytes4[](7);
+        bytes4[] memory selectors = new bytes4[](9);
         selectors[0] = SEL_AUTHORIZE_SENDER;
         selectors[1] = SEL_AUTHORIZE_SIGNER;
         selectors[2] = SEL_AUTHORIZE_SENDER_ADDR;
         selectors[3] = SEL_AUTHORIZE_SIGNER_ADDR;
         selectors[4] = SEL_REVOKE_SENDER;
         selectors[5] = SEL_REVOKE_SIGNER;
-        selectors[6] = SELECTOR_SWAP;
+        selectors[6] = SEL_AUTHORIZE_UPSTREAM;
+        selectors[7] = SEL_REVOKE_UPSTREAM;
+        selectors[8] = SELECTOR_SWAP;
         vm.startPrank(owner);
         account.setSessionPolicy(sessionKey, uint48(block.timestamp + 10_000), 0, targets, selectors);
         address[] memory tokens = new address[](1);
@@ -321,5 +326,33 @@ contract SkiaAccountSettlementAuthorityRefusalTest {
         bytes memory inner = _swapInner(relayer, address(token), 1e18);
         PackedUserOperation memory op = _op(address(swap), 0, inner, SESSION_PK);
         _assertSuccess(_validate(op), "D4: session swap still validates post-E3-extension");
+    }
+
+    /// Row D5 — the upstream v4.3 surface: authorize(address)/revoke() are
+    /// upstream's ACTUAL grant/revoke pair (2026-12-28 extension — the fork
+    /// generation re-syncs to it), refused under the same permissive policy.
+    /// The refusal fires at validation on the selector alone, so it holds for
+    /// any settlement generation that moves to the upstream surface.
+    function test_D5_upstreamAuthorizeAndRevokeRefused() public {
+        _grantPermissiveAuthorityPolicy();
+
+        PackedUserOperation memory opGrant = _op(
+            address(swap),
+            0,
+            abi.encodeWithSelector(SEL_AUTHORIZE_UPSTREAM, attacker),
+            SESSION_PK
+        );
+        _assertFailed(_validate(opGrant), "D5: session authorize(address) refused - upstream v4.3 grant surface");
+
+        PackedUserOperation memory opRevoke = _op(
+            address(swap),
+            0,
+            abi.encodeWithSelector(SEL_REVOKE_UPSTREAM),
+            SESSION_PK
+        );
+        _assertFailed(_validate(opRevoke), "D5b: session revoke() refused - upstream v4.3 revoke surface");
+
+        _assertTrue(!swap.authorizedSigner(address(account), attacker), "D5: no signer row minted");
+        _assertTrue(!swap.authorizedSender(address(account), attacker), "D5: no sender row minted");
     }
 }
