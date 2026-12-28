@@ -790,7 +790,7 @@ info:
     contracts:
       SwapERC20:
         address: "0xe5Ee89fA4b3Ea79937a69609EC93Cd3b83E24bAc"
-        note: "AirSwap SwapERC20 v4-domain-compatible settlement (swap / swapAnySender,
+        note: "AirSwap-inspired original settlement, NOT AirSwap-domain-compatible (swap / swapAnySender,
           fee-on-signer). NONCE BEHAVIOR (contract-verified; x-verification: pending
           two-wallet receipt, SV-5): nonceBitmap is TAKER-keyed and swapAnySender burns under
           the CALLER's bitmap — one signed permissionless quote is fillable once PER DISTINCT
