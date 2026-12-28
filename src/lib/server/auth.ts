@@ -4,8 +4,13 @@ import { verifyToken } from "@/lib/server/auth-siwe";
 
 const ADDRESS_RE = /^0x[a-fA-F0-9]{40}$/;
 
-/** Parse the simulated ethSigAuth bearer: `Authorization: Bearer 0x<walletAddress>`. */
+function isLegacyBearerEnabled(): boolean {
+  return /^(1|true|yes)$/i.test(process.env.SKIA_ALLOW_LEGACY_BEARER ?? "");
+}
+
+/** Parse the legacy ethSigAuth bearer when explicitly enabled via SKIA_ALLOW_LEGACY_BEARER. */
 export function getBearerAddress(req: NextRequest): string | null {
+  if (!isLegacyBearerEnabled()) return null;
   const header = req.headers.get("authorization");
   if (!header) return null;
   const [scheme, token] = header.split(" ");
@@ -19,9 +24,8 @@ export function getBearerAddress(req: NextRequest): string | null {
  *
  *   `Bearer skia_v1.<payload>.<mac>` — challenge-signed (EIP-191 over a
  *   server-issued single-use nonce) or SIWE-session token; address RECOVERED.
- *   `Bearer 0x<walletAddress>`      — legacy simulated bearer, keeps running
- *   verbatim (posture §5 guarantee); the strict flip is a separate reviewed
- *   commit recorded in docs/ops/gate-b-flip-decision-2026-12-29.md.
+ *   `Bearer 0x<walletAddress>`      — legacy simulated bearer; gated behind
+ *   `SKIA_ALLOW_LEGACY_BEARER` (default OFF per R4-1).
  *
  * Returns the identity when one is present, else null. Existing routes keep
  * emitting unauthorized() with UNCHANGED 401/403 shapes.
@@ -47,7 +51,7 @@ export function authenticateRequest(req: NextRequest): AuthContext | null {
       tokenExpiresAt: new Date(payload.exp * 1000).toISOString(),
     };
   }
-  if (ADDRESS_RE.test(trimmed)) {
+  if (isLegacyBearerEnabled() && ADDRESS_RE.test(trimmed)) {
     return { address: trimmed, method: "asserted" };
   }
   return null;
@@ -79,10 +83,13 @@ export function errorResponse(
 }
 
 export function unauthorized(): NextResponse<QuoteError> {
+  const legacyNote = isLegacyBearerEnabled()
+    ? " (legacy `Bearer 0x<walletAddress>` temporarily enabled via SKIA_ALLOW_LEGACY_BEARER)"
+    : "";
   return errorResponse(
     401,
     "UNAUTHORIZED",
-    "Missing or invalid Authorization header. Accepted: `Bearer skia_<token>` (challenge-signed ethSigAuth, POST /api/auth/challenge then /api/auth/verify) or the legacy `Bearer 0x<walletAddress>` simulated bearer.",
+    `Missing or invalid Authorization header. Accepted: \`Bearer skia_<token>\` (challenge-signed ethSigAuth, POST /api/auth/challenge then /api/auth/verify)${legacyNote}.`,
     { retryable: false }
   );
 }
