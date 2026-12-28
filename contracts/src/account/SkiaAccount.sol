@@ -819,7 +819,7 @@ contract SkiaAccount is IAccount {
         if (data.length < 4) return value == 0 && data.length == 0; // plain transfer
         bytes4 selector;
         assembly ("memory-safe") {
-            selector := mload(add(data, 32)) // first word; bytes4 = high 4 bytes
+            selector := mload(add(data, 32)) // first word; bytes4 takes the high 4 bytes
         }
         TaggedFlag storage s = sessionSelectorAllowed[key][selector];
         if (!s.allowed || s.gen != gen) return false;
