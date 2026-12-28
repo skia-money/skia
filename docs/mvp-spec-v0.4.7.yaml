@@ -1623,7 +1623,7 @@ info:
     contracts:
       SwapERC20:
         address: "0xe5Ee89fA4b3Ea79937a69609EC93Cd3b83E24bAc"
-        note: "AirSwap SwapERC20 v4-domain-compatible settlement (swap / swapAnySender,
+        note: "AirSwap-inspired original settlement, NOT AirSwap-domain-compatible (swap / swapAnySender,
           fee-on-signer). NONCE BEHAVIOR (contract-verified; x-verification CLOSED v0.4.5 —
           SV-5 closes on the external round-3 two-wallet receipt: two distinct takers filled
           the same permissionless quote form atomically, each burn under the CALLER's bitmap):
