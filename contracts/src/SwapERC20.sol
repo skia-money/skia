@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-/// @dev Selector + encodeCall anchor only — settlement never makes typed
-///      calls against this interface (F4: transfers ride the low-level
-///      _callBool wrapper), so USDT-class tokens that return no data settle
-///      fine.
-interface IERC20 {
-    function transferFrom(address from, address to, uint256 amount) external returns (bool);
-}
+import {SafeTransferLib} from "./utils/SafeTransferLib.sol";
 
 /**
  * @title SwapERC20 — Skia testnet settlement contract
  *
- * An AirSwap SwapERC20 v4 DOMAIN-COMPATIBLE settlement contract for the Skia
- * testnet milestone. Orders are EIP-712 typed data signed over the domain
- * {name: "SwapERC20", version: "4", chainId, verifyingContract}, with Order
- * struct/typehashes byte-identical to the Skia relayer (src/lib/server/order-crypto.ts):
+ * An AirSwap-INSPIRED ORIGINAL settlement contract (divergence sweep
+ * 2026-12-28, docs/divergences-from-airswap-v4.md): NOT domain-compatible with
+ * AirSwap's SWAP_ERC20/4.3 deployments and NOT interoperable with them — the
+ * domain {name: "SwapERC20", version: "4", chainId, verifyingContract}, the
+ * nested Order/Signer/Sender/Affiliate typehashes and the authorization model
+ * are Skia's own, deliberately adapted for the ERC-4337 session-key stack.
+ * The typehashes ARE byte-identical to the Skia relayer
+ * (src/lib/server/order-crypto.ts) — that, and only that, is the compatibility
+ * this contract claims (the pre-sweep header overstated it as AirSwap
+ * compatibility; corrected pre-broadcast).
  *
  *   Order     = nonce, expiry, protocolFee, Signer signer, Sender sender, Affiliate affiliate
  *   Signer    = wallet, token, amount
@@ -116,7 +116,20 @@ interface IERC20 {
  *       §1: a reverted fill never consumes the nonce).
  *   Battery: contracts/test/SwapERC20TokenCompatibility.t.sol.
  *
- * Testnet implementation notes: deliberately self-contained (no OpenZeppelin);
+ * F4 UPGRADE (2026-12-28 — the operator's fork-the-audited-core decision, the
+ *   divergence sweep's strategic recommendation): the hand-rolled _callBool
+ *   wrapper is REPLACED by Solady's audited SafeTransferLib.trySafeTransferFrom,
+ *   vendored VERBATIM (contracts/src/utils/PROVENANCE.md — blob-verified
+ *   against upstream). Same acceptance semantics (success AND code present AND
+ *   (empty returndata OR explicit true)), same leg-specific revert strings, so
+ *   the relayer error taxonomy and this battery are unchanged — but the token
+ *   handling now IS the audited upstream primitive real AirSwap SwapERC20 v4.3
+ *   ships, instead of a reimplementation of it. Audit scope for the primitive:
+ *   the empty set. The order/domain logic remains Skia's own (no upstream
+ *   equivalent exists for the sender-bound + session-key model).
+ *
+ * Implementation notes: audited-primitive forks for token handling (Solady
+ *   SafeTransferLib, vendored verbatim); otherwise deliberately self-contained;
  * dynamic domain separator (always follows block.chainid); simplified
  * authorization model (boolean grants, no expiry variants); gas-bounded
  * cancelUpTo; malleability-guarded signatures (EIP-2 s-value bound).
@@ -452,25 +465,23 @@ contract SwapERC20 {
         );
 
         // --- Transfers: signer gives signer.token (+ fee on top), taker gives sender.token ---
-        // F4: SafeERC20-style wrapper (see header) — zero-return tokens pass,
+        // F4 (upgraded 2026-12-28): audited SafeTransferLib.trySafeTransferFrom
+        // (vendored verbatim — see PROVENANCE) — zero-return tokens pass,
         // explicit `false` or a reverted call fails with the uniform per-site
         // reason. A failed fill reverts the whole settlement: the nonce burn
         // above rolls back with it (E1 §1 — a reverted fill never consumes).
-        _callBool(
-            signer.token,
-            abi.encodeCall(IERC20.transferFrom, (signer.wallet, takerWallet, signer.amount)),
+        require(
+            SafeTransferLib.trySafeTransferFrom(signer.token, signer.wallet, takerWallet, signer.amount),
             "SIGNER_TRANSFER_FAILED"
         );
         if (feeAmount > 0) {
-            _callBool(
-                signer.token,
-                abi.encodeCall(IERC20.transferFrom, (signer.wallet, feeWallet, feeAmount)),
+            require(
+                SafeTransferLib.trySafeTransferFrom(signer.token, signer.wallet, feeWallet, feeAmount),
                 "FEE_TRANSFER_FAILED"
             );
         }
-        _callBool(
-            sender.token,
-            abi.encodeCall(IERC20.transferFrom, (takerWallet, signer.wallet, sender.amount)),
+        require(
+            SafeTransferLib.trySafeTransferFrom(sender.token, takerWallet, signer.wallet, sender.amount),
             "SENDER_TRANSFER_FAILED"
         );
     }
@@ -558,34 +569,6 @@ contract SwapERC20 {
     /* ------------------------------------------------------------------ */
     /* Internal helpers                                                    */
     /* ------------------------------------------------------------------ */
-
-    /**
-     * @dev F4 (Morpho R1, 2026-12-25): SafeERC20-style low-level token call,
-     *      self-contained (the upstream v4 SafeTransferLib posture — no
-     *      OpenZeppelin). Success requires the call to succeed AND the token
-     *      to have code AND the returndata, when present, to decode to `true`:
-     *        - zero returndata (USDT-class)   → passes;
-     *        - explicit `true`                → passes;
-     *        - explicit `false`               → fails (`reason`);
-     *        - reverted call                  → fails (`reason` — the token's
-     *          own revert reason is masked, the Solmate/OZ posture);
-     *        - malformed returndata           → abi.decode reverts (fail
-     *          closed);
-     *        - codeless target                → fails (`reason` — keeps the
-     *          PRE-FIX typed-call posture, where a codeless address failed at
-     *          ABI decode; without the guard, empty returndata from a dead
-     *          address would read as success).
-     *      Generic over calldata, so any future call site (e.g. an approve
-     *      toward USDT-class tokens, whose approve() also returns nothing)
-     *      inherits the same compatibility.
-     */
-    function _callBool(address token, bytes memory data, string memory reason) internal {
-        (bool success, bytes memory returndata) = token.call(data);
-        require(
-            success && token.code.length > 0 && (returndata.length == 0 || abi.decode(returndata, (bool))),
-            reason
-        );
-    }
 
     function _setNonceUsed(address maker, uint256 nonce) internal {
         nonceBitmap[maker][nonce >> 8] |= 1 << (nonce & 0xff);
