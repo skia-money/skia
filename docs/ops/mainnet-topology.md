@@ -99,6 +99,45 @@ string: the deploy script's generated registry `notes` still carries the pre-#43
 align with the corrected claim (the registry repin in this commit already uses the
 corrected wording).
 
+**(d) The 130 broadcast CROSSED — the F4 set is LIVE at the predicted addresses
+(2026-12-28).** The pre-broadcast preflight passed (5 planned addresses == the
+predicted manifest: salts, initCodeHashes, ctor args, operational wallets), and the
+post-deploy gate (c) confirmed **5 addresses, 0 mismatches**. The CREATE2 math held
+on-chain — the F4 bytecode (vendored SafeTransferLib transfers + F6 authority-row
+refusal) is what deployed:
+
+| Contract (130, LIVE) | Address | Block | On-chain reads (independent receipt) |
+|---|---|---|---|
+| SwapERC20 | `0x465b405a678fF3604EddD012b13dDFb3eB181F86` | 67733543 | `feeWallet()` = treasury `0xFa8f…32C4` from block 1; `owner()` = SkiaFactory; `domainSeparator()` == EIP-712 `{SwapERC20, "4", 130, verifyingContract}` |
+| SkiaAccountFactory | `0x5F4d51Ac76fB1542E642F8496bB7C38B5c918cDb` | 67733575 | `entryPoint()` = EP v0.7; `defaultMaker()` = relayer `0xaab8…7174` |
+| SkiaPaymasterPolicy | `0x7B6d85057732bC7b2d634fa3190652182b8b5b87` | 67733610 | v2 ctor (settlement, accountFactory) |
+| SkiaPaymaster | `0x40B2B55462A287317AE0BFbD0FeA2CDD6518fCd6` | 67733644 | `verifyingSigner()` = `0x0e8E…6DA2`; `sponsorPolicy()` = `0x7B6d…5b87` |
+| SkiaFactory | `0x632ebdA5127247ee1d0889250Fc085A082dCEF0C` | (pre-broadcast stage) | universal proxy + EP v0.7 present at canonical pins |
+
+Independent sandbox verify receipt (read-only, no keys): **25/25 core gates, VERIFIED**,
+sha256 `e9f661e8…7b88`, committed at `docs/workstreams/receipts/sp08-mainnet-verify-2026-12-29.json`
+— every address re-derived from the manifest (salt, initCodeHash) with the derivation
+model FIRST validated against the recorded 1301 pins (MockUSDC / MockDAI / SkiaPaymaster),
+live bytecode + runtime keccaks pinned for all five, venue USDC `0x078D…57AD6` / WETH
+`0x4200…0006` identity re-read from the contracts. Cross-chain corroboration: the
+paymaster runtime keccak matches 1301 (`0xbe3aad95…`) — same bytecode on both chains,
+exactly the F4 "retained" expectation. The env lane worked as documented in (c): a
+deployer fallback would have aborted with zero txs at gate (c)-pre; instead
+feeWallet/defaultMaker are the approved topology addresses from construction.
+
+**Wording discipline (now load-bearing):** the contracts are deployed but **not
+independently audited** — the public line is exactly: "contracts deployed, unaudited,
+caps in force, no user funds." Never "service live", never "audited". Gate B stays OFF
+until SP-02 durable state, SP-04, MG1-8, SP-08, and real signature auth pass; the
+Step-4 desk run is the PROOF, not the enablement. Queued in the verification pass:
+uniscan explorer cross-check of the four txs (bytecode vs manifest),
+`deployments/unichain-mainnet.json` + run receipts committed from the operator machine
+(durable state — the deployment is not durable until the registry and evidence are in
+the repo), and the F3 drain PoC re-run against the DEPLOYED policy as post-deploy
+confirmation (it should revert — close it even though no user funds are at risk and
+Gate B is off). The SP-07 cutover (ChainId + `CHAIN_CONFIGS` + `listingStatus` guard +
+measured anchor re-pin 80/45) rides the same commit set — docs/ops/unichain-mainnet-config.md §11.
+
 ## SP-01 result — predicted mainnet (130) address set
 
 | Contract | Predicted address | Note |
