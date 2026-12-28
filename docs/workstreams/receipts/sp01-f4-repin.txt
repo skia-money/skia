@@ -1,0 +1,2 @@
+
+FATAL: paymaster-signer address is required — pass --paymaster-signer or set SKIA_PAYMASTER_SIGNER_ADDRESS. This script is ADDRESS-ONLY by design: no private keys are read, ever.

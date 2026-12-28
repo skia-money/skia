@@ -1,0 +1,14 @@
+
+=== Skia DETERMINISTIC deployment — unichain-sepolia (chainId 1301) ===
+rpc:      https://sepolia.unichain.org
+deployer: 0x0227BC2DAE5dACf547BBa030496cD429c62fBED4
+balance:  0.019978806473366906 ETH
+feeWallet (TREASURY, constructor-wired): 0x0227BC2DAE5dACf547BBa030496cD429c62fBED4
+
+ERROR: deploying SkiaPaymaster requires a verifying-signer key.
+  1. Generate one (it never needs gas): cast wallet new
+  2. export SKIA_PAYMASTER_SIGNER_KEY=0x...
+  3. Re-run.
+
+This key signs Skia's gas-sponsorship tickets off-chain. Rotating it
+means redeploying the paymaster at a new salt (registry stays truthful).
