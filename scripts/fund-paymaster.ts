@@ -18,7 +18,7 @@
  *
  * Usage: bun scripts/fund-paymaster.ts --network <canonical-network-key>
  * Networks: arbitrum-sepolia base-sepolia ethereum-sepolia robinhood-testnet
- *           mantle-sepolia ink-sepolia xlayer-testnet
+ *           mantle-sepolia ink-sepolia xlayer-testnet unichain-mainnet
  */
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -47,6 +47,7 @@ const CANONICAL_NETWORKS = {
   "mantle-sepolia": { chainId: 5003, rpc: "https://rpc.sepolia.mantle.xyz", currency: "MNT" },
   "ink-sepolia": { chainId: 763373, rpc: "https://rpc-gel-sepolia.inkonchain.com", currency: "ETH" },
   "xlayer-testnet": { chainId: 1952, rpc: "https://testrpc.xlayer.tech/terigon", currency: "OKB" },
+  "unichain-mainnet": { chainId: 130, rpc: "https://mainnet.unichain.org", currency: "ETH" },
 } as const;
 
 type NetworkKey = keyof typeof CANONICAL_NETWORKS;
