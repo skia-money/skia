@@ -8,7 +8,7 @@
  *       cross-check that app signatures (order-crypto.ts) bind to this contract
  *   3.  on-chain hashOrder(order) == independently computed typed-data digest
  *       (typehashes match byte-for-byte)
- *   4.  mock token metadata (USDC 6 / DAI 18) + faucet balances
+ *   4.  token metadata (venue tokens on mainnet, faucet mocks on testnet)
  *   5.  REAL maker->taker swap: EIP-712 sign (app's exact types) -> approve ->
  *       swap() -> mined receipt with a real txHash
  *   6.  exact balance deltas incl. protocol fee charged to the signer on top
@@ -23,6 +23,14 @@
  *   --network arbitrum-sepolia  signer = funded deployer key, taker =
  *                               SKIA_TESTNET_TAKER_PRIVATE_KEY (if absent,
  *                               runs view-only checks 1-4 and skips swaps)
+ *   --network unichain-sepolia  1301 registry (faucet mocks); same key
+ *                               posture as arbitrum-sepolia
+ *   --network unichain-mainnet  130 registry — mock-free BY DESIGN (SP-07
+ *                               gate b): READ-ONLY verifier bound to the REAL
+ *                               venue tokens (Circle USDC / OP-stack WETH);
+ *                               checks 1-4 + the feeWallet lane run, checks
+ *                               5-11 (swaps) belong to the Step-4 desk-run
+ *                               lane, not this script
  *
  * Usage: bun scripts/verify-deployment.ts [--network arbitrum-sepolia]
  */
@@ -173,6 +181,26 @@ const NETWORKS = {
     rpc: process.env.SKIA_TESTNET_RPC_URL ?? "https://sepolia-rollup.arbitrum.io/rpc",
     chain: arbitrumSepolia satisfies Chain,
   },
+  "unichain-sepolia": {
+    chainId: 1301,
+    rpc: process.env.SKIA_UNICHAIN_SEPOLIA_RPC_URL ?? "https://sepolia.unichain.org",
+    chain: defineChain({
+      id: 1301,
+      name: "unichain-sepolia",
+      nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+      rpcUrls: { default: { http: [process.env.SKIA_UNICHAIN_SEPOLIA_RPC_URL ?? "https://sepolia.unichain.org"] } },
+    }) satisfies Chain,
+  },
+  "unichain-mainnet": {
+    chainId: 130,
+    rpc: process.env.SKIA_MAINNET_RPC_URL ?? "https://mainnet.unichain.org",
+    chain: defineChain({
+      id: 130,
+      name: "unichain-mainnet",
+      nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+      rpcUrls: { default: { http: [process.env.SKIA_MAINNET_RPC_URL ?? "https://mainnet.unichain.org"] } },
+    }) satisfies Chain,
+  },
 } as const;
 
 type NetworkName = keyof typeof NETWORKS;
@@ -192,13 +220,34 @@ if (!existsSync(registryPath)) {
 type Registry = {
   network: string;
   chainId: number;
-  contracts: Record<"SwapERC20" | "MockUSDC" | "MockDAI", { address: string; txHash: string }>;
+  // Mainnet-classified registries are mock-free BY DESIGN (SP-07 gate b):
+  // SwapERC20 is the only guaranteed entry; the mock lanes are optional.
+  contracts: { SwapERC20: { address: string; txHash: string } } & Partial<
+    Record<"MockUSDC" | "MockDAI", { address: string; txHash: string }>
+  >;
 };
 const registry: Registry = JSON.parse(await readFile(registryPath, "utf8"));
 
+// On mainnet the verifier binds to the REAL venue tokens instead of the
+// testnet faucet mocks: Circle native USDC + the OP-stack WETH9 predeploy,
+// both identity-verified on-chain by the SP-07 probe (P5: symbol/decimals/
+// name read FROM the contracts). Reading registry.contracts.MockUSDC.address
+// against the mock-free mainnet registry was a tooling bug, not a deployment
+// problem — the deploy script's own gates verified the deployment.
+const MAINNET_VENUE_TOKENS = {
+  USDC: "0x078D782b760474a361dDA0AF3839290b0EF57AD6",
+  WETH: "0x4200000000000000000000000000000000000006",
+} as const;
+const isMainnet = registry.network.includes("mainnet");
 const SWAP = registry.contracts.SwapERC20.address as `0x${string}`;
-const USDC = registry.contracts.MockUSDC.address as `0x${string}`;
-const DAI = registry.contracts.MockDAI.address as `0x${string}`;
+const USDC = (isMainnet ? MAINNET_VENUE_TOKENS.USDC : registry.contracts.MockUSDC?.address) as `0x${string}`;
+const DAI = (isMainnet ? MAINNET_VENUE_TOKENS.WETH : registry.contracts.MockDAI?.address) as `0x${string}`;
+if (!USDC || !DAI) {
+  console.error(
+    `Registry ${registryPath} carries no token entries and is not mainnet-classified — no token lane to verify. Run the deploy script for this network first.`
+  );
+  process.exit(1);
+}
 
 const swapArt = JSON.parse(await readFile(`${ROOT}/contracts/out/SwapERC20.sol/SwapERC20.json`, "utf8"));
 const mockArt = JSON.parse(await readFile(`${ROOT}/contracts/out/MockERC20.sol/MockERC20.json`, "utf8"));
@@ -285,6 +334,28 @@ async function main() {
   const usdcDecimals = (await publicClient.readContract({ address: USDC, abi: TOKEN_ABI, functionName: "decimals" })) as number;
   const daiSymbol = (await publicClient.readContract({ address: DAI, abi: TOKEN_ABI, functionName: "symbol" })) as string;
   const daiDecimals = (await publicClient.readContract({ address: DAI, abi: TOKEN_ABI, functionName: "decimals" })) as number;
+  if (isMainnet) {
+    check("venue USDC metadata (Circle native, 6)", usdcSymbol === "USDC" && usdcDecimals === 6, `${usdcSymbol}/${usdcDecimals} @ ${USDC}`);
+    check("venue WETH metadata (OP-stack predeploy, 18)", daiSymbol === "WETH" && daiDecimals === 18, `${daiSymbol}/${daiDecimals} @ ${DAI}`);
+
+    // Mainnet stays READ-ONLY: feeWallet is the TREASURY from construction
+    // (ctor arg — no setFeeWallet lane to exercise, owner is the SkiaFactory),
+    // and the real swap proof is the Step-4 desk-run lane with MG1-8 evidence,
+    // not this script.
+    const feeWalletMainnet = (await publicClient.readContract({
+      address: SWAP,
+      abi: SWAP_ABI,
+      functionName: "feeWallet",
+    })) as `0x${string}`;
+    check(
+      "feeWallet wired at construction (treasury lane, non-zero)",
+      feeWalletMainnet !== zeroAddress,
+      `${feeWalletMainnet}`
+    );
+    console.log("\n(mainnet — verifier is view-only by design: checks 5-11 belong to the Step-4 desk-run lane)");
+    report();
+    return;
+  }
   check("MockUSDC metadata", usdcSymbol === "USDC" && usdcDecimals === 6, `${usdcSymbol}/${usdcDecimals}`);
   check("MockDAI metadata", daiSymbol === "DAI" && daiDecimals === 18, `${daiSymbol}/${daiDecimals}`);
 

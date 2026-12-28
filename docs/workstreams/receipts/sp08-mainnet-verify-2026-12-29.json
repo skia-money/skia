@@ -1,0 +1,285 @@
+{
+  "tool": "sp08-independent-verify (sandbox, read-only)",
+  "charter": "post-broadcast independent verification of the chain-130 deployment against the SP-01 predicted manifest \u2014 no keys, no transactions",
+  "startedAt": "2026-12-28T18:38:27.687086+00:00",
+  "finishedAt": "2026-12-28T18:38:52.021105+00:00",
+  "rpc": {
+    "130": [
+      "https://mainnet.unichain.org",
+      "https://unichain-rpc.publicnode.com"
+    ],
+    "1301": [
+      "https://sepolia.unichain.org",
+      "https://unichain-rpc.publicnode.com"
+    ]
+  },
+  "inputs": {
+    "predictedManifest": "deployments/unichain-mainnet.predicted.json (inputCommitment 0x266782c60317ae85\u2026)",
+    "predictedManifestSha256": "cb77161c74193333dafa5ff7d27e3d268efce3f05d5bbf1ac302b1023d55fa66",
+    "knownAnswerRegistry": "deployments/unichain-sepolia.json (repin PR #46)",
+    "parityEvidence": "tool-results/sp07-mainnet-parity/parity-1798168322025.json (SP-07 VERIFIED, anchor 67419919)",
+    "reportedBlocks": {
+      "SwapERC20": 67733543,
+      "SkiaAccountFactory": 67733575,
+      "SkiaPaymasterPolicy": 67733610,
+      "SkiaPaymaster": 67733644
+    }
+  },
+  "derivationModel": "CREATE2: keccak256(0xff ++ deployer ++ salt ++ initCodeHash)[12:] \u2014 deployer = universal proxy for SkiaFactory, SkiaFactory for the four contracts (model validated by Leg B against recorded 1301 pins)",
+  "runtimeCodeHashes130": {
+    "SwapERC20": "0x74ed59eed260c245d20c475560b9f731943c0e784092281e676460db5dbf5065",
+    "SkiaAccountFactory": "0xead5da2aa32aa254ce23c2c7d24f902859e377362ff5fff473e85cc996cd83e1",
+    "SkiaPaymasterPolicy": "0x032a85bc198ae48aad7e2d5de9976aaf3fbf8224756ef67d079f1ae8499fb88a",
+    "SkiaPaymaster": "0xbe3aad9542e6f7f093d9a68860f2a93af18896eff416adcd41cb0d2f974d227a"
+  },
+  "checks": [
+    {
+      "name": "chainId == 130 (0x82)",
+      "pass": true,
+      "core": true,
+      "detail": "130"
+    },
+    {
+      "name": "1301 MockUSDC: derived == recorded registry address",
+      "pass": true,
+      "core": true,
+      "detail": "0xd70185c5eec6ec33f5ef04babdc58981f6362684"
+    },
+    {
+      "name": "1301 MockUSDC: live bytecode present",
+      "pass": true,
+      "core": false,
+      "detail": "keccak(runtime) 0xd3164834b5727c42\u2026 len 2167B",
+      "record_only": true
+    },
+    {
+      "name": "1301 MockDAI: derived == recorded registry address",
+      "pass": true,
+      "core": true,
+      "detail": "0x90783237de08d5e2a6849b540be684dffb86a398"
+    },
+    {
+      "name": "1301 MockDAI: live bytecode present",
+      "pass": true,
+      "core": false,
+      "detail": "keccak(runtime) 0x48595995f16b8ae3\u2026 len 2167B",
+      "record_only": true
+    },
+    {
+      "name": "1301 SkiaPaymaster: derived == recorded registry address",
+      "pass": true,
+      "core": true,
+      "detail": "0xbadf1cca5b8a2a58ff7d414360647f0ac456a0ce"
+    },
+    {
+      "name": "1301 SkiaPaymaster: live bytecode present",
+      "pass": true,
+      "core": false,
+      "detail": "keccak(runtime) 0xbe3aad9542e6f7f0\u2026 len 5774B",
+      "record_only": true
+    },
+    {
+      "name": "SkiaFactory: derived == predicted",
+      "pass": true,
+      "core": true,
+      "detail": "0x632ebda5127247ee1d0889250fc085a082dcef0c"
+    },
+    {
+      "name": "SkiaFactory: live bytecode present",
+      "pass": true,
+      "core": true,
+      "detail": "keccak(runtime) 0x27ef65060c6352ba\u2026 1366B"
+    },
+    {
+      "name": "SwapERC20: derived == predicted manifest address",
+      "pass": true,
+      "core": true,
+      "detail": "0x465b405a678ff3604eddd012b13ddfb3eb181f86"
+    },
+    {
+      "name": "SwapERC20: live bytecode present at predicted address",
+      "pass": true,
+      "core": true,
+      "detail": "keccak(runtime) 0x74ed59eed260c245\u2026 6639B"
+    },
+    {
+      "name": "SkiaAccountFactory: derived == predicted manifest address",
+      "pass": true,
+      "core": true,
+      "detail": "0x5f4d51ac76fb1542e642f8496bb7c38b5c918cdb"
+    },
+    {
+      "name": "SkiaAccountFactory: live bytecode present at predicted address",
+      "pass": true,
+      "core": true,
+      "detail": "keccak(runtime) 0xead5da2aa32aa254\u2026 15361B"
+    },
+    {
+      "name": "SkiaPaymasterPolicy: derived == predicted manifest address",
+      "pass": true,
+      "core": true,
+      "detail": "0x7b6d85057732bc7b2d634fa3190652182b8b5b87"
+    },
+    {
+      "name": "SkiaPaymasterPolicy: live bytecode present at predicted address",
+      "pass": true,
+      "core": true,
+      "detail": "keccak(runtime) 0x032a85bc198ae48a\u2026 2597B"
+    },
+    {
+      "name": "SkiaPaymaster: derived == predicted manifest address",
+      "pass": true,
+      "core": true,
+      "detail": "0x40b2b55462a287317ae0bfbd0fea2cdd6518fcd6"
+    },
+    {
+      "name": "SkiaPaymaster: live bytecode present at predicted address",
+      "pass": true,
+      "core": true,
+      "detail": "keccak(runtime) 0xbe3aad9542e6f7f0\u2026 5774B"
+    },
+    {
+      "name": "EntryPoint v0.7 canonical singleton: present",
+      "pass": true,
+      "core": true,
+      "detail": "0x8db5ff695839d655\u2026"
+    },
+    {
+      "name": "Arachnid universal proxy: present + runtime hash matches canonical pin",
+      "pass": true,
+      "core": true,
+      "detail": "0x2fa86add0aed31f3\u2026"
+    },
+    {
+      "name": "domainSeparator() == EIP-712 {SwapERC20, 4, 130, verifyingContract}",
+      "pass": true,
+      "core": true,
+      "detail": "0xc3a1d1092b993684bb3e7c2a6c42245afceb57c0c2a0d7a933a58298c075e301"
+    },
+    {
+      "name": "feeWallet() == treasury 0xFa8f\u202632C4 (ctor wiring, from block 1)",
+      "pass": true,
+      "core": true,
+      "detail": "0xfa8f5669c624cc0a7ffbf8a00ce42b0166e132c4"
+    },
+    {
+      "name": "owner() (record-only)",
+      "pass": true,
+      "core": false,
+      "detail": "0x632ebda5127247ee1d0889250fc085a082dcef0c",
+      "record_only": true
+    },
+    {
+      "name": "ORDER_TYPEHASH() (record-only)",
+      "pass": true,
+      "core": false,
+      "detail": "0x2584b14efb84ff98\u2026",
+      "record_only": true
+    },
+    {
+      "name": "SkiaAccountFactory.entryPoint == 0x00000000\u2026a032",
+      "pass": true,
+      "core": true,
+      "detail": "0x0000000071727de22e5e9d8baf0edac6f37da032"
+    },
+    {
+      "name": "SkiaAccountFactory.defaultMaker == 0xaab81ec8\u20267174",
+      "pass": true,
+      "core": true,
+      "detail": "0xaab81ec8d5d965c3bbbfa9971851512f09a87174"
+    },
+    {
+      "name": "SkiaPaymaster.entryPoint == 0x00000000\u2026a032",
+      "pass": true,
+      "core": true,
+      "detail": "0x0000000071727de22e5e9d8baf0edac6f37da032"
+    },
+    {
+      "name": "SkiaPaymaster.verifyingSigner == 0x0e8E1011\u20266DA2",
+      "pass": true,
+      "core": true,
+      "detail": "0x0e8e1011fa2e8fba521a733aadb26732ef4a6da2"
+    },
+    {
+      "name": "SkiaPaymaster.sponsorPolicy == 0x7B6d8505\u20265b87",
+      "pass": true,
+      "core": true,
+      "detail": "0x7b6d85057732bc7b2d634fa3190652182b8b5b87"
+    },
+    {
+      "name": "1301 SkiaPaymaster runtime policy == rebound 0xff872c25\u20264dB6",
+      "pass": true,
+      "core": false,
+      "detail": "0xff872c25a5bdfa9b7106520a790cdc7f17494db6"
+    },
+    {
+      "name": "venue USDC (Circle native) 0x078D782b760474a361dDA0AF3839290b0EF57AD6 == USDC/6",
+      "pass": true,
+      "core": true,
+      "detail": "USDC/6"
+    },
+    {
+      "name": "venue WETH (OP-stack predeploy) 0x4200000000000000000000000000000000000006 == WETH/18",
+      "pass": true,
+      "core": true,
+      "detail": "WETH/18"
+    },
+    {
+      "name": "block 67733543 (SwapERC20)",
+      "pass": true,
+      "core": false,
+      "detail": "hash 0x385794bfdb24f686\u2026 ts 1798481902",
+      "record_only": true
+    },
+    {
+      "name": "block 67733575 (SkiaAccountFactory)",
+      "pass": true,
+      "core": false,
+      "detail": "hash 0xeed1490e2de24771\u2026 ts 1798481934",
+      "record_only": true
+    },
+    {
+      "name": "block 67733610 (SkiaPaymasterPolicy)",
+      "pass": true,
+      "core": false,
+      "detail": "hash 0x2eb0518a47243d3a\u2026 ts 1798481969",
+      "record_only": true
+    },
+    {
+      "name": "block 67733644 (SkiaPaymaster)",
+      "pass": true,
+      "core": false,
+      "detail": "hash 0xcbf3ade548f593d3\u2026 ts 1798482003",
+      "record_only": true
+    },
+    {
+      "name": "130 relayer balances",
+      "pass": true,
+      "core": false,
+      "detail": "native 0.000500 ETH; USDC 1.144286",
+      "record_only": true
+    },
+    {
+      "name": "130 deployer balances",
+      "pass": true,
+      "core": false,
+      "detail": "native 0.000522 ETH; USDC 0.000000",
+      "record_only": true
+    },
+    {
+      "name": "130 treasury balances",
+      "pass": true,
+      "core": false,
+      "detail": "native 0.000000 ETH; USDC 0.000000",
+      "record_only": true
+    }
+  ],
+  "summary": {
+    "core": 25,
+    "corePassed": 25,
+    "coreFailed": 0,
+    "records": 13
+  },
+  "verdict": "VERIFIED",
+  "wordingDiscipline": "contracts deployed \u2014 unaudited (internal review + tests only), caps in force, no user funds; never 'service live'/'audited'"
+}

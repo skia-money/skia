@@ -1,0 +1,33 @@
+SP-08 independent post-broadcast verification — chain 130 (Unichain mainnet)
+Executed 2026-12-28T18:38:27Z from the z.ai delivery sandbox — READ-ONLY
+(no keys, no transactions; eth_chainId / eth_getCode / eth_call / eth_getBlockByNumber /
+eth_getBalance against mainnet.unichain.org + sepolia.unichain.org).
+
+VERDICT: VERIFIED — 25/25 core gates, 0 failures. Receipt sha256
+e9f661e87a35dc83a65975c2b1ac30ec9efcb786b43aa63019add260326f3b88
+(sp08-mainnet-verify-2026-12-29.json).
+
+Leg B (derivation model validated FIRST, on the recorded 1301 pins):
+  MockUSDC / MockDAI / SkiaPaymaster re-derived from keccak256(0xff ++ SkiaFactory
+  ++ salt ++ initCodeHash) reproduce the recorded registry addresses exactly.
+
+Leg C (the 130 broadcast set — derived == predicted == live):
+  SkiaFactory          0x632ebdA5127247ee1d0889250Fc085A082dCEF0C  (via universal proxy)
+  SwapERC20            0x465b405a678fF3604EddD012b13dDFb3eB181F86  runtime keccak 0x74ed59ee… (6639 B)
+  SkiaAccountFactory   0x5F4d51Ac76fB1542E642F8496bB7C38B5c918cDb  runtime keccak 0xead5da2a… (15361 B)
+  SkiaPaymasterPolicy  0x7B6d85057732bC7b2d634fa3190652182b8b5b87  runtime keccak 0x032a85bc… (2597 B)
+  SkiaPaymaster        0x40B2B55462A287317AE0BFbD0FeA2CDD6518fCd6  runtime keccak 0xbe3aad95… (5774 B)
+
+State reads (SwapERC20): domainSeparator() == EIP-712 {SwapERC20, "4", 130, verifyingContract};
+  feeWallet() == treasury 0xFa8f…32C4 (ctor wiring from block 1); owner() = SkiaFactory;
+  ORDER_TYPEHASH() = 0x2584b14e….
+ERC-4337 stack: SkiaAccountFactory entryPoint = EP v0.7, defaultMaker = relayer 0xaab8…7174;
+  SkiaPaymaster entryPoint = EP v0.7, verifyingSigner = 0x0e8E…6DA2, sponsorPolicy = 0x7B6d…5b87.
+  1301 cross-check: SkiaPaymaster live sponsorPolicy() == the rebound 0xff872c25…4dB6.
+Venue tokens (identity re-read FROM the contracts): USDC 0x078D…57AD6 = USDC/6;
+  WETH 0x4200…0006 = WETH/18. EP v0.7 + Arachnid universal proxy present (proxy runtime
+  hash matches the canonical pin 0x2fa86add…).
+Blocks pinned: 67733543 / 67733575 / 67733610 / 67733644 (1.000 s/block across the span).
+Balances recorded: relayer 1.144286 USDC + 0.0005 ETH; deployer 0.000522 ETH; treasury 0.
+
+Wording discipline: contracts deployed — unaudited, caps in force, no user funds.
