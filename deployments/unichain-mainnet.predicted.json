@@ -2,7 +2,7 @@
   "status": "predicted — NOT deployed (SP-01 offline simulation; no RPC, no keys)",
   "network": "unichain-mainnet",
   "chainId": 130,
-  "simulatedAt": "2026-12-25T05:30:24.765Z",
+  "simulatedAt": "2026-12-28T16:13:57.010Z",
   "rpc": null,
   "explorer": null,
   "deploymentPath": "universal proxy 0x4e59b44847b379578588920cA78FbF26c0B4956C → SkiaFactory (CREATE2, salt keccak(\"skia.factory.v1\")) → contracts (fixed salts); ERC-4337 stack binds to the canonical EntryPoint v0.7 singleton",
@@ -62,11 +62,11 @@
       "artifact": "SwapERC20",
       "salt": "0xc3315bf6858c49bdd285a6bae9feee2fd2b8c43ac182e5246fb37245457b69ae",
       "saltPreimage": "skia.swaperc20.v4.v1",
-      "initCodeHash": "0x0b6249c3e788afa65f3e05a9de5debdaf2a6f98e45df2932606447b5b25c7e30",
+      "initCodeHash": "0xa73f283ef1f59c014e2fd2e238422b9cb03876d31a9a4dfe6e26086786ea2c7a",
       "constructorArgs": [
         "0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4"
       ],
-      "predictedAddress": "0x19386941106310eBb2A2860F540021Bb1bcdFb49",
+      "predictedAddress": "0x465b405a678fF3604EddD012b13dDFb3eB181F86",
       "deployedVia": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C"
     },
     "SkiaAccountFactory": {
@@ -74,12 +74,12 @@
       "artifact": "SkiaAccountFactory",
       "salt": "0x9639879b27c13706bb60ff5ba81906763392f59f81a65421f99e8b7393f515a7",
       "saltPreimage": "skia.accountfactory.v4",
-      "initCodeHash": "0x4d6f276281fe02f7fc5db45c89080ed69ee10f965e601fe0895a17e7053017f2",
+      "initCodeHash": "0xfc4154fce11033f7b8cb84cb880ae09a6f8a3fd51807f58a137db38aaad152ac",
       "constructorArgs": [
         "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
         "0xaab81ec8d5d965C3bBBfA9971851512F09a87174"
       ],
-      "predictedAddress": "0x37F9B48C4C137a7D9203a5e6Aeb2b289C7669164",
+      "predictedAddress": "0x5F4d51Ac76fB1542E642F8496bB7C38B5c918cDb",
       "deployedVia": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
       "firstDeployment": true
     },
@@ -88,12 +88,12 @@
       "artifact": "SkiaDefaultPolicy",
       "salt": "0xe9ebd83bffa8f0f1dd487129375096fa301cdec16ce38ca2fa0e2b3810e57f94",
       "saltPreimage": "skia.paymasterpolicy.v1",
-      "initCodeHash": "0x3c5e6ea7ed6076a78b33d37f37b1210fbb8401b77178a6cfce90ae611370a103",
+      "initCodeHash": "0x8b92d598bc57e15851930b57b54995e7571de90bf62eb8e70872daa904ce6328",
       "constructorArgs": [
-        "0x19386941106310eBb2A2860F540021Bb1bcdFb49",
-        "0x37F9B48C4C137a7D9203a5e6Aeb2b289C7669164"
+        "0x465b405a678fF3604EddD012b13dDFb3eB181F86",
+        "0x5F4d51Ac76fB1542E642F8496bB7C38B5c918cDb"
       ],
-      "predictedAddress": "0x62189b55AB10E202f48dDe73E4e08d1Ba80C7724",
+      "predictedAddress": "0x7B6d85057732bC7b2d634fa3190652182b8b5b87",
       "deployedVia": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C"
     },
     "SkiaPaymaster": {
@@ -101,13 +101,13 @@
       "artifact": "SkiaPaymaster",
       "salt": "0x9fc3125279abd6e5d69b94441bc1eee9c2be90b79206ffa6f2777790e13d9ab7",
       "saltPreimage": "skia.paymaster.v2",
-      "initCodeHash": "0xe59f17b3ec17cca2a26e5ed3657295a4bd73bac7befbf5d1869fea5d9de93e3b",
+      "initCodeHash": "0x47d821eddd6cec323789a3611fc389a7dbff1bb857474bf097cb35a86a3d33b4",
       "constructorArgs": [
         "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
         "0x0e8E1011fA2e8Fba521a733AAdb26732EF4a6DA2",
-        "0x62189b55AB10E202f48dDe73E4e08d1Ba80C7724"
+        "0x7B6d85057732bC7b2d634fa3190652182b8b5b87"
       ],
-      "predictedAddress": "0x428c56E0833c5F9036E16e8bF5c477C481EAeB70",
+      "predictedAddress": "0x40B2B55462A287317AE0BFbD0FeA2CDD6518fCd6",
       "deployedVia": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C"
     }
   },
@@ -153,7 +153,7 @@
       "v4ArgEncodingAccepted": true,
       "v4PinDiffersFromV3": true,
       "fleetGeneration": "v3 (every deployed chain records skia.accountfactory.v3)",
-      "implication": "SkiaAccountFactory pin (skia.accountfactory.v4) has NO on-chain precedent — the 130 broadcast is the first v4 deployment; the deploy script's computed==actual assertion is the backstop"
+      "implication": "SkiaAccountFactory pin (skia.accountfactory.v4) has NO on-chain precedent — the 130 broadcast is the first v4 deployment. The v4 bytecode moved again 2026-12-28 (F6: the embedded SkiaAccount creationCode now carries the session-lane authority-row refusal) — same first-broadcast posture; stale-build detection beyond not-v3 rests on the branch artifact-hash pinning + the deploy script's computed==actual assertion"
     },
     "legC_policyGeneration": {
       "pass": true,
@@ -167,8 +167,8 @@
       "pass": true,
       "recordedArgsEncodingAccepted": true,
       "pinDiffersFromRecorded": true,
-      "generation": "pre-SPSEC → SPSEC (F1 sender-keyed authorization + F3b non-payable entry points; args stable)",
-      "implication": "SwapERC20 pin generation moved (SPSEC F1/F3b) with NO on-chain precedent yet — the 130 broadcast (and the follow-up 1301 redeploy + repin registry) is the first SPSEC-generation deployment; a stale pre-fix build FAILS this gate (it would reproduce the recorded pin)"
+      "generation": "pre-SPSEC → SPSEC → F4-upgrade (2026-12-28: vendored audited SafeTransferLib.trySafeTransferFrom supersedes _callBool; args stable)",
+      "implication": "SwapERC20 pin generation moved TWICE on top of the recorded pin (SPSEC F1/F3b, then the 2026-12-28 F4 wave: vendored audited SafeTransferLib.trySafeTransferFrom) with NO on-chain precedent for either — the 130 broadcast (and the follow-up 1301 redeploy + repin registry) is the first F4-generation deployment. Gate property: a build of the RECORDED generation reproduces the recorded pin and FAILS; post-recorded generations (SPSEC included) pass this gate, so the SPSEC-vs-F4 distinction rests on the branch artifact-hash pinning + the deploy-time computed==actual assertion"
     },
     "legC_paymasterGeneration": {
       "pass": true,
@@ -182,7 +182,7 @@
   "notes": [
     "Addresses are a pure function of (proxy, salts, artifacts, topology args). Changing ANY input moves the set — re-run scripts/predict-create2.ts, never hand-edit this file.",
     "Salt preimages unchanged: skia.factory.v1, skia.swaperc20.v4.v1, skia.accountfactory.v4, skia.paymasterpolicy.v1, skia.paymaster.v2.",
-    "SPSEC (2026-12-18 private disclosure, Delynith Security): this predicted set is generated from the POST-FIX artifact generation — SwapERC20 with the sender-keyed authorization (F1) + non-payable entry points (F3b), SkiaDefaultPolicy v2 ctor (settlement, accountFactory) with the lane-3 registry + selector allowlist (F3), SkiaAccountFactory with the createdAccount registry (F3), and the completed paymaster stake lifecycle (F2). The pre-fix generation is dead: the Leg C policy proof rejects the recorded v1 pin against any stale build.",
+    "SPSEC (2026-12-18 private disclosure, Delynith Security): this predicted set is generated from the POST-FIX artifact generation — SwapERC20 with the sender-keyed authorization (F1) + non-payable entry points (F3b), SkiaDefaultPolicy v2 ctor (settlement, accountFactory) with the lane-3 registry + selector allowlist (F3), SkiaAccountFactory with the createdAccount registry (F3), and the completed paymaster stake lifecycle (F2). The pre-fix generation is dead: the Leg C policy proof rejects the recorded v1 pin against any stale build. 2026-12-28 F4 wave: this set is generated from the F4 artifact generation (vendored audited SafeTransferLib settlement transfers + session-lane authority-row refusal) — the SPSEC-generation pins are dead too; the SwapERC20/SkiaAccountFactory entries above are F4-generation.",
     "MockUSDC / MockDAI excluded (testnet-only faucet mocks). The deploy script's contractSpecs() is network-scoped since the SP-07 mock filter: mainnet-classified networks (name contains 'mainnet' or chainId 130) exclude mock-only specs automatically, and the deployed set is asserted against this manifest before any faucet or registry write (deploy-script gate c — the legC v4 backstop).",
     "Universal proxy presence on 130 is an SP-07 probe item (P10); if absent, the deploy script funds the one-time signer and broadcasts the canonical pre-signed tx — but on mainnet that path now requires explicit confirmation (--deploy-universal-proxy).",
     "SP-07 remains the chain-130 config gate: RPC choice (Pocket vs native), real USDC/WETH pins, parity probe, NETWORKS entry.",
