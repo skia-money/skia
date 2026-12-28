@@ -122,3 +122,54 @@ every predicted address moves. Per
 Step 4 relayer funding — 130 native USDC to `0xaab8…7174` — remains the
 ONLY blocker (operator-side). F4 merges BEFORE the redeploy so the cascade
 regenerates once.
+
+
+---
+
+## ADDENDUM 2026-12-28 — fork-the-audited-core upgrade + upstream-surface completion
+
+Operator decision (2026-12-28, after the divergence sweep): fork the audited
+core and adapt minimally; audited library primitives (Solady/OZ-class) are a
+base we adapt and own. Applied on top of this wave, SAME generation:
+
+1. **F4 upgraded** — the hand-rolled `_callBool` wrapper is replaced by
+   Solady's audited `SafeTransferLib.trySafeTransferFrom`, vendored VERBATIM
+   (`contracts/src/utils/SafeTransferLib.sol`, blob-verified
+   `5b322124c13b6dcd39e4e66495d258dcf53c3d9e`; provenance:
+   `contracts/src/utils/PROVENANCE.md`). Same acceptance predicate, same
+   leg-specific revert strings — the relayer error taxonomy and this wave's
+   battery are unchanged. Audit scope for the primitive: the empty set.
+2. **E3-extension surface completed** — upstream v4.3's ACTUAL grant/revoke
+   pair, `authorize(address)` (0xb6a5d7de) and `revoke()` (0xb6549f75), joins
+   the denylist. The original table carried the v2-era single-argument shapes
+   (`authorizeSender(address)`/`authorizeSigner(address)`) but missed the
+   functions upstream v4.3 actually ships — the deny now covers any
+   settlement generation that re-syncs to the real upstream surface. Battery
+   row D5 pins it.
+3. **Claim correction** — the "AirSwap v4 domain-compatible" header claim was
+   FALSE (different domain `SwapERC20/4`, nested Order typehash, no
+   interoperability) and is corrected everywhere to "AirSwap-inspired
+   original": contract header, `docs/testnet-deployment.md`, both spec yamls
+   (`mvp-spec-v0.4.0.yaml`, `mvp-spec-v0.4.7.yaml`), and the divergence
+   ledger's update block. Compatibility is claimed ONLY against the Skia
+   relayer (`src/lib/server/order-crypto.ts`); no audit inheritance and no
+   AirSwap interop is claimed or implied. The two spec-yaml one-liners are
+   applied in the working tree and land via the follow-up docs pass
+   (content-API size limits defer them from this commit set).
+4. **Policy triage CONFIRMED (unchanged)** — the sweep's defense-in-depth
+   suggestion for policy lane-1 was reviewed and REJECTED for exactly the
+   reason recorded in §3 above: SkiaDefaultPolicy cannot distinguish
+   owner-signed from session-key-signed ops, so a policy-side narrowing would
+   break owner-sponsored admin ops with zero security gain. The account
+   boundary is the authority boundary.
+5. **Battery floor** — 54/54 across 7 suites (§5-A/B/C + §5-D with D5 + the
+   F4 battery rows 1–6; new rows 5/6 pin the SENDER-leg and FEE-leg
+   false-failure taxonomy strings the relayer maps on).
+6. **Funding status at upgrade time (on-chain, 2026-12-28)** — relayer
+   `0xaab8…7174` holds 1.144286 native USDC (`0x078D782b…57AD6`, name/symbol/
+   decimals verified on-chain) of the 130 target — shortfall 128.86 — plus
+   0.0005 ETH gas. Step 4 broadcast HOLD unchanged (operator-side). Probe:
+   `python3 scripts/check_relayer_funding.py`.
+
+Cascade consequences UNCHANGED: initCode moves (SwapERC20 + SkiaAccount +
+SkiaAccountFactory) → the same Leg C refresh; salt preimages unchanged.
