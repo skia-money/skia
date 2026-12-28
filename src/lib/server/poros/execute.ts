@@ -132,6 +132,11 @@ function bpsToFeeUnits(bps: number): number {
  *  to the recorded default (decimal-STRING law — the same isValidDecimalAmount
  *  predicate every surface validates amounts against; "1e1"-style floats and
  *  JSON-number semantics are refused, never parsed). */
+function isDegradedCeilingWaived(): boolean {
+  const raw = (process.env.POROS_DEGRADED_CEILING_USD ?? "10").trim().toLowerCase();
+  return raw === "off" || raw === "0";
+}
+
 function degradedCeilingUnits(decimals: number): bigint {
   // truncateToDecimals FIRST (explicit round-down): the ceiling may bind at
   // sub-unit dust — under-authorize, never over (the recorded semantics) —
@@ -139,6 +144,7 @@ function degradedCeilingUnits(decimals: number): bigint {
   // represent exactly.
   const fallback = () => BigInt(toBaseUnits(truncateToDecimals("10", decimals), decimals));
   const raw = (process.env.POROS_DEGRADED_CEILING_USD ?? "10").trim();
+  if (raw.toLowerCase() === "off" || raw === "0") return fallback();
   if (!isValidDecimalAmount(raw)) return fallback();
   return BigInt(toBaseUnits(truncateToDecimals(raw, decimals), decimals));
 }
@@ -605,8 +611,13 @@ export async function executeVenueRoute(params: ExecuteVenueRouteParams): Promis
           false
         );
       }
+      const ceilingWaiver = isDegradedCeilingWaived();
       const ceilingUnits = degradedCeilingUnits(leg.decimals);
-      if (leg.units > ceilingUnits) {
+      if (ceilingWaiver) {
+        console.warn(
+          `[poros] ceilingWaiver=true for ${row.tokenIn} -> ${row.tokenOut} on ${row.chainId} (POROS_DEGRADED_CEILING_USD=${(process.env.POROS_DEGRADED_CEILING_USD ?? "10").trim()})`
+        );
+      } else if (leg.units > ceilingUnits) {
         throw new ChainError(
           400,
           "CEILING_EXCEEDED",
