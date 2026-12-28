@@ -6,10 +6,13 @@
 
 /**
  * App-chain keys (CONTRACT-5 cutover, operator decision 2026-11-13):
- *   LIVE (9)     — ethereum | arbitrum | base | robinhood | mantle | ink | xlayer |
+ *   LIVE (10)    — ethereum | arbitrum | base | robinhood | mantle | ink | xlayer |
  *                  monad | unichain (unichain joined 2026-12-03, Poros MVP1:
- *                  canonical set byte-verified on chain 1301) — each bound to a
- *                  live canonical TESTNET deployment
+ *                  canonical set byte-verified on chain 1301) | unichain-mainnet
+ *                  (joined 2026-12-28, the SP-07 cutover: the FIRST label whose
+ *                  canonical deployment is a MAINNET set — chain 130 both sides)
+ *                  — testnet-bound labels settle on their testnets; the mainnet
+ *                  label settles on 130 itself
  *                  (SKIA_BACKED_CHAIN / NETWORK_BACKED_CHAIN decides which one
  *                  the ACTIVE settlement network backs; the rest settle DB-simulated
  *                  with honest labels, and unichain quotes additionally carry the
@@ -29,6 +32,7 @@ export type ChainId =
   | "xlayer"
   | "monad"
   | "unichain"
+  | "unichain-mainnet"
   | "taiko"
   | "bsc"
   | "polygon"
@@ -84,6 +88,17 @@ export const CHAINS: Record<ChainId, ChainMeta> = {
   // change-list.md). Quotes on unichain route relayer-first with the Poros
   // Uniswap v3 adapter as the fallback lane (routeSource on the response).
   unichain: { name: "Unichain", chainIdNumeric: 130, explorer: "uniscan", status: "live", settlementChainIdNumeric: 1301 },
+  // unichain-mainnet (SP-07 cutover, 2026-12-28 — docs/ops/unichain-mainnet-config.md
+  // §9 steps 1+3, §11): 10th live label. The F4 contract set is LIVE on chain 130 at
+  // the predicted CREATE2 addresses (broadcast 2026-12-28; independent verify receipt
+  // 25/25 core gates, sha256 e9f661e8…; the registry lands from the operator machine
+  // as deployments/unichain-mainnet.json). settlementChainIdNumeric = 130: this label
+  // is MAINNET-both-sides. Backed by NO active network yet (NETWORK_BACKED_CHAIN has
+  // no row — quotes on this label settle DB-simulated with honest labels until an
+  // operator decision points SKIA_BACKED_CHAIN / SKIA_EVM_NETWORK at it). Gate B
+  // stays OFF: the adapter lane is QUOTABLE (CHAIN_CONFIGS, same commit), never
+  // executable by this change.
+  "unichain-mainnet": { name: "Unichain Mainnet", chainIdNumeric: 130, explorer: "uniscan", status: "live", settlementChainIdNumeric: 130 },
   // DORMANT — no deployment, no testing, not Phase 1 (operator decision 2026-11-13).
   taiko: { name: "Taiko", chainIdNumeric: 167000, explorer: "taikoscan", status: "dormant", settlementChainIdNumeric: null },
   bsc: { name: "BNB Chain", chainIdNumeric: 56, explorer: "bscscan", status: "dormant", settlementChainIdNumeric: null },
