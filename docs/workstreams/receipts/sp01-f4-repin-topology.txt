@@ -1,0 +1,2 @@
+
+FATAL: deployer address is required — pass --deployer or set SKIA_DEPLOYER_ADDRESS. This script is ADDRESS-ONLY by design: no private keys are read, ever.

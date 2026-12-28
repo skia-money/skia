@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { errorResponse, getBearerAddress, unauthorized } from "@/lib/server/auth";
+import { errorResponse, authenticateRequest, unauthorized } from "@/lib/server/auth";
 import { checkRateLimit } from "@/lib/server/rate-limit";
 import { LedgerError, issueInvoice, loadReceivable } from "@/lib/server/invoice-ledger";
 import { activeChainFacts, resolveCurrencyToken } from "@/lib/server/payment-intent";
@@ -39,7 +39,7 @@ const demoSchema = z.object({
  * law with /v1 (the same gate module); the response carries the verdict.
  */
 export async function POST(req: NextRequest) {
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   if (!bearer) return unauthorized();
 
   const rl = checkRateLimit(`invoice-demo:${bearer.toLowerCase()}`, 60, 60_000);

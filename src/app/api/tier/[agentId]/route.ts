@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { errorResponse, forbidden, getBearerAddress, sameAddress, unauthorized } from "@/lib/server/auth";
+import { errorResponse, forbidden, authenticateRequest, sameAddress, unauthorized } from "@/lib/server/auth";
 import { buildTierStatus } from "@/lib/server/tier";
 
 export const dynamic = "force-dynamic";
@@ -8,7 +8,7 @@ export async function GET(
   req: NextRequest,
   ctx: { params: Promise<{ agentId: string }> }
 ) {
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   if (!bearer) return unauthorized();
   const { agentId } = await ctx.params;
   if (!sameAddress(bearer, agentId)) {

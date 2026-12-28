@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { errorResponse, getBearerAddress, sameAddress, unauthorized } from "@/lib/server/auth";
+import { errorResponse, authenticateRequest, sameAddress, unauthorized } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -8,7 +8,7 @@ export async function DELETE(
   req: NextRequest,
   ctx: { params: Promise<{ subscriptionId: string }> }
 ) {
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   if (!bearer) return unauthorized();
   const { subscriptionId } = await ctx.params;
 

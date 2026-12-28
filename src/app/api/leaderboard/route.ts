@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Leaderboard } from "@/lib/wallet-types";
-import { getBearerAddress, unauthorized } from "@/lib/server/auth";
+import { authenticateRequest, unauthorized } from "@/lib/server/auth";
 import { ensureLeaderboardSeed } from "@/lib/server/seed";
 import { buildTierStatus, rebateRateOf } from "@/lib/server/tier";
 import { db } from "@/lib/db";
@@ -9,7 +9,7 @@ import { formatUsd } from "@/lib/server/quote-math";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   if (!bearer) return unauthorized();
 
   await ensureLeaderboardSeed();

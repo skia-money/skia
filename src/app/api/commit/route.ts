@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { ChainId, ZERO_ADDRESS } from "@/lib/wallet-types";
-import { errorResponse, forbidden, getBearerAddress, sameAddress, unauthorized } from "@/lib/server/auth";
+import { errorResponse, forbidden, authenticateRequest, sameAddress, unauthorized } from "@/lib/server/auth";
 import { checkRateLimit } from "@/lib/server/rate-limit";
 import { isChainId, resolveTokenRef } from "@/lib/server/quote-math";
 import { newId } from "@/lib/server/ids";
@@ -55,7 +55,7 @@ const schema = z.object({
  * consistent with the fields it claims.
  */
 export async function POST(req: NextRequest) {
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   if (!bearer) return unauthorized();
 
   const rl = checkRateLimit(`commit:${bearer.toLowerCase()}`, COMMIT_RATE_LIMIT, COMMIT_WINDOW_MS);

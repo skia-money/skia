@@ -10,7 +10,7 @@ import {
   X402_PRICES,
   tokenAddress,
 } from "@/lib/wallet-types";
-import { errorResponse, getBearerAddress, unauthorized } from "@/lib/server/auth";
+import { errorResponse, authenticateRequest, unauthorized } from "@/lib/server/auth";
 import { checkRateLimit, rateLimitHeaders } from "@/lib/server/rate-limit";
 import { isChainId, isValidDecimalAmount, resolveTokenInput } from "@/lib/server/quote-math";
 import { porosSymbolsFor } from "@/lib/server/poros/router";
@@ -175,7 +175,7 @@ export async function GET(req: NextRequest) {
   const checked = validateQuoteInput(parsed.data);
   if (!checked.ok) return checked.response;
 
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   const tier = await resolveQuoteTier(bearer);
   try {
     const { response } = await issueQuoteMapped({
@@ -198,7 +198,7 @@ export async function GET(req: NextRequest) {
 
 /** POST /quote — Edge layer, x402 paid, correlated to the authenticated signer. */
 export async function POST(req: NextRequest) {
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   if (!bearer) return unauthorized();
 
   const rl = checkRateLimit(`edge-quote:${bearer.toLowerCase()}`, QUOTE_BURST_LIMIT, QUOTE_WINDOW_MS);
