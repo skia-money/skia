@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-interface IERC20 {
-    function transferFrom(address from, address to, uint256 amount) external returns (bool);
-}
+import {SafeTransferLib} from "./utils/SafeTransferLib.sol";
 
 /**
  * @title SwapERC20 — Skia testnet settlement contract
  *
- * An AirSwap SwapERC20 v4 DOMAIN-COMPATIBLE settlement contract for the Skia
- * testnet milestone. Orders are EIP-712 typed data signed over the domain
- * {name: "SwapERC20", version: "4", chainId, verifyingContract}, with Order
- * struct/typehashes byte-identical to the Skia relayer (src/lib/server/order-crypto.ts):
+ * An AirSwap-INSPIRED ORIGINAL settlement contract (divergence sweep
+ * 2026-12-28, docs/divergences-from-airswap-v4.md): NOT domain-compatible with
+ * AirSwap's SWAP_ERC20/4.3 deployments and NOT interoperable with them — the
+ * domain {name: "SwapERC20", version: "4", chainId, verifyingContract}, the
+ * nested Order/Signer/Sender/Affiliate typehashes and the authorization model
+ * are Skia's own, deliberately adapted for the ERC-4337 session-key stack.
+ * The typehashes ARE byte-identical to the Skia relayer
+ * (src/lib/server/order-crypto.ts) — that, and only that, is the compatibility
+ * this contract claims (the pre-sweep header overstated it as AirSwap
+ * compatibility; corrected pre-broadcast).
  *
  *   Order     = nonce, expiry, protocolFee, Signer signer, Sender sender, Affiliate affiliate
  *   Signer    = wallet, token, amount
@@ -83,7 +87,49 @@ interface IERC20 {
  *     (settlement is ERC-20-only, and the sponsorship policy additionally
  *     rejects value-carrying settlement ops).
  *
- * Testnet implementation notes: deliberately self-contained (no OpenZeppelin);
+ * F4 (2026-12-25 Morpho governance pre-rollout review — R1 token hardening):
+ *   _settle()'s three transferFrom sites used a STRICT typed interface —
+ *   `IERC20.transferFrom(...) returns (bool)` under require — which reverts
+ *   at ABI decode on tokens that return ZERO returndata on success
+ *   (USDT-class). The deleted "testnet token set is known-standard
+ *   MockERC20s" comment admitted the assumption; the launch venue set is
+ *   wider than the testnet mocks, so the assumption had to go BEFORE the
+ *   first mainnet broadcast (folding the fix into the pre-broadcast wave
+ *   absorbs the initCodeHash change into the same generation cascade,
+ *   instead of moving settlement addresses after the venue is live). All
+ *   three sites now route through a self-contained `_callBool` wrapper
+ *   (upstream v4's SafeTransferLib posture — no OpenZeppelin):
+ *     success AND code present AND (returndata empty OR decodes to true).
+ *   Behavior matrix:
+ *     - bool-returning tokens (standard ERC20 / MockERC20): IDENTICAL
+ *       outcomes and revert strings;
+ *     - zero-return tokens (USDT-class): previously UNSETTLEABLE (typed
+ *       decode revert) — now settle;
+ *     - false-returning tokens: still fail closed, uniform per-site reason
+ *       (SIGNER/FEE/SENDER_TRANSFER_FAILED);
+ *     - reverting tokens: fail closed, own reason masked (Solmate/OZ
+ *       posture);
+ *     - codeless token addresses: still fail closed (the code guard keeps
+ *       the pre-fix typed-call posture — without it, empty returndata from
+ *       a dead address would read as success);
+ *     - a failed fill reverts ATOMICALLY — the nonce burn rolls back (E1
+ *       §1: a reverted fill never consumes the nonce).
+ *   Battery: contracts/test/SwapERC20TokenCompatibility.t.sol.
+ *
+ * F4 UPGRADE (2026-12-28 — the operator's fork-the-audited-core decision, the
+ *   divergence sweep's strategic recommendation): the hand-rolled _callBool
+ *   wrapper is REPLACED by Solady's audited SafeTransferLib.trySafeTransferFrom,
+ *   vendored VERBATIM (contracts/src/utils/PROVENANCE.md — blob-verified
+ *   against upstream). Same acceptance semantics (success AND code present AND
+ *   (empty returndata OR explicit true)), same leg-specific revert strings, so
+ *   the relayer error taxonomy and this battery are unchanged — but the token
+ *   handling now IS the audited upstream primitive real AirSwap SwapERC20 v4.3
+ *   ships, instead of a reimplementation of it. Audit scope for the primitive:
+ *   the empty set. The order/domain logic remains Skia's own (no upstream
+ *   equivalent exists for the sender-bound + session-key model).
+ *
+ * Implementation notes: audited-primitive forks for token handling (Solady
+ *   SafeTransferLib, vendored verbatim); otherwise deliberately self-contained;
  * dynamic domain separator (always follows block.chainid); simplified
  * authorization model (boolean grants, no expiry variants); gas-bounded
  * cancelUpTo; malleability-guarded signatures (EIP-2 s-value bound).
@@ -419,19 +465,23 @@ contract SwapERC20 {
         );
 
         // --- Transfers: signer gives signer.token (+ fee on top), taker gives sender.token ---
-        // Return values checked (testnet token set is known-standard MockERC20s).
+        // F4 (upgraded 2026-12-28): audited SafeTransferLib.trySafeTransferFrom
+        // (vendored verbatim — see PROVENANCE) — zero-return tokens pass,
+        // explicit `false` or a reverted call fails with the uniform per-site
+        // reason. A failed fill reverts the whole settlement: the nonce burn
+        // above rolls back with it (E1 §1 — a reverted fill never consumes).
         require(
-            IERC20(signer.token).transferFrom(signer.wallet, takerWallet, signer.amount),
+            SafeTransferLib.trySafeTransferFrom(signer.token, signer.wallet, takerWallet, signer.amount),
             "SIGNER_TRANSFER_FAILED"
         );
         if (feeAmount > 0) {
             require(
-                IERC20(signer.token).transferFrom(signer.wallet, feeWallet, feeAmount),
+                SafeTransferLib.trySafeTransferFrom(signer.token, signer.wallet, feeWallet, feeAmount),
                 "FEE_TRANSFER_FAILED"
             );
         }
         require(
-            IERC20(sender.token).transferFrom(takerWallet, signer.wallet, sender.amount),
+            SafeTransferLib.trySafeTransferFrom(sender.token, takerWallet, signer.wallet, sender.amount),
             "SENDER_TRANSFER_FAILED"
         );
     }

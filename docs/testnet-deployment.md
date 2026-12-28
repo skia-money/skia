@@ -10,8 +10,10 @@ and verified end-to-end on-chain. Two targets share one pipeline:
 
 ## Components
 
-- `contracts/src/SwapERC20.sol` — AirSwap **SwapERC20 v4 domain-compatible**
-  settlement contract. EIP-712 domain `{name: "SwapERC20", version: "4", chainId,
+- `contracts/src/SwapERC20.sol` — AirSwap-**inspired original** settlement
+  contract (NOT domain-compatible with AirSwap deployments — the 2026-12-28
+  divergence sweep corrected the earlier claim; compatibility is with
+  `src/lib/server/order-crypto.ts` ONLY). EIP-712 domain `{name: "SwapERC20", version: "4", chainId,
   verifyingContract}`; Order = `{nonce, expiry, protocolFee, Signer, Sender,
   Affiliate}` with typehashes matching `src/lib/server/order-crypto.ts`
   byte-for-byte (NOTE: referenced struct types are listed **alphabetically** —
@@ -49,6 +51,12 @@ and verified end-to-end on-chain. Two targets share one pipeline:
   allowlists. Fee-on-signer in bps charged ON TOP of signerAmount,
   `feeWallet` owner-set, `cancel`/`cancelUpTo`, signer/sender authorizations,
   reentrancy guard.
+  UPDATE (2026-12-28, post-SP-08 E1): the TAKER-keyed story above describes the
+  PRE-E1 generation only. The shipped contract keys the bitmap to the MAKER
+  (§1 Design A): one fill burns one nonce GLOBALLY for that maker, a second
+  presentation reverts whichever address settles it, and maker
+  `cancel`/`cancelUpTo` act on the maker's own space. Battery:
+  `contracts/test/SwapERC20NonceSemantics.t.sol`.
 - `contracts/src/mocks/MockERC20.sol` — dependency-free ERC20 with public
   `faucet()` (1M tokens/call). Deployed as **MockUSDC (6 decimals)** and
   **MockDAI (18 decimals)** so the app token registry maps by symbol.

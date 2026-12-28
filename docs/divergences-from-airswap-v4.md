@@ -111,3 +111,42 @@ contract header or inline comments:
 > D-5 is not a "simplification" — it is the confirmed P0-1 hazard; it is listed
 > here only so the divergence ledger is complete. Its fix is owned by the P0
 > wave in the gameplan, not by this document.
+
+
+---
+
+## UPDATE 2026-12-28 — divergence sweep closed out in the F4 wave (2026-12-25 + 2026-12-28 upgrade)
+
+The full-source sweep (war-room input 2026-12-25, triaged and executed
+2026-12-28) confirmed the ledger above and closed its stale rows:
+
+- **D-5 (nonce ownership)** — RESOLVED by v4 E1 (§1 Design A, maker-keyed
+  nonces): fills burn `(signer.wallet, nonce)` globally; a permissionless
+  order fills ONCE no matter who presents it; `cancel`/`cancelUpTo` act on
+  the maker's own space. Battery: `contracts/test/SwapERC20NonceSemantics.t.sol`.
+  The "TAKER-keyed" text in the D-5 row describes the PRE-E1 generation only.
+- **D-7 (transfer safety)** — SUPERSEDED by F4: settlement transfers run
+  through Solady `SafeTransferLib.trySafeTransferFrom` (vendored verbatim,
+  blob-verified — `contracts/src/utils/PROVENANCE.md`). No-return
+  (USDT-class) tokens settle; explicit-false, reverting, and codeless-address
+  tokens fail closed with the leg strings the relayer maps. Battery:
+  `contracts/test/SwapERC20TokenCompatibility.t.sol` (rows 1–6).
+- **NEW: session-lane authority-grant refusal (E3 extension)** — the E3
+  approval refusal extends to the settlement contract's authority-row
+  selectors: `authorizeSender`/`authorizeSigner` bool + single-arg variants,
+  the revoke pair, and upstream v4.3's `authorize(address)`/`revoke()` —
+  unconditionally on the session lane, beating a deliberately permissive
+  policy. The sponsorship policy is deliberately NOT narrowed (owner-signed
+  ops are indistinguishable at the paymaster; see the wave record §3).
+  Battery: `contracts/test/SkiaAccountSettlementAuthorityRefusal.t.sol` (D1–D5).
+- **CLAIM CORRECTION** — the "AirSwap v4 domain-compatible" header claim was
+  false and is corrected everywhere to "AirSwap-inspired original": the
+  domain `{SwapERC20/4}`, the nested Order typehash, and the authorization
+  model are Skia's own; compatibility is claimed ONLY against the Skia
+  relayer (`src/lib/server/order-crypto.ts`). No audit inheritance, no
+  interoperability with AirSwap deployments.
+
+Strategic posture (operator, 2026-12-28): fork the audited core, adapt
+minimally — SafeTransferLib is the first landing; the settlement-core fork of
+AirSwap v4.3 is the next reviewed generation, with the Skia deltas
+re-expressed as a small patch series on the upstream file.
