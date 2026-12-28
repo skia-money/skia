@@ -29,7 +29,7 @@
  *                 — SPSEC F3 (2026-12-18 Delynith disclosure): the policy
  *                   ctor gains the account-factory registry pin; old
  *                   single-arg arg-list REJECTED.
- *               SwapERC20 / SkiaPaymaster: pre-SPSEC → SPSEC
+ *               SwapERC20 / SkiaPaymaster: pre-SPSEC → SPSEC → F4 (2026-12-28)
  *                 — SPSEC F1/F2/F3b: args stable, BYTECODE moved; recorded
  *                   args still encode, the current pin differs, and a stale
  *                   pre-fix build would reproduce the recorded pin (fatal).
@@ -397,7 +397,13 @@ const legCPolicySpecial = {
 const legCSwapSpecial = {
   recordedArgsEncodingAccepted: false,
   pinDiffersFromRecorded: false,
-  generation: "pre-SPSEC → SPSEC (F1 sender-keyed authorization + F3b non-payable entry points; args stable)",
+  // 2026-12-28 F4 wave: the artifact moved AGAIN on top of SPSEC (vendored
+  // audited SafeTransferLib.trySafeTransferFrom supersedes _callBool; ctor
+  // args stable). The recorded pin predates BOTH moves — the gate proves the
+  // artifact is not the recorded generation; the SPSEC-vs-F4 distinction is
+  // pinned by the branch artifact hashes + the deploy-time computed==actual
+  // assertion.
+  generation: "pre-SPSEC → SPSEC → F4-upgrade (2026-12-28: vendored audited SafeTransferLib.trySafeTransferFrom supersedes _callBool; args stable)",
 };
 
 const legCPaymasterSpecial = {
@@ -721,7 +727,7 @@ const predictedJson = {
       pass: true,
       ...legCSpecial,
       implication:
-        "SkiaAccountFactory pin (skia.accountfactory.v4) has NO on-chain precedent — the 130 broadcast is the first v4 deployment; the deploy script's computed==actual assertion is the backstop",
+        "SkiaAccountFactory pin (skia.accountfactory.v4) has NO on-chain precedent — the 130 broadcast is the first v4 deployment. The v4 bytecode moved again 2026-12-28 (F6: the embedded SkiaAccount creationCode now carries the session-lane authority-row refusal) — same first-broadcast posture; stale-build detection beyond not-v3 rests on the branch artifact-hash pinning + the deploy script's computed==actual assertion",
     },
     legC_policyGeneration: {
       pass: true,
@@ -733,7 +739,7 @@ const predictedJson = {
       pass: true,
       ...legCSwapSpecial,
       implication:
-        "SwapERC20 pin generation moved (SPSEC F1/F3b) with NO on-chain precedent yet — the 130 broadcast (and the follow-up 1301 redeploy + repin registry) is the first SPSEC-generation deployment; a stale pre-fix build FAILS this gate (it would reproduce the recorded pin)",
+        "SwapERC20 pin generation moved TWICE on top of the recorded pin (SPSEC F1/F3b, then the 2026-12-28 F4 wave: vendored audited SafeTransferLib.trySafeTransferFrom) with NO on-chain precedent for either — the 130 broadcast (and the follow-up 1301 redeploy + repin registry) is the first F4-generation deployment. Gate property: a build of the RECORDED generation reproduces the recorded pin and FAILS; post-recorded generations (SPSEC included) pass this gate, so the SPSEC-vs-F4 distinction rests on the branch artifact-hash pinning + the deploy-time computed==actual assertion",
     },
     legC_paymasterGeneration: {
       pass: true,
@@ -746,7 +752,7 @@ const predictedJson = {
   notes: [
     "Addresses are a pure function of (proxy, salts, artifacts, topology args). Changing ANY input moves the set — re-run scripts/predict-create2.ts, never hand-edit this file.",
     "Salt preimages unchanged: skia.factory.v1, skia.swaperc20.v4.v1, skia.accountfactory.v4, skia.paymasterpolicy.v1, skia.paymaster.v2.",
-    "SPSEC (2026-12-18 private disclosure, Delynith Security): this predicted set is generated from the POST-FIX artifact generation — SwapERC20 with the sender-keyed authorization (F1) + non-payable entry points (F3b), SkiaDefaultPolicy v2 ctor (settlement, accountFactory) with the lane-3 registry + selector allowlist (F3), SkiaAccountFactory with the createdAccount registry (F3), and the completed paymaster stake lifecycle (F2). The pre-fix generation is dead: the Leg C policy proof rejects the recorded v1 pin against any stale build.",
+    "SPSEC (2026-12-18 private disclosure, Delynith Security): this predicted set is generated from the POST-FIX artifact generation — SwapERC20 with the sender-keyed authorization (F1) + non-payable entry points (F3b), SkiaDefaultPolicy v2 ctor (settlement, accountFactory) with the lane-3 registry + selector allowlist (F3), SkiaAccountFactory with the createdAccount registry (F3), and the completed paymaster stake lifecycle (F2). The pre-fix generation is dead: the Leg C policy proof rejects the recorded v1 pin against any stale build. 2026-12-28 F4 wave: this set is generated from the F4 artifact generation (vendored audited SafeTransferLib settlement transfers + session-lane authority-row refusal) — the SPSEC-generation pins are dead too; the SwapERC20/SkiaAccountFactory entries above are F4-generation.",
     "MockUSDC / MockDAI excluded (testnet-only faucet mocks). The deploy script's contractSpecs() is network-scoped since the SP-07 mock filter: mainnet-classified networks (name contains 'mainnet' or chainId 130) exclude mock-only specs automatically, and the deployed set is asserted against this manifest before any faucet or registry write (deploy-script gate c — the legC v4 backstop).",
     "Universal proxy presence on 130 is an SP-07 probe item (P10); if absent, the deploy script funds the one-time signer and broadcasts the canonical pre-signed tx — but on mainnet that path now requires explicit confirmation (--deploy-universal-proxy).",
     "SP-07 remains the chain-130 config gate: RPC choice (Pocket vs native), real USDC/WETH pins, parity probe, NETWORKS entry.",
