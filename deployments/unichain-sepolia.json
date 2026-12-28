@@ -13,8 +13,8 @@
     "treasury": "0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4",
     "sponsor": "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4",
     "paymasterSigner": "0x0e8E1011fA2e8Fba521a733AAdb26732EF4a6DA2",
-    "feeRecipient": "0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4",
-    "feeWiring": "constructor (deterministic deployment) — feeWallet is TREASURY from the first block"
+    "feeRecipient": "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4",
+    "feeWiring": "constructor (deterministic deployment) — feeWallet is TREASURY from the first block. NOTE 2026-12-29 F4 redeploy: the CURRENT 1301 SwapERC20 (0x022b70Cf074c20B414Fb5456cEE414Ac7fBbCFFA) carries feeWallet = deployer 0x0227BC2DAE5dACf547BBa030496cD429c62fBED4 (env fallback on the redeploy run); the canonical treasury 0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4 applies on chain 130 via the SKIA_TREASURY_ADDRESS env lane (gate (c) asserts it against the predicted topology)."
   },
   "sp07Gates": {
     "mockFilter": "not applicable (non-mainnet network)",
@@ -61,17 +61,21 @@
   "contracts": {
     "SwapERC20": {
       "name": "SwapERC20",
-      "address": "0x19386941106310eBb2A2860F540021Bb1bcdFb49",
+      "address": "0x022b70Cf074c20B414Fb5456cEE414Ac7fBbCFFA",
       "salt": "0xc3315bf6858c49bdd285a6bae9feee2fd2b8c43ac182e5246fb37245457b69ae",
       "saltPreimage": "skia.swaperc20.v4.v1",
-      "initCodeHash": "0x0b6249c3e788afa65f3e05a9de5debdaf2a6f98e45df2932606447b5b25c7e30",
-      "computedAddress": "0x19386941106310eBb2A2860F540021Bb1bcdFb49",
-      "txHash": "0x88b3afef42cf49f834ee200ff1c262a86a4b309f5512cececf080fde418afc29",
-      "blockNumber": 71309944,
+      "initCodeHash": null,
+      "initCodeHashNote": "PENDING backfill — F4/F6-generation bytecode with this chain's ctor args; the hash differs from both the superseded 1301 pin and the chain-130 predicted pin (those embed different constructor args). Backfill rides the next deploy-script registry write (an idempotent re-run on 1301 rewrites this file at artifact level).",
+      "computedAddress": "0x022b70Cf074c20B414Fb5456cEE414Ac7fBbCFFA",
+      "txHash": null,
+      "txHashNote": "PENDING backfill — reported truncated as 0x25ea…7232 (operator run report 2026-12-29)",
+      "blockNumber": null,
       "constructorArgs": [
-        "0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4"
+        "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4"
       ],
+      "constructorArgsNote": "feeWallet = deployer — env fallback (SKIA_TREASURY_KEY / SKIA_TREASURY_ADDRESS unset on the redeploy run; treasuryAddress() falls back to the deployer in scripts/deploy-contracts.ts). Testnet-acceptable; the chain-130 broadcast MUST set the treasury env lane — deploy gate (c) asserts operational wallets against the predicted-manifest topology and aborts with zero transactions on any mismatch.",
       "deployer": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
+      "source": "operator run report 2026-12-29 (runner redeploy, reported against main @ 6cf7b185) — addresses authoritative; initCodeHash/txHash/block pending artifact-level backfill",
       "preexisting": false
     },
     "MockUSDC": {
@@ -110,34 +114,42 @@
     },
     "SkiaAccountFactory": {
       "name": "SkiaAccountFactory",
-      "address": "0xd97b42476e3c1d5cd1F304D8921FC5AD0241C800",
+      "address": "0xffF46930C15Ad929a8da3aeE36bC2D146e493781",
       "salt": "0x9639879b27c13706bb60ff5ba81906763392f59f81a65421f99e8b7393f515a7",
       "saltPreimage": "skia.accountfactory.v4",
-      "initCodeHash": "0x306433ea31c2e0291d7c9f22a23a5cf4b285aa81ec71f3f8f53976a0d1a44b73",
-      "computedAddress": "0xd97b42476e3c1d5cd1F304D8921FC5AD0241C800",
-      "txHash": "0xe1bf8a58d04d0a2e580afbd2fa76655659e52852965123e435ebfaddb239c3c6",
-      "blockNumber": 71310050,
+      "initCodeHash": null,
+      "initCodeHashNote": "PENDING backfill — F4/F6-generation bytecode with this chain's ctor args; the hash differs from both the superseded 1301 pin and the chain-130 predicted pin (those embed different constructor args). Backfill rides the next deploy-script registry write (an idempotent re-run on 1301 rewrites this file at artifact level).",
+      "computedAddress": "0xffF46930C15Ad929a8da3aeE36bC2D146e493781",
+      "txHash": null,
+      "txHashNote": "PENDING backfill — reported truncated as 0xbb81…780e (operator run report 2026-12-29)",
+      "blockNumber": null,
       "constructorArgs": [
         "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
         "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4"
       ],
+      "constructorArgsNote": "defaultMaker = deployer — env fallback (SKIA_RELAYER_KEY / SKIA_RELAYER_PRIVATE_KEY / SKIA_RELAYER_ADDRESS unset on the redeploy run; operationalWallets() falls back to the deployer). Testnet-acceptable; the chain-130 broadcast sets SKIA_RELAYER_ADDRESS=0xaab81ec8d5d965C3bBBfA9971851512F09a87174 (relayer). The embedded SkiaAccount creationCode carries the F6 session-lane authority-row refusal.",
       "deployer": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
+      "source": "operator run report 2026-12-29 (runner redeploy, reported against main @ 6cf7b185) — addresses authoritative; initCodeHash/txHash/block pending artifact-level backfill",
       "preexisting": false
     },
     "SkiaPaymasterPolicy": {
       "name": "SkiaPaymasterPolicy",
-      "address": "0xF89b79b58575D8944Dddff2EadfC855D6be26d50",
+      "address": "0xff872c25A5BdfA9B7106520a790CDc7F17494dB6",
       "salt": "0xe9ebd83bffa8f0f1dd487129375096fa301cdec16ce38ca2fa0e2b3810e57f94",
       "saltPreimage": "skia.paymasterpolicy.v1",
-      "initCodeHash": "0xddaeec27d10531b2a152dae8b821f1433e30bc688bba0663ae22359c9eddc4e8",
-      "computedAddress": "0xF89b79b58575D8944Dddff2EadfC855D6be26d50",
-      "txHash": "0xe3e96b4b69c8ca86c6bcd87ccc42b2ea915a6693cb296317ed25b73e3d58a59f",
-      "blockNumber": 71310085,
+      "initCodeHash": null,
+      "initCodeHashNote": "PENDING backfill — F4/F6-generation bytecode with this chain's ctor args; the hash differs from both the superseded 1301 pin and the chain-130 predicted pin (those embed different constructor args). Backfill rides the next deploy-script registry write (an idempotent re-run on 1301 rewrites this file at artifact level).",
+      "computedAddress": "0xff872c25A5BdfA9B7106520a790CDc7F17494dB6",
+      "txHash": null,
+      "txHashNote": "PENDING backfill — reported truncated as 0x3489…b929 (operator run report 2026-12-29)",
+      "blockNumber": null,
       "constructorArgs": [
-        "0x19386941106310eBb2A2860F540021Bb1bcdFb49",
-        "0xd97b42476e3c1d5cd1F304D8921FC5AD0241C800"
+        "0x022b70Cf074c20B414Fb5456cEE414Ac7fBbCFFA",
+        "0xffF46930C15Ad929a8da3aeE36bC2D146e493781"
       ],
+      "constructorArgsNote": "SPSEC F3 v2 ctor (settlement, accountFactory) — resolved at deploy time to the freshly redeployed SwapERC20 and SkiaAccountFactory addresses (ctor-arg cascade).",
       "deployer": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
+      "source": "operator run report 2026-12-29 (runner redeploy, reported against main @ 6cf7b185) — addresses authoritative; initCodeHash/txHash/block pending artifact-level backfill",
       "preexisting": false
     },
     "SkiaPaymaster": {
@@ -155,7 +167,15 @@
         "0xF89b79b58575D8944Dddff2EadfC855D6be26d50"
       ],
       "deployer": "SkiaFactory@0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
-      "preexisting": false
+      "preexisting": false,
+      "f4RedeployNote": "RETAINED in place at the 2026-12-29 F4 redeploy: bytecode unchanged by F4, same entryPoint + verifyingSigner + factory ownership → the deploy script's policy-driven lifecycle reused the artifact and rebound the runtime policy pointer via factory.adminCall(setSponsorPolicy) instead of redeploying. The constructor's third arg still records the DEPLOYMENT-TIME policy address (0xF89b79b58575D8944Dddff2EadfC855D6be26d50); the live runtime policy pointer is the rebound address in 'runtimePolicy' below.",
+      "runtimePolicy": {
+        "address": "0xff872c25A5BdfA9B7106520a790CDc7F17494dB6",
+        "reboundVia": "factory.adminCall(setSponsorPolicy) — scripts/deploy-contracts.ts policy-driven reuse path",
+        "reboundFrom": "0xF89b79b58575D8944Dddff2EadfC855D6be26d50",
+        "rebindTxHashTruncated": "0x48e6…36e8",
+        "reboundedAt": "2026-12-29 (date of record)"
+      }
     }
   },
   "history": [
@@ -189,6 +209,25 @@
         }
       },
       "releaseNotes": "docs/release-notes-v0.1.0.md"
+    },
+    {
+      "supersededAt": "2026-12-29T00:00:00.000Z",
+      "note": "F4-generation redeploy (date of record 2026-12-29, operator runner run reported against main @ 6cf7b185): SwapERC20 + SkiaAccountFactory + SkiaPaymasterPolicy moved (F4/F6 bytecode + ctor-arg cascade); SkiaPaymaster RETAINED in place (bytecode unchanged by F4) with its runtime policy rebound via factory.adminCall. Prior addresses remain valid on-chain but are no longer canonical. Artifact-level pins for the new set are recorded by the runner and are pending backfill into this registry.",
+      "contracts": {
+        "SwapERC20": {
+          "address": "0x19386941106310eBb2A2860F540021Bb1bcdFb49",
+          "txHash": "0x88b3afef42cf49f834ee200ff1c262a86a4b309f5512cececf080fde418afc29"
+        },
+        "SkiaAccountFactory": {
+          "address": "0xd97b42476e3c1d5cd1F304D8921FC5AD0241C800",
+          "txHash": "0xe1bf8a58d04d0a2e580afbd2fa76655659e52852965123e435ebfaddb239c3c6"
+        },
+        "SkiaPaymasterPolicy": {
+          "address": "0xF89b79b58575D8944Dddff2EadfC855D6be26d50",
+          "txHash": "0xe3e96b4b69c8ca86c6bcd87ccc42b2ea915a6693cb296317ed25b73e3d58a59f"
+        }
+      },
+      "releaseNotes": "docs/release-notes-v0.1.0.md"
     }
   ],
   "erc4337": {
@@ -199,7 +238,7 @@
     },
     "accountFactory": {
       "name": "SkiaAccountFactory",
-      "address": "0xd97b42476e3c1d5cd1F304D8921FC5AD0241C800",
+      "address": "0xffF46930C15Ad929a8da3aeE36bC2D146e493781",
       "saltPreimage": "skia.accountfactory.v4",
       "fork": "eth-infinitism/account-abstraction v0.7.0 SimpleAccountFactory (GPL-3.0), direct salted construction (no proxy/UUPS); v4 = P0-3 session-key hardening (per-key maker allowlist + per-token 24h caps on the account) + boot-default maker injection",
       "accountAddressFormula": "CREATE2(SkiaAccountFactory, bytes32(salt), keccak(creationCode ++ abi.encode(entryPoint, owner, defaultMaker))) — chainId-free, identical on every chain; defaultMaker = canonical relayer (boot-default session maker, owner-retargetable per account)"
@@ -213,14 +252,40 @@
       "verifyingSignerKeyHeld": true,
       "sponsorPolicy": {
         "name": "SkiaDefaultPolicy",
-        "address": "0xF89b79b58575D8944Dddff2EadfC855D6be26d50",
+        "address": "0xff872c25A5BdfA9B7106520a790CDc7F17494dB6",
         "saltPreimage": "skia.paymasterpolicy.v1",
         "rule": "only settlement operations are sponsorable: target == SwapERC20, ERC20 approvals granted TO SwapERC20, 0-value account self-management, and deploy-only ops — everything else is rejected on-chain (EP AA34), even if the off-chain ticket signer were compromised",
-        "swappable": "owner binds new ISponsorPolicy contracts via factory.adminCall — policy-driven, never hardcoded (future: user-pays, merchant-pays, treasury-subsidized)"
+        "swappable": "owner binds new ISponsorPolicy contracts via factory.adminCall — policy-driven, never hardcoded (future: user-pays, merchant-pays, treasury-subsidized)",
+        "reboundFrom": "0xF89b79b58575D8944Dddff2EadfC855D6be26d50",
+        "reboundAt": "2026-12-29 (date of record)"
       },
       "funder": "SPONSOR operational key (deposit + stake) — Skia-owned sponsorship, no vendor-hosted paymaster"
     },
     "note": "SkiaAccount/SkiaAccountFactory/SkiaPaymaster are audited-source forks with delimited additive sections — see contracts/src/account/PROVENANCE.md. Session keys (expiry, 24h native cap, independent target×selector allowlists, v4: per-key maker allowlist + per-token 24h caps with default-relayer boot posture; E2 policy generations — every replace/revoke/retarget bumps the generation, stale entries are ignored at read time, spending counters are cumulative across rotations, authorizations are bound to the generation tuple at BOTH validation and the execution boundary; E3 approval authority — the session lane refuses approve/increaseAllowance/setApprovalForAll unconditionally, and no policy grade reachable from the shipped artifacts grants it) are additive on SkiaAccount. Skia derives components from previously audited upstream implementations of AirSwap and eth-infinitism account abstraction. Skia-specific modifications, their integration and the resulting deployed system have not yet received an independent security audit."
   },
-  "notes": "SwapERC20 is AirSwap-SwapERC20-v4-domain-compatible (name 'SwapERC20', version '4'); Mock tokens have an open faucet() for testnet-only self-serve mints (mocks are excluded entirely on mainnet networks — SP-07 gate b). All contracts deployed deterministically via SkiaFactory (children see msg.sender == factory; owner-gated calls relay through factory.adminCall). This registry is the address source of truth for the chain adapter and the x-testnet contract block."
+  "notes": "SwapERC20 is an AirSwap-inspired original (name 'SwapERC20', version '4'); AirSwap compatibility is with src/lib/server/order-crypto.ts ONLY (claim corrected 2026-12-28, PR #43/#44); Mock tokens have an open faucet() for testnet-only self-serve mints (mocks are excluded entirely on mainnet networks — SP-07 gate b). All contracts deployed deterministically via SkiaFactory (children see msg.sender == factory; owner-gated calls relay through factory.adminCall). This registry is the address source of truth for the chain adapter and the x-testnet contract block.",
+  "redeployedAt": "2026-12-29 (date of record — F4-generation redeploy; exact timestamps pending runner backfill)",
+  "f4Redeploy20261229": {
+    "summary": "F4-generation redeploy on Unichain Sepolia (1301) completed by the operator runner (Gemini), reported against main @ 6cf7b185; keys cleared post-run. SwapERC20, SkiaAccountFactory and SkiaPaymasterPolicy redeployed (F4/F6 bytecode + ctor-arg cascade); SkiaPaymaster retained in place with its runtime policy rebound via factory.adminCall. SP-07 re-verified after the redeploy: VERIFIED, venueIdentityVerified=true, anchor block 67730169, sha256 65badd99…03d (truncated as reported).",
+    "addresses": {
+      "SwapERC20": "0x022b70Cf074c20B414Fb5456cEE414Ac7fBbCFFA",
+      "SkiaAccountFactory": "0xffF46930C15Ad929a8da3aeE36bC2D146e493781",
+      "SkiaPaymasterPolicy": "0xff872c25A5BdfA9B7106520a790CDc7F17494dB6",
+      "SkiaPaymaster": "0xBAdf1cca5B8A2A58Ff7D414360647f0AC456A0Ce (retained, policy rebound)"
+    },
+    "reportedTxHashesTruncated": {
+      "SwapERC20": "0x25ea…7232",
+      "SkiaAccountFactory": "0xbb81…780e",
+      "SkiaPaymasterPolicy": "0x3489…b929",
+      "policyRebindOnPaymaster": "0x48e6…36e8"
+    },
+    "sp07": {
+      "status": "VERIFIED",
+      "venueIdentityVerified": true,
+      "anchor": 67730169,
+      "sha256Truncated": "65badd99…03d"
+    },
+    "envFallbackNote": "feeWallet and boot-default maker defaulted to deployer 0x0227BC2DAE5dACf547BBa030496cD429c62fBED4 on the redeploy run (SKIA_TREASURY_ADDRESS / SKIA_RELAYER_ADDRESS lanes unset). Testnet-acceptable. The chain-130 broadcast MUST export the SP-08 env block with the approved topology addresses; deploy gate (c) asserts the offline plan AND the operational wallets against deployments/unichain-mainnet.predicted.json before the first transaction — a deployer fallback on 130 aborts with ZERO transactions sent.",
+    "backfillPlan": "This repin is address-level from the runner report (initCodeHash/txHash/blockNumber null + PENDING notes). Artifact-level backfill rides an idempotent deploy-script re-run on 1301 with the artifacts and env it was run with — the script rewrites this registry and repairs every pending field. Registry address consumers (chain adapter, x-testnet block) can rely on contracts.* immediately."
+  }
 }

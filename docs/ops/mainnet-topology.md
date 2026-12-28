@@ -30,6 +30,75 @@ NOT deployed), emitted by `scripts/predict-create2.ts` after its verification
 gate (6/6 known-answer re-derivation vs the 1301 registry + proxy proof + v4
 generation proof).
 
+## UPDATE 2026-12-29 — F4-generation predicted set (supersedes the SP-01 table below) + the 1301 F4 redeploy registry
+
+**(a) The predicted chain-130 set is now the F4 generation.** The SP-01 table below was
+emitted 2026-12-21 from the pre-SPSEC generation. After the SPSEC wave and the 2026-12-28
+F4 merge (PR #43) the manifest was re-emitted from the F4 artifacts (`4e07f04`; SP-01 legs
+A/B/C passed in the same run). Current predicted set —
+`deployments/unichain-mainnet.predicted.json`, inputCommitment `0x266782c6…d592d`,
+salts/preimages unchanged:
+
+| Contract | Predicted address (F4 generation) | Note |
+|---|---|---|
+| universal proxy | `0x4e59b44847b379578588920cA78FbF26c0B4956C` | unchanged (canonical) |
+| SkiaFactory | `0x632ebdA5127247ee1d0889250Fc085A082dCEF0C` | unchanged |
+| SwapERC20 | `0x465b405a678fF3604EddD012b13dDFb3eB181F86` | feeWallet = treasury; vendored audited SafeTransferLib transfers (F4) |
+| SkiaAccountFactory | `0x5F4d51Ac76fB1542E642F8496bB7C38B5c918cDb` | defaultMaker = relayer; embedded SkiaAccount carries the F6 session-lane authority-row refusal |
+| SkiaPaymasterPolicy | `0x7B6d85057732bC7b2d634fa3190652182b8b5b87` | SPSEC F3 v2 ctor (settlement, accountFactory) — ctor-arg cascade |
+| SkiaPaymaster | `0x40B2B55462A287317AE0BFbD0FeA2CDD6518fCd6` | moved via ctor-arg cascade (bytecode unchanged) |
+| EntryPoint v0.7 | `0x0000000071727De22E5E9d8BAf0edAc6f37da032` | canonical singleton, not ours |
+
+The four addresses in the SP-01 table below (`0x01bc91ee…`, `0x2B9fA445…`,
+`0xb8A0e046…`, `0xD14558D0…`) are DEAD predictions from dead artifact generations —
+never broadcast; do not use them anywhere.
+
+**(b) 1301 F4 redeploy — registry repinned.** The operator runner redeployed the F4
+generation on Unichain Sepolia (reported against main @ `6cf7b185`; keys cleared post-run):
+
+| Contract (1301, live) | Address | Note |
+|---|---|---|
+| SwapERC20 | `0x022b70Cf074c20B414Fb5456cEE414Ac7fBbCFFA` | F4-generation settlement; feeWallet = deployer (env fallback — see (c)) |
+| SkiaAccountFactory | `0xffF46930C15Ad929a8da3aeE36bC2D146e493781` | F6-generation SkiaAccount bytecode; defaultMaker = deployer (env fallback) |
+| SkiaPaymasterPolicy | `0xff872c25A5BdfA9B7106520a790CDc7F17494dB6` | v2 ctor pinned to the new SwapERC20 + AccountFactory |
+| SkiaPaymaster | `0xBAdf1cca5B8A2A58Ff7D414360647f0AC456A0Ce` | RETAINED — bytecode unchanged by F4; runtime policy rebound via `factory.adminCall(setSponsorPolicy)` |
+| SkiaFactory / universal proxy / MockUSDC / MockDAI | unchanged | untouched by the redeploy |
+
+SP-07 re-verified after the redeploy: VERIFIED, `venueIdentityVerified=true`, anchor block
+67730169, sha256 `65badd99…03d` (truncated as reported). Reported txs (truncated):
+SwapERC20 `0x25ea…7232`, SkiaAccountFactory `0xbb81…780e`, SkiaPaymasterPolicy
+`0x3489…b929`, policy rebind `0x48e6…36e8`. `deployments/unichain-sepolia.json`
+contracts.* now carries the F4 addresses (this commit); `initCodeHash` / full tx hashes /
+block numbers are marked PENDING and backfill via an idempotent deploy-script re-run on
+1301 (the script rewrites the registry at artifact level).
+
+**(c) Env wiring for the 130 broadcast (Gemini catch, confirmed in
+`scripts/deploy-contracts.ts`).** `treasuryAddress()` resolves
+`SKIA_TREASURY_KEY || SKIA_TREASURY_PRIVATE_KEY` → `SKIA_TREASURY_ADDRESS` →
+**deployer fallback**; relayer resolves `SKIA_RELAYER_KEY / SKIA_RELAYER_PRIVATE_KEY /
+SKIA_RELAYER_ADDRESS` → **deployer fallback**; sponsor → relayer fallback; paymaster
+signer requires `SKIA_PAYMASTER_SIGNER_KEY` or `SKIA_PAYMASTER_SIGNER_ADDRESS`. The 1301
+redeploy ran with the address lanes unset → feeWallet and boot-default maker = deployer
+`0x0227…BED4` (testnet-acceptable). The chain-130 broadcast MUST export the SP-08 block
+verbatim with the approved topology:
+
+```
+export SKIA_DEPLOYER_KEY=0x…                                  # funded deployer key (offline keystore)
+export SKIA_TREASURY_ADDRESS=0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4
+export SKIA_RELAYER_ADDRESS=0xaab81ec8d5d965C3bBBfA9971851512F09a87174
+export SKIA_SPONSOR_ADDRESS=0x954c2de1Bdd1810C7351D6f0976E51a937E34A5F
+export SKIA_PAYMASTER_SIGNER_ADDRESS=0x0e8E1011fA2e8Fba521a733AAdb26732EF4a6DA2
+```
+
+Structural backstop: SP-07 gate (c) pre-broadcast half asserts the offline plan AND the
+operational wallets against `unichain-mainnet.predicted.json` topology BEFORE the first
+transaction — a deployer fallback on 130 aborts with ZERO txs sent
+(`topology.treasury: manifest pins 0xFa8f…, this run resolves 0x0227…`). Known stale
+string: the deploy script's generated registry `notes` still carries the pre-#43
+"AirSwap-SwapERC20-v4-domain-compatible" wording — cosmetic follow-up code commit to
+align with the corrected claim (the registry repin in this commit already uses the
+corrected wording).
+
 ## SP-01 result — predicted mainnet (130) address set
 
 | Contract | Predicted address | Note |
