@@ -1,0 +1,9 @@
+=== F3 Fork PoC @ block 67733644 (chain 130) ===
+Mon Dec 28 22:54:06 UTC 2026
+SwapERC20 code len:    13281
+SkiaPaymaster code len:    11551
+null
+--- Probe 1: unauthorized withdrawTo on SkiaPaymaster ---
+Error: Failed to estimate gas: server returned an error response: error code 3: execution reverted: paymaster: only owner, data: "0x08c379a0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000157061796d61737465723a206f6e6c79206f776e65720000000000000000000000": Error("paymaster: only owner")
+--- Probe 2: unauthorized USDC transfer from SwapERC20 ---
+Error: Failed to estimate gas: server returned an error response: error code -32003: Out of gas: gas required exceeds allowance: 0
