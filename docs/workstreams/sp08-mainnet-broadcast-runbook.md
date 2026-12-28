@@ -23,6 +23,18 @@ separation IS the security model, and gate (a) is Pete-side by design.
 | 5 | SP-07 probe evidence accepted (gate e): verdict VERIFIED, verifierVersion >= 2, chainId 130 match, hard-gate dimensions verified, venue identity RESOLVED, P10 recorded | probe-v2 run, Pete-side |
 | 6 | Sponsor `0x954c…3A5F` intentionally UNFUNDED until post-deploy (PM deposit/stake); paymasterSigner never needs gas; treasury is passive | per topology |
 
+> **UPDATE 2026-12-29 (funding-narrative correction — Gemini catch, operator
+> confirmed):** the "130 USDC funding target" quoted in later records was a
+> transcription error — **130 is the CHAIN ID of Unichain mainnet**, never a
+> funding goal. At current balances precondition 4 is SATISFIED for a
+> micro-sized desk run: the relayer `0xaab8…7174` holds **1.144286 native
+> Circle USDC** (`0x078D782b…57AD6`, name/symbol/decimals verified on-chain)
+> plus **0.0005 ETH** gas (ample at ~0.0015 gwei). The 0.25–1.00 USDC smoke
+> run needs NO top-up — a worst-case 1.00 USDC fill leaves ~0.14 USDC.
+> Larger fills are a separate operator-side sizing decision. Probe:
+> `python3 scripts/check_relayer_funding.py` (re-gated 2026-12-29; verdict
+> RELEASED at current balances).
+
 ## Step 1 — predict re-run (label re-emission; a near-ZERO diff)
 
 ```

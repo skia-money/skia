@@ -173,3 +173,36 @@ base we adapt and own. Applied on top of this wave, SAME generation:
 
 Cascade consequences UNCHANGED: initCode moves (SwapERC20 + SkiaAccount +
 SkiaAccountFactory) → the same Leg C refresh; salt preimages unchanged.
+
+---
+
+## ADDENDUM 2026-12-29 — funding-narrative correction: the "130 target" never existed
+
+Gemini's independent review caught a transcription error that the 2026-12-25
+"Broadcast hold" section and addendum item 6 both inherited: the operator's
+funding report was "1.144286 USDC on chain 130" — **130 is the CHAIN ID of
+Unichain mainnet, NOT a USDC funding target**. The fabricated "shortfall
+128.86 → Step 4 HOLD" verdict is WITHDRAWN.
+
+Corrected funding state (live re-probe 2026-12-29, chainId 0x82; token
+identity re-verified name=USDC symbol=USDC decimals=6):
+
+- Relayer `0xaab8…7174` holds **1.144286 native Circle USDC**
+  (`0x078D782b…57AD6`) + **0.0005 ETH** gas (ample at ~0.0015 gwei).
+- The **micro-sized Step 4 desk-run smoke test (0.25–1.00 USDC fills) is
+  UNBLOCKED — no top-up required**.
+- Larger-fill inventory is a separate operator-side sizing decision gated by
+  fill SIZE — not a broadcast blocker.
+- `scripts/check_relayer_funding.py` re-gated to the micro smoke-test
+  sufficiency check; the synthetic 130-USDC target is gone.
+
+Bookkeeping: the two spec-yaml one-liners deferred by addendum item 3 landed
+2026-12-28 via PR #44 (`fix/f4-yaml-claim-corrections`) — that follow-up docs
+pass is closed.
+
+Everything else in this record stands untouched: the F4 SafeTransferLib
+upgrade, the completed E3 authority-row denylist (incl. upstream
+`authorize(address)` 0xb6a5d7de / `revoke()` 0xb6549f75), battery rows 1–6 +
+D1–D5, the 54/54 floor, the claim correction, and the post-merge Leg C
+cascade refresh (`4e07f04` re-emission + the label follow-ups). The
+broadcast runbook carries the matching precondition note.
