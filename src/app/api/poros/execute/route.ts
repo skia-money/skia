@@ -54,7 +54,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { errorResponse, getBearerAddress, unauthorized } from "@/lib/server/auth";
+import { errorResponse, authenticateRequest, unauthorized } from "@/lib/server/auth";
 import { checkRateLimit, rateLimitHeaders } from "@/lib/server/rate-limit";
 import { ChainError } from "@/lib/server/chain/errors";
 import { executeVenueRoute } from "@/lib/server/poros/execute";
@@ -80,7 +80,7 @@ const EXECUTE_WINDOW_MS = 60_000;
 const EXECUTE_BURST_LIMIT = 10;
 
 export async function POST(req: NextRequest) {
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   if (!bearer) return unauthorized();
 
   const rl = checkRateLimit(`poros-execute:${bearer.toLowerCase()}`, EXECUTE_BURST_LIMIT, EXECUTE_WINDOW_MS);

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { errorResponse, getBearerAddress, sameAddress, unauthorized } from "@/lib/server/auth";
+import { errorResponse, authenticateRequest, sameAddress, unauthorized } from "@/lib/server/auth";
 import { checkRateLimit } from "@/lib/server/rate-limit";
 import { LedgerError, loadReceivable } from "@/lib/server/invoice-ledger";
 import { bindSignedOrder } from "@/lib/server/payment-intent";
@@ -34,7 +34,7 @@ export async function POST(
   ctx: { params: Promise<{ invoiceId: string; attemptId: string }> }
 ) {
   const { invoiceId, attemptId } = await ctx.params;
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   if (!bearer) return unauthorized();
 
   const rl = checkRateLimit(`bind:${bearer.toLowerCase()}`, 120, 60_000);

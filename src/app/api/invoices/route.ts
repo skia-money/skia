@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { errorResponse, getBearerAddress, unauthorized } from "@/lib/server/auth";
+import { errorResponse, authenticateRequest, unauthorized } from "@/lib/server/auth";
 import { checkRateLimit } from "@/lib/server/rate-limit";
 import { LedgerError, issueInvoice, loadReceivable } from "@/lib/server/invoice-ledger";
 import {
@@ -83,7 +83,7 @@ const issueSchema = z.object({
  * cadence allows + "stale". ONE law with /v1 — the same gate module.
  */
 export async function POST(req: NextRequest) {
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   if (!bearer) return unauthorized();
 
   const rl = checkRateLimit(`invoice-issue:${bearer.toLowerCase()}`, 60, 60_000);

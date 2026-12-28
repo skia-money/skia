@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { errorResponse, getBearerAddress, unauthorized } from "@/lib/server/auth";
+import { errorResponse, authenticateRequest, unauthorized } from "@/lib/server/auth";
 import { newId } from "@/lib/server/ids";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +13,7 @@ const schema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   if (!bearer) return unauthorized();
 
   let body: unknown;
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   if (!bearer) return unauthorized();
 
   const subs = await db.webhookSubscription.findMany({

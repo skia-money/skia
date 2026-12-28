@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { SUPPORTED_TOKENS } from "@/lib/wallet-types";
-import { errorResponse, getBearerAddress, unauthorized } from "@/lib/server/auth";
+import { errorResponse, authenticateRequest, unauthorized } from "@/lib/server/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +12,7 @@ const verifySchema = z.object({
 
 /** POST /payment/verify — idempotent x402 payment confirmation (simulated instant settlement). */
 export async function POST(req: NextRequest) {
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   if (!bearer) return unauthorized();
 
   let body: unknown;

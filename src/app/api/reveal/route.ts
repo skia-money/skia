@@ -10,7 +10,7 @@ import {
   TokenSymbol,
   ZERO_ADDRESS,
 } from "@/lib/wallet-types";
-import { errorResponse, forbidden, getBearerAddress, sameAddress, unauthorized } from "@/lib/server/auth";
+import { errorResponse, forbidden, authenticateRequest, sameAddress, unauthorized } from "@/lib/server/auth";
 import {
   computeCommitmentHash,
   OrderCryptoError,
@@ -103,7 +103,7 @@ class SettlementError extends Error {
  *     simulated txHash), clearly labeled onChain: false.
  */
 export async function POST(req: NextRequest) {
-  const bearer = getBearerAddress(req);
+  const bearer = authenticateRequest(req);
   if (!bearer) return unauthorized();
 
   let body: unknown;
