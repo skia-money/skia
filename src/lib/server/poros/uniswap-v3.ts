@@ -43,6 +43,20 @@ import {
   UpstreamUnreachableError,
 } from "@/lib/server/poros/route-adapter";
 import type { ChainId } from "@/lib/wallet-types";
+import {
+  UNICHAIN_MAINNET_ANCHOR_POLICY,
+  UNICHAIN_MAINNET_CHAIN_ID_NUMERIC,
+  UNICHAIN_MAINNET_FACTORY,
+  UNICHAIN_MAINNET_FEE_TIERS,
+  UNICHAIN_MAINNET_QUOTER_V2,
+  UNICHAIN_MAINNET_RPC,
+  UNICHAIN_MAINNET_SOURCES,
+  UNICHAIN_MAINNET_SWAP_ROUTER_02,
+  UNICHAIN_MAINNET_TOKENS,
+  assertListingCrossCheck,
+  assertMainnetVenueSpec,
+} from "@/lib/server/poros/uniswap-v3-mainnet";
+import capitalRegistrySnapshot from "@/lib/server/morpho-collateral-snapshot.json";
 
 const FACTORY_ABI = parseAbi(["function getPool(address,address,uint24) view returns (address)"]);
 const POOL_ABI = parseAbi(["function liquidity() view returns (uint128)"]);
@@ -169,9 +183,56 @@ const UNICHAIN_SEPOLIA: UniswapChainConfig = {
   ],
 };
 
+/**
+ * SP-07 CUTOVER (2026-12-28, the registration commit — docs/ops/
+ * unichain-mainnet-config.md §9 steps 1+3, §11): the chain-130 venue config is
+ * NOW in CHAIN_CONFIGS. Both static guards run at registration and fail
+ * closed: assertMainnetVenueSpec() (the closed docs-pinned venue set — the
+ * fixture/mock class rejected by name) and assertListingCrossCheck() (no
+ * fixture/testnet listingStatus row may resolve onto the 130 venue lane — a
+ * chain-130 listing row must point at EXACTLY the pinned venue set).
+ * Deliberately unchanged by the cutover: rpcSubmission stays null (§9 step 4
+ * — SLA submission provider, operator account) and POROS_EXECUTE_ENABLED
+ * stays OFF (Gate B) — registration makes the lane QUOTABLE, never executable.
+ */
+const UNICHAIN_MAINNET: UniswapChainConfig = {
+  chainId: "unichain-mainnet",
+  venueChainIdNumeric: UNICHAIN_MAINNET_CHAIN_ID_NUMERIC,
+  rpcUrl: UNICHAIN_MAINNET_RPC.primaryRead,
+  explorerUrl: "https://uniscan.xyz",
+  nativeSymbol: "ETH",
+  feeTiers: [...UNICHAIN_MAINNET_FEE_TIERS],
+  tokens: UNICHAIN_MAINNET_TOKENS,
+  factory: UNICHAIN_MAINNET_FACTORY,
+  quoterV2: UNICHAIN_MAINNET_QUOTER_V2,
+  swapRouter02: UNICHAIN_MAINNET_SWAP_ROUTER_02,
+  anchorMaxLagBlocks: UNICHAIN_MAINNET_ANCHOR_POLICY.anchorMaxLagBlocks,
+  anchorMaxLagSeconds: UNICHAIN_MAINNET_ANCHOR_POLICY.anchorMaxLagSeconds,
+  sources: [
+    ...UNICHAIN_MAINNET_SOURCES,
+    "Cutover registration commit (2026-12-28) — measured anchor re-pin derivation: docs/ops/unichain-mainnet-config.md §11 (cadence 51.018 blocks/min measured 2026-12-21 SP-07 P8; provider head age ≤ 2 s measured 2026-12-25 P2b; broadcast blocks 67733543→67733644 measure 101 blocks / 101 s)",
+  ],
+};
+
+// Registration-time static guards — module load REFUSES a bad mainnet config.
+assertMainnetVenueSpec();
+assertListingCrossCheck(
+  (
+    capitalRegistrySnapshot as {
+      records?: Array<{
+        chainIdNumeric: number | null;
+        symbol: string | null;
+        contractAddress: string | null;
+        listingStatus: string | null;
+      }>;
+    }
+  ).records ?? []
+);
+
 /** Per-venue config: add a chain by appending here (AC-F303-03). */
 const CHAIN_CONFIGS: Record<string, UniswapChainConfig> = {
   unichain: UNICHAIN_SEPOLIA,
+  "unichain-mainnet": UNICHAIN_MAINNET,
 };
 
 const clientCache = new Map<number, PublicClient>();
@@ -198,7 +259,9 @@ function clientFor(cfg: UniswapChainConfig): PublicClient {
       name: `poros-venue-${cfg.venueChainIdNumeric}`,
       nativeCurrency: { name: cfg.nativeSymbol, symbol: cfg.nativeSymbol, decimals: 18 },
       rpcUrls: { default: { http: [cfg.rpcUrl] } },
-      testnet: true,
+      // Honest chain classification for viem's client (130 = the mainnet lane
+      // since the SP-07 cutover; every other config in this registry is a testnet).
+      testnet: cfg.venueChainIdNumeric !== 130,
     });
     client = createPublicClient({ chain, transport: http(cfg.rpcUrl) });
     clientCache.set(key, client);

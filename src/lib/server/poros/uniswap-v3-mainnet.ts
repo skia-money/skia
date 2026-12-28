@@ -1,7 +1,15 @@
 /**
- * poros/uniswap-v3-mainnet.ts — the chain-130 (Unichain mainnet) venue config,
- * PRE-REGISTRATION (SP-07, 2026-12-20). Full decision record:
- * docs/ops/unichain-mainnet-config.md.
+ * poros/uniswap-v3-mainnet.ts — the chain-130 (Unichain mainnet) venue config.
+ * Pre-registration (SP-07, 2026-12-20) → REGISTERED at the cutover commit
+ * (2026-12-28): "unichain-mainnet" is a ChainId (wallet-types.ts), CHAIN_CONFIGS
+ * includes it (uniswap-v3.ts), and the measured anchor policy below is pinned —
+ * docs/ops/unichain-mainnet-config.md §9 steps 1+3, §11. The "WHAT THIS IS NOT"
+ * list below is the HISTORICAL pre-registration record; what REMAINS deliberately
+ * unchanged: rpcSubmission is STILL null (§9 step 4 — SLA provider provisioning,
+ * operator account) and POROS_EXECUTE_ENABLED is STILL OFF (Gate B — quotes,
+ * never execution). Post-broadcast evidence: the deployed 130 set matches the
+ * predicted manifest (independent verify receipt 25/25 core gates, sha256
+ * e9f661e8…, docs/workstreams/receipts/sp08-mainnet-verify-2026-12-29.json).
  *
  * WHAT THIS IS: the pinned venue address set + the RPC policy + the mock-spec
  * guard for the Unichain MAINNET venue lane, as verified data. The SP-07
@@ -81,6 +89,33 @@ export const UNICHAIN_MAINNET_RPC = {
   primaryRead: "https://unichain.api.pocket.network",
   verificationReference: "https://mainnet.unichain.org",
   submission: null as string | null,
+} as const;
+
+/**
+ * AC-F304-a anchor-freshness policy for chain 130 — the MEASURED re-pin
+ * (docs/ops/unichain-mainnet-config.md §9 step 1 + §11 derivation;
+ * the 1301 §5.4 discipline that pinned 99/45, mirrored):
+ *   - measured cadence 51.018 blocks/min (mean 1.176 s/block, no backward
+ *     head — SP-07 P8, 2026-12-21, parity-1797817339526.json); corroborated
+ *     at the broadcast blocks (67733543→67733644 = 101 blocks / 101 s).
+ *   - measured provider head age ≤ 2 s on BOTH endpoints (P2b,
+ *     parity-1798168322025.json, 2026-12-25) ≈ ≤ 2 blocks.
+ *   - lagBlocks = 2 (measured head-age ceiling) + 77 (blocks produced during
+ *     the 90 s quote TTL: ceil(51.018/60 × 90)) + 1 (stated margin) = 80 —
+ *     a quote that passed the TTL gate is no longer refused for block-lag
+ *     the TTL itself produced; the axis remains reorg/partition protection.
+ *   - lagSeconds = 45, CONFIRMED by measurement (≤ 2 s observed freshness vs
+ *     the 45 s quote-age ceiling); the axis is quote-age (now − createdAt)
+ *     and catches what the blocks axis cannot; hard bound 90 (the TTL;
+ *     QUOTE_EXPIRED is ordered BEFORE this gate); ANCHOR_STALE recurring on
+ *     FRESH quotes is the §9 re-pin trigger (stop → Phase C → re-pin → resume).
+ * Settled-head posture, stated explicitly: authorization anchors target
+ * SETTLED heads; the flashblocks caveat rides until the anchor blockHash
+ * field lands (the named additive follow-up).
+ */
+export const UNICHAIN_MAINNET_ANCHOR_POLICY = {
+  anchorMaxLagBlocks: 80,
+  anchorMaxLagSeconds: 45,
 } as const;
 
 export interface UniswapMainnetVenueToken {
@@ -180,5 +215,38 @@ export function assertMainnetVenueSpec(): void {
       throw new Error(`mainnet venue spec: ${name} duplicates a token address`);
     }
     seen.add(addr.toLowerCase());
+  }
+}
+
+/** One capital-registry listing row (the shape the snapshot records carry). */
+export interface ListingCrossCheckRow {
+  chainIdNumeric: number | null;
+  symbol: string | null;
+  contractAddress: string | null;
+  listingStatus: string | null;
+}
+
+/**
+ * SP-07 §5 cutover guard — the registry cross-check (the SECOND static guard):
+ * NO fixture/testnet `listingStatus` row may resolve onto the 130 venue lane.
+ * A registry row that claims chain 130 must carry a non-mock symbol and point
+ * at EXACTLY the closed pinned venue token set; anything else fails closed.
+ * Rows on other chains are not this lane's business and pass untouched.
+ */
+export function assertListingCrossCheck(rows: ReadonlyArray<ListingCrossCheckRow>): void {
+  const pinned = new Set(Object.values(UNICHAIN_MAINNET_TOKENS).map((t) => t.address.toLowerCase()));
+  for (const row of rows) {
+    if (row.chainIdNumeric !== UNICHAIN_MAINNET_CHAIN_ID_NUMERIC) continue;
+    const sym = (row.symbol ?? "").toUpperCase();
+    if (FORBIDDEN_MAINNET_SYMBOLS.has(sym)) {
+      throw new Error(
+        `listing cross-check: fixture/mock listing "${row.symbol}" can never resolve onto the 130 venue lane`
+      );
+    }
+    if (!row.contractAddress || !pinned.has(row.contractAddress.toLowerCase())) {
+      throw new Error(
+        `listing cross-check: chain-130 listing ${row.contractAddress ?? "(none)"} is not in the closed pinned venue set`
+      );
+    }
   }
 }
