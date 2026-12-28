@@ -49,7 +49,8 @@ import {_packValidationData, SIG_VALIDATION_FAILED, SIG_VALIDATION_SUCCESS} from
  *      v4 E3 extension (F4 wave, 2026-12-25 Morpho governance red-team): the
  *      refusal extends to the settlement contract's AUTHORITY-ROW selectors
  *      — authorizeSender()/authorizeSigner() (+ the upstream v4
- *      single-argument grant variants and revokeSender()/revokeSigner()) —
+ *      single-argument grant variants and revokeSender()/revokeSigner(),
+ *      plus upstream v4.3's authorize(address)/revoke()) —
  *      refused UNCONDITIONALLY on the session lane. authorizeSigner(attacker,
  *      true) executes with msg.sender == this account and mints a STANDING
  *      signing authorization over it — exactly the approval class E3
@@ -352,11 +353,13 @@ contract SkiaAccount is IAccount {
     bytes4 private constant SELECTOR_SET_APPROVAL_FOR_ALL =
         bytes4(keccak256("setApprovalForAll(address,bool)"));
 
-    /// @dev v4 E3 extension (F4 wave): the settlement contract's authority-
-    ///      row selectors — refused UNCONDITIONALLY on the session lane (see
-    ///      _sessionCallAllowed). Includes the upstream v4 single-argument
-    ///      grant variants and the revoke pair so the deny holds for any
-    ///      settlement generation that re-syncs to the upstream surface
+    /// @dev v4 E3 extension (F4 wave; extended 2026-12-28): the settlement
+    ///      contract's authority-row selectors — refused UNCONDITIONALLY on
+    ///      the session lane (see _sessionCallAllowed). Includes the upstream
+    ///      v4 single-argument grant variants, the revoke pair, AND upstream
+    ///      v4.3's actual grant/revoke functions authorize(address)/revoke()
+    ///      — the surface the fork generation re-syncs to — so the deny holds
+    ///      for ANY settlement generation that moves to the upstream surface
     ///      (selector denylist, not a per-deployment table).
     bytes4 private constant SEL_AUTHORIZE_SENDER =
         bytes4(keccak256("authorizeSender(address,bool)"));
@@ -370,6 +373,10 @@ contract SkiaAccount is IAccount {
         bytes4(keccak256("revokeSender(address)"));
     bytes4 private constant SEL_REVOKE_SIGNER =
         bytes4(keccak256("revokeSigner(address)"));
+    bytes4 private constant SEL_AUTHORIZE_UPSTREAM =
+        bytes4(keccak256("authorize(address)")); // 0xb6a5d7de — upstream v4.3 grant fn (fork surface)
+    bytes4 private constant SEL_REVOKE_UPSTREAM =
+        bytes4(keccak256("revoke()")); // 0xb6549f75 — upstream v4.3 revoke (fork surface)
 
     /// @dev v4 (P0-3): the two AirSwap settlement entry points. Both share the
     ///      identical parameter shape — (nonce, expiry, protocolFee, Signer,
@@ -812,7 +819,7 @@ contract SkiaAccount is IAccount {
         if (data.length < 4) return value == 0 && data.length == 0; // plain transfer
         bytes4 selector;
         assembly ("memory-safe") {
-            selector := mload(add(data, 32)) // first word; bytes4 takes the high 4 bytes
+            selector := mload(add(data, 32)) // first word; bytes4 = high 4 bytes
         }
         TaggedFlag storage s = sessionSelectorAllowed[key][selector];
         if (!s.allowed || s.gen != gen) return false;
@@ -861,7 +868,9 @@ contract SkiaAccount is IAccount {
             selector == SEL_AUTHORIZE_SENDER_ADDR ||
             selector == SEL_AUTHORIZE_SIGNER_ADDR ||
             selector == SEL_REVOKE_SENDER ||
-            selector == SEL_REVOKE_SIGNER
+            selector == SEL_REVOKE_SIGNER ||
+            selector == SEL_AUTHORIZE_UPSTREAM ||
+            selector == SEL_REVOKE_UPSTREAM
         ) {
             return false;
         }
