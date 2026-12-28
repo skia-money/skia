@@ -35,6 +35,36 @@ separation IS the security model, and gate (a) is Pete-side by design.
 > `python3 scripts/check_relayer_funding.py` (re-gated 2026-12-29; verdict
 > RELEASED at current balances).
 
+> **UPDATE 2026-12-29 (b) — 1301 F4 redeploy + env-wiring confirmation (Gemini
+> catch, confirmed in `scripts/deploy-contracts.ts`):** the F4 generation is now
+> LIVE on 1301 (runner redeploy, reported against main @ `6cf7b185`; keys
+> cleared): SwapERC20 `0x022b70Cf…CFFA`, SkiaAccountFactory `0xffF46930…3781`
+> (F6 SkiaAccount bytecode), SkiaPaymasterPolicy `0xff872c25…4dB6`; SkiaPaymaster
+> RETAINED at `0xBAdf1cca…A0Ce` with its runtime policy rebound via
+> `factory.adminCall` (the script's policy-driven reuse path). SP-07 re-verified:
+> VERIFIED, `venueIdentityVerified=true`, anchor 67730169, sha256 `65badd99…03d`.
+> Registry repinned: `deployments/unichain-sepolia.json` contracts.* carries the
+> F4 addresses; `initCodeHash` / tx-hash backfill rides an idempotent 1301
+> deploy re-run.
+>
+> ENV WIRING (why 1301's feeWallet / boot-default maker = deployer `0x0227…BED4`,
+> and what step 2 MUST do about it): `treasuryAddress()` resolves
+> `SKIA_TREASURY_KEY` → `SKIA_TREASURY_ADDRESS` → **deployer fallback**;
+> `operationalWallets()` resolves relayer `SKIA_RELAYER_*` → **deployer
+> fallback**; sponsor falls back to relayer. The 1301 redeploy ran with the
+> address lanes unset — testnet-acceptable, but the chain-130 broadcast must
+> export the step-2 block with the LITERAL approved addresses:
+> `SKIA_TREASURY_ADDRESS=0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4`,
+> `SKIA_RELAYER_ADDRESS=0xaab81ec8d5d965C3bBBfA9971851512F09a87174`,
+> `SKIA_SPONSOR_ADDRESS=0x954c2de1Bdd1810C7351D6f0976E51a937E34A5F`,
+> `SKIA_PAYMASTER_SIGNER_ADDRESS=0x0e8E1011fA2e8Fba521a733AAdb26732EF4a6DA2`.
+> Structural backstop: gate (c)-pre asserts the operational wallets against
+> `unichain-mainnet.predicted.json` topology before the first transaction — a
+> deployer fallback on 130 aborts with ZERO txs sent. Also: step 3's headline
+> pins below (`0x9CE8F0…` / `0x3D93e5…`) predate the SPSEC/F4 generations —
+> assert SwapERC20 `0x465b405a…1F86` and SkiaAccountFactory `0x5F4d51Ac…8cDb`
+> per the current manifest.
+
 ## Step 1 — predict re-run (label re-emission; a near-ZERO diff)
 
 ```
