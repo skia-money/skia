@@ -83,7 +83,7 @@ const issueSchema = z.object({
  * cadence allows + "stale". ONE law with /v1 — the same gate module.
  */
 export async function POST(req: NextRequest) {
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   if (!bearer) return unauthorized();
 
   const rl = checkRateLimit(`invoice-issue:${bearer.toLowerCase()}`, 60, 60_000);

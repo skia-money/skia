@@ -80,7 +80,7 @@ const EXECUTE_WINDOW_MS = 60_000;
 const EXECUTE_BURST_LIMIT = 10;
 
 export async function POST(req: NextRequest) {
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   if (!bearer) return unauthorized();
 
   const rl = checkRateLimit(`poros-execute:${bearer.toLowerCase()}`, EXECUTE_BURST_LIMIT, EXECUTE_WINDOW_MS);

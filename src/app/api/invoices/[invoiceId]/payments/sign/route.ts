@@ -30,7 +30,7 @@ export async function POST(
   ctx: { params: Promise<{ invoiceId: string }> }
 ) {
   const { invoiceId } = await ctx.params;
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   if (!bearer) return unauthorized();
 
   const rl = checkRateLimit(`sign:${bearer.toLowerCase()}`, 120, 60_000);

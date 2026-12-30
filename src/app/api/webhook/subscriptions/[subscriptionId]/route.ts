@@ -8,7 +8,7 @@ export async function DELETE(
   req: NextRequest,
   ctx: { params: Promise<{ subscriptionId: string }> }
 ) {
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   if (!bearer) return unauthorized();
   const { subscriptionId } = await ctx.params;
 

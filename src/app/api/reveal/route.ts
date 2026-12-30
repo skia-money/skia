@@ -103,7 +103,7 @@ class SettlementError extends Error {
  *     simulated txHash), clearly labeled onChain: false.
  */
 export async function POST(req: NextRequest) {
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   if (!bearer) return unauthorized();
 
   let body: unknown;
