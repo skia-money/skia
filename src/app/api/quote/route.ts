@@ -175,7 +175,7 @@ export async function GET(req: NextRequest) {
   const checked = validateQuoteInput(parsed.data);
   if (!checked.ok) return checked.response;
 
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   const tier = await resolveQuoteTier(bearer);
   try {
     const { response } = await issueQuoteMapped({
@@ -198,7 +198,7 @@ export async function GET(req: NextRequest) {
 
 /** POST /quote — Edge layer, x402 paid, correlated to the authenticated signer. */
 export async function POST(req: NextRequest) {
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   if (!bearer) return unauthorized();
 
   const rl = checkRateLimit(`edge-quote:${bearer.toLowerCase()}`, QUOTE_BURST_LIMIT, QUOTE_WINDOW_MS);

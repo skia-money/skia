@@ -13,7 +13,7 @@ const schema = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   if (!bearer) return unauthorized();
 
   let body: unknown;
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   if (!bearer) return unauthorized();
 
   const subs = await db.webhookSubscription.findMany({

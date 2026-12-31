@@ -55,7 +55,7 @@ const schema = z.object({
  * consistent with the fields it claims.
  */
 export async function POST(req: NextRequest) {
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   if (!bearer) return unauthorized();
 
   const rl = checkRateLimit(`commit:${bearer.toLowerCase()}`, COMMIT_RATE_LIMIT, COMMIT_WINDOW_MS);

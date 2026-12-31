@@ -12,7 +12,7 @@ const verifySchema = z.object({
 
 /** POST /payment/verify — idempotent x402 payment confirmation (simulated instant settlement). */
 export async function POST(req: NextRequest) {
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   if (!bearer) return unauthorized();
 
   let body: unknown;

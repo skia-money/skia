@@ -9,7 +9,7 @@ import { formatUsd } from "@/lib/server/quote-math";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   if (!bearer) return unauthorized();
 
   await ensureLeaderboardSeed();

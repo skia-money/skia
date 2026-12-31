@@ -8,7 +8,7 @@ export async function GET(
   req: NextRequest,
   ctx: { params: Promise<{ agentId: string }> }
 ) {
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   if (!bearer) return unauthorized();
   const { agentId } = await ctx.params;
   if (!sameAddress(bearer, agentId)) {

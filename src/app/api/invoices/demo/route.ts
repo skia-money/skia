@@ -39,7 +39,7 @@ const demoSchema = z.object({
  * law with /v1 (the same gate module); the response carries the verdict.
  */
 export async function POST(req: NextRequest) {
-  const bearer = authenticateRequest(req);
+  const bearer = authenticateRequest(req)?.address ?? null;
   if (!bearer) return unauthorized();
 
   const rl = checkRateLimit(`invoice-demo:${bearer.toLowerCase()}`, 60, 60_000);
