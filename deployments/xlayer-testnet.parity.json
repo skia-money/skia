@@ -1,0 +1,115 @@
+{
+  "network": "xlayer-testnet",
+  "chainId": 1952,
+  "chainIdHex": "0x7a0",
+  "rpc": "https://testrpc.xlayer.tech/terigon",
+  "explorer": "https://www.okx.com/web3/explorer/xlayer-test",
+  "status": "unit1_deployed_unit2_verified",
+  "wallets": {
+    "deployer": "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4",
+    "deployerBalanceOkb": "0.199829375231468762",
+    "paymasterVerifyingSigner": "0x0e8E1011fA2e8Fba521a733AAdb26732EF4a6DA2",
+    "feeWalletDefaultedToDeployer": "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4",
+    "experimentalWallet": "0x6B50d0B663d88Af60a977b03Ef00f02c43D2bE35",
+    "excludedWallets": [
+      "0x241a...50d1"
+    ]
+  },
+  "entryPointV07": "0x0000000071727De22E5E9d8BAf0edAc6f37da032",
+  "proxy": {
+    "address": "0x4e59b44847b379578588920cA78FbF26c0B4956C",
+    "preexisting": true,
+    "runtimeCodeSha3": "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989"
+  },
+  "contracts": {
+    "SkiaFactory": {
+      "address": "0x632ebdA5127247ee1d0889250Fc085A082dCEF0C",
+      "txHash": "0xd816438f05595a0dfb421a198e1680085950843ea381869b3baf5597a510c64c",
+      "blockNumber": 50292152
+    },
+    "SwapERC20": {
+      "address": "0x022b70Cf074c20B414Fb5456cEE414Ac7fBbCFFA",
+      "txHash": "0x32b45e893b727bce8d083cf9b53204325e1949f636ec081d1c83c457723c5df3",
+      "blockNumber": 50292194
+    },
+    "MockUSDC": {
+      "address": "0xd70185C5eec6ec33F5eF04bAbDc58981F6362684",
+      "txHash": "0xde85017b98316cb338ed87a750520941ee902f5444b9f77ce3a072fa2a408c22",
+      "blockNumber": 50292236,
+      "decimals": 6,
+      "deployerBalanceRaw": "1000000000000",
+      "experimentalBalanceRaw": "0"
+    },
+    "MockDAI": {
+      "address": "0x90783237DE08D5e2A6849b540bE684dFFB86A398",
+      "txHash": "0x506b2575ca2ce4f94d53d17dc2e863ba6f32e845f2da478a1bd88198b10ec043",
+      "blockNumber": 50292274,
+      "decimals": 18,
+      "deployerBalanceRaw": "1000000000000000000000000",
+      "experimentalBalanceRaw": "0"
+    },
+    "SkiaAccountFactory": {
+      "address": "0xffF46930C15Ad929a8da3aeE36bC2D146e493781",
+      "txHash": "0x61fa45bc978c1d0cfd6437dc6e3f404a372d2ca8bba6afd9c5da0f5259b96261",
+      "blockNumber": 50292312
+    },
+    "SkiaPaymasterPolicy": {
+      "address": "0xff872c25A5BdfA9B7106520a790CDc7F17494dB6",
+      "txHash": "0x8dbca43ebe2741936813f53806ada8bb981ceb9d05db13050382ea30b4bb766e",
+      "blockNumber": 50292351
+    },
+    "SkiaPaymaster": {
+      "address": "0x53B10E1C57bf4319B7e216176e4682F9e8FA17EE",
+      "txHash": "0x99e58c8e9272126187873b810a9f784a7b455ff363e75078e127da7021d46602",
+      "blockNumber": 50292392
+    }
+  },
+  "tokenProbe": {
+    "USDC": {
+      "address": "0xdec90b78111ba2fc6fc6d84d8b9ec159a2d4b9b3",
+      "symbol": "USDC",
+      "decimals": 6,
+      "deployerBalanceRaw": "20000000",
+      "experimentalBalanceRaw": "55000000",
+      "status": "verified"
+    },
+    "USDG": {
+      "address": "0xa78e2baabaf5c4f36b7fc394725deb68d332eec1",
+      "symbol": "USDG",
+      "name": "Global Dollar",
+      "decimals": 6,
+      "deployerBalanceRaw": "10000000",
+      "experimentalBalanceRaw": "55000000",
+      "status": "verified",
+      "quarantinedDuplicateAddress": "0xF0863D7A29a55d0c4263c11bFac754312ff078DF"
+    },
+    "EURC": {
+      "address": "0xbc915590dedeeea260b5e2d6d28bc328006f2d53",
+      "symbol": "EURC",
+      "decimals": 6,
+      "deployerBalanceRaw": "20000000",
+      "experimentalBalanceRaw": "0",
+      "status": "verified"
+    },
+    "USDC_TEST": {
+      "address": "0xcb8bf24c6ce16ad21d707c9505421a17f2bec79d",
+      "symbol": "USDC_TEST",
+      "decimals": 6,
+      "deployerBalanceRaw": "10000000",
+      "experimentalBalanceRaw": "55997200",
+      "status": "verified"
+    },
+    "USDT0_testnet": {
+      "address": "0x9e29b3aada05bf2d2c827af80bd28dc0b9b4fb0c",
+      "symbol": "USD\u20ae0",
+      "decimals": 6,
+      "deployerBalanceRaw": "10000000",
+      "experimentalBalanceRaw": "39000000",
+      "status": "verified"
+    }
+  },
+  "verificationNotes": {
+    "verifyDeploymentScriptViewOnly": "5 passed, 0 failed",
+    "privilegedMutationCheck": "setFeeWallet reverted UNAUTHORIZED as expected because SwapERC20.owner() is SkiaFactory"
+  }
+}

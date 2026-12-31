@@ -201,6 +201,17 @@ const NETWORKS = {
       rpcUrls: { default: { http: [process.env.SKIA_MAINNET_RPC_URL ?? "https://mainnet.unichain.org"] } },
     }) satisfies Chain,
   },
+  "xlayer-testnet": {
+    chainId: 1952,
+    rpc: process.env.SKIA_EVM_RPC_XLAYER_TESTNET ?? "https://testrpc.xlayer.tech/terigon",
+    chain: defineChain({
+      id: 1952,
+      name: "X Layer Testnet",
+      nativeCurrency: { name: "OKB", symbol: "OKB", decimals: 18 },
+      rpcUrls: { default: { http: [process.env.SKIA_EVM_RPC_XLAYER_TESTNET ?? "https://testrpc.xlayer.tech/terigon"] } },
+      testnet: true,
+    }) satisfies Chain,
+  },
 } as const;
 
 type NetworkName = keyof typeof NETWORKS;
