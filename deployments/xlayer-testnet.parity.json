@@ -111,5 +111,28 @@
   "verificationNotes": {
     "verifyDeploymentScriptViewOnly": "5 passed, 0 failed",
     "privilegedMutationCheck": "setFeeWallet reverted UNAUTHORIZED as expected because SwapERC20.owner() is SkiaFactory"
+  },
+  "swapLaneReceipts": {
+    "deployerApproveUsdc": {
+      "txHash": "0x26dfd96de99eb74f0ec118951e51271d3bd9097105c45a59135d3931d82e4fb0",
+      "blockNumber": 50421995,
+      "gasUsed": 55437
+    },
+    "expApproveUsdt0": {
+      "txHash": "0x47b3db2eb67e646c4b2b6bc6d248d2df83b87dc6421f857f915ac7ea91f3987c",
+      "blockNumber": 50422281,
+      "gasUsed": 51218
+    },
+    "signedSwap7Arg": {
+      "txHash": "0x6d011bd626ac1bbf9577430966353ca7165f8a751290c87f6a530b0939f2af46",
+      "blockNumber": 50422998,
+      "gasUsed": 116404
+    },
+    "pair": {
+      "sender": "USDC",
+      "signer": "USD\u20ae0",
+      "amountRaw": "1000000"
+    },
+    "status": "closed"
   }
 }
