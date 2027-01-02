@@ -1,0 +1,27 @@
+{
+  "chainId": 196,
+  "network": "xlayer-mainnet",
+  "status": "pending-deploy",
+  "precompile": "0x786c617965720000000000000000000000000100",
+  "roles": {
+    "deployer": "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4",
+    "batcher": "0xdB82df441E821a48AD2Ca9857f5555Ce517CdB4B",
+    "paymasterSigner": "0x0e8E1011fA2e8Fba521a733AAdb26732EF4a6DA2",
+    "relayer": "0xaab81ec8d5d965C3bBBfA9971851512F09a87174",
+    "sponsor": "0x954c2de1Bdd1810C7351D6f0976E51a937E34A5F",
+    "treasury": "0xFa8f5669C624cC0A7fFBf8A00CE42B0166E132C4"
+  },
+  "secrets": {
+    "batcherKeyPath": ".secrets/semaion-mainnet/batcher.key",
+    "mlDsaKeyDir": ".secrets/semaion-mainnet/"
+  },
+  "semaionAnchor": {
+    "address": null,
+    "deployTx": null,
+    "blockNumber": null,
+    "smokeCommitTx": null,
+    "pkHash": null,
+    "gasUsed": null,
+    "negativeMatrixVerified": false
+  }
+}
