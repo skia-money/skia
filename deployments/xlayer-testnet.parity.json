@@ -128,6 +128,10 @@
       "blockNumber": 50422998,
       "gasUsed": 116404
     },
+    "postSwapBalances": {
+      "deployerUsdcRaw": "19000000",
+      "expWalletUsdt0Raw": "38000000"
+    },
     "pair": {
       "sender": "USDC",
       "signer": "USD\u20ae0",
