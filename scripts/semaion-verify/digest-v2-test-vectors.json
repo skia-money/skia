@@ -1,0 +1,103 @@
+{
+  "artifact": "semaion-digest-v2-test-vectors",
+  "generatedAtUtc": "2027-01-02T17:45:46Z",
+  "spec": {
+    "tag": "SKIA-SEMAION-ROOT-V2",
+    "tagLengthBytes": 20,
+    "fields": [
+      "tag(20B)",
+      "uint256be(chainId)",
+      "uint256be(uint160(anchor))",
+      "uint256be(seq)",
+      "bytes32 root"
+    ],
+    "preimageLengthBytes": 148,
+    "solidityMirror": "keccak256(abi.encodePacked(bytes(\"SKIA-SEMAION-ROOT-V2\"), uint256(block.chainid), uint256(uint160(address(this))), uint256(seq), root))",
+    "tsMirror": "ethers.solidityPackedKeccak256([\"string\",\"uint256\",\"uint256\",\"uint256\",\"bytes32\"], [\"SKIA-SEMAION-ROOT-V2\", chainId, anchorAddress, seq, root])"
+  },
+  "v1Regression": {
+    "construction": "keccak256(UTF8(\"SKIA-SEMAION-ROOT-V1\") || root)",
+    "preimageLengthBytes": 52,
+    "onChainConfirmedDigest": "0xdafc3d71bf8b7276bd831e694fc654a6a32b3522dd7372b2239ba980fbb5c961"
+  },
+  "pairwiseDistinctV2": true,
+  "vectors": [
+    {
+      "id": "vec-v1-1",
+      "status": "VERIFIED",
+      "note": "regression anchor construction tag||root; must equal the 1952 on-chain-confirmed digest",
+      "preimage": "UTF8(\"SKIA-SEMAION-ROOT-V1\") || root",
+      "inputs": {
+        "root": "0x1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "expected": "0xdafc3d71bf8b7276bd831e694fc654a6a32b3522dd7372b2239ba980fbb5c961",
+      "actual": "0xdafc3d71bf8b7276bd831e694fc654a6a32b3522dd7372b2239ba980fbb5c961",
+      "pass": true
+    },
+    {
+      "id": "vec-v2-1",
+      "status": "DESIGN-INTENT",
+      "note": "attestation domain: X Layer mainnet baseline vector (anchor placeholder)",
+      "preimage": "UTF8(\"SKIA-SEMAION-ROOT-V2\") || uint256be(chainId) || uint256be(anchor) || uint256be(seq) || root",
+      "inputs": {
+        "chainId": 196,
+        "anchor": "0xdead",
+        "seq": 1,
+        "root": "0x1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "digest": "0x60bd4d93f5ae46a3ae20865b79d601331739c4a8a84231c095139aaa273848fc"
+    },
+    {
+      "id": "vec-v2-2",
+      "status": "DESIGN-INTENT",
+      "note": "same root/seq/anchor, different chainId -> digest MUST differ (cross-chain separation)",
+      "preimage": "UTF8(\"SKIA-SEMAION-ROOT-V2\") || uint256be(chainId) || uint256be(anchor) || uint256be(seq) || root",
+      "inputs": {
+        "chainId": 1952,
+        "anchor": "0xdead",
+        "seq": 1,
+        "root": "0x1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "digest": "0x68de251e2116f6eaa159635479c28ca4ca863fd7861f3ef47d60ac55ddd5486b"
+    },
+    {
+      "id": "vec-v2-3",
+      "status": "DESIGN-INTENT",
+      "note": "same chain/anchor/root, different seq -> digest MUST differ (cross-seq separation)",
+      "preimage": "UTF8(\"SKIA-SEMAION-ROOT-V2\") || uint256be(chainId) || uint256be(anchor) || uint256be(seq) || root",
+      "inputs": {
+        "chainId": 196,
+        "anchor": "0xdead",
+        "seq": 2,
+        "root": "0x1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "digest": "0xb91516778cd598e12ded3ab77752786d031ce5c92d66b270f15b694e2bbd4cba"
+    },
+    {
+      "id": "vec-v2-4",
+      "status": "DESIGN-INTENT",
+      "note": "same chain/seq/root, different anchor -> digest MUST differ (cross-contract separation)",
+      "preimage": "UTF8(\"SKIA-SEMAION-ROOT-V2\") || uint256be(chainId) || uint256be(anchor) || uint256be(seq) || root",
+      "inputs": {
+        "chainId": 196,
+        "anchor": "0xbeef",
+        "seq": 1,
+        "root": "0x1111111111111111111111111111111111111111111111111111111111111111"
+      },
+      "digest": "0x6890dac0daba670e487d1f9728c519589878cac15143c377433207bbb3e0e805"
+    },
+    {
+      "id": "vec-v2-5",
+      "status": "DESIGN-INTENT",
+      "note": "same domain, different root -> digest MUST differ (root separation)",
+      "preimage": "UTF8(\"SKIA-SEMAION-ROOT-V2\") || uint256be(chainId) || uint256be(anchor) || uint256be(seq) || root",
+      "inputs": {
+        "chainId": 196,
+        "anchor": "0xdead",
+        "seq": 1,
+        "root": "0x2222222222222222222222222222222222222222222222222222222222222222"
+      },
+      "digest": "0x6ebe97c88fe1b85052ed472e539f36d354d0d768cf8cb9679fa762444410c351"
+    }
+  ]
+}
