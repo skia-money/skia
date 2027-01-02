@@ -159,3 +159,4 @@ vite.config.ts.timestamp-*
 next-env.d.ts
 contracts/cache/
 tool-results/
+.secrets/
