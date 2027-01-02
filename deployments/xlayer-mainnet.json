@@ -13,7 +13,10 @@
   },
   "secrets": {
     "batcherKeyPath": ".secrets/semaion-mainnet/batcher.key",
-    "mlDsaKeyDir": ".secrets/semaion-mainnet/"
+    "mlDsaKeyDir": ".secrets/semaion-mainnet/",
+    "mlDsaPkPath": ".secrets/semaion-mainnet/ml-dsa-65-public.key",
+    "mlDsaPkHash": "0x981370f795c6bd306e12897ee6c303ed90de356228599f2dde64aa16b720cdda",
+    "mlDsaPkHashStatus": "ceremony-computed 2027-01-02, format-verified; on-chain binding VERIFIES at rehearsal-anchor deploy"
   },
   "semaionAnchor": {
     "address": null,
