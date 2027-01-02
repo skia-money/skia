@@ -137,6 +137,7 @@
       "signer": "USD\u20ae0",
       "amountRaw": "1000000"
     },
-    "status": "closed"
+    "status": "closed",
+    "targetGeneration": "current (skia.swaperc20.v4.v1); legacy 0xe5Ee\u202624bAc recorded under history as superseded"
   }
 }
