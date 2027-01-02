@@ -222,5 +222,51 @@
     },
     "note": "SkiaAccount/SkiaAccountFactory/SkiaPaymaster are audited-source forks with delimited additive sections — see contracts/src/account/PROVENANCE.md. Session keys (expiry, 24h native cap, independent target×selector allowlists, v4: per-key maker allowlist + per-token 24h caps with default-relayer boot posture; E2 policy generations — every replace/revoke/retarget bumps the generation, stale entries are ignored at read time, spending counters are cumulative across rotations, authorizations are bound to the generation tuple at BOTH validation and the execution boundary; E3 approval authority — the session lane refuses approve/increaseAllowance/setApprovalForAll unconditionally, and no policy grade reachable from the shipped artifacts grants it) are additive on SkiaAccount. Skia derives components from previously audited upstream implementations of AirSwap and eth-infinitism account abstraction. Skia-specific modifications, their integration and the resulting deployed system have not yet received an independent security audit."
   },
-  "notes": "SwapERC20 is AirSwap-SwapERC20-v4-domain-compatible (name 'SwapERC20', version '4'); Mock tokens have an open faucet() for testnet-only self-serve mints (mocks are excluded entirely on mainnet networks — SP-07 gate b). All contracts deployed deterministically via SkiaFactory (children see msg.sender == factory; owner-gated calls relay through factory.adminCall). This registry is the address source of truth for the chain adapter and the x-testnet contract block."
+  "notes": "SwapERC20 is AirSwap-SwapERC20-v4-domain-compatible (name 'SwapERC20', version '4'); Mock tokens have an open faucet() for testnet-only self-serve mints (mocks are excluded entirely on mainnet networks — SP-07 gate b). All contracts deployed deterministically via SkiaFactory (children see msg.sender == factory; owner-gated calls relay through factory.adminCall). This registry is the address source of truth for the chain adapter and the x-testnet contract block.",
+  "semaion": {
+    "status": "live-smoke-green (seq=1 smoke; real batches from seq=2)",
+    "verified": "2027-01-02 independent read-only re-check",
+    "anchor": "0xe34ef3bd3c448164df9cc723fa61be760ce0717c",
+    "deployTx": "0xcd0b0fcc84657ee0413a84e629dce47e09f04c7c5338f55e144c86633ec8866a",
+    "deployBlock": 50431585,
+    "deployerIsBatcher": true,
+    "batcher": "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4",
+    "pkHash": "0x7a4cbd8cedb5b54499dc71cd1d14ec909f88ae57c67751d3379320a860b00123",
+    "precompile": "0x786c617965720000000000000000000000000100",
+    "crypto": {
+      "algo": "ML-DSA-65",
+      "pkLen": 1952,
+      "sigLen": 3309,
+      "impl": "dilithium-py 1.5.1",
+      "digest": "keccak256(utf8(\"SKIA-SEMAION-ROOT-V1\") || root)"
+    },
+    "abi": {
+      "commitRoot": "commitRoot(bytes32,uint64,bytes32,uint64,bytes,bytes)",
+      "event": "RootCommitted(uint64 indexed seq, bytes32 root, uint64 ts, uint64 committedAt, bytes32 sigRef, uint256 chainId)"
+    },
+    "seq1Smoke": {
+      "tx": "0x43eb6f5492e22190f44f3d5d5139f8e0245c6fa1477f9f5ad5b4923cbce2ca06",
+      "blockNumber": 50431595,
+      "gasUsed": 235760
+    },
+    "negativeMatrix": {
+      "method": "eth_call simulation (read-only)",
+      "allPass": true,
+      "artifact": "artifacts/xlayer-pqc-drafts/testnet-1952-negative-calls.json"
+    },
+    "verificationArtifacts": {
+      "precompileProbe": "artifacts/xlayer-pqc-drafts/testnet-precompile-probe.json",
+      "seq1Verification": "artifacts/xlayer-pqc-drafts/semaion-seq1-verification-2027-01-02.json",
+      "onchainVerify": "artifacts/xlayer-pqc-drafts/semaion-onchain-verify-2027-01-02.json"
+    },
+    "redTeamNotes": {
+      "digestBindsRootOnly": true,
+      "tsAndSeqUnboundInV1_3": true
+    },
+    "testBattery": {
+      "unitDraft": "artifacts/xlayer-pqc-drafts/SemaionAnchor.t.sol.draft",
+      "status": "parked-pending-forge-std"
+    },
+    "keys": ".secrets/semaion/ (gitignored, sk.hex 0600, never chat/CI/submission bundle)"
+  }
 }

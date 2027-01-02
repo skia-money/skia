@@ -1,0 +1,179 @@
+{
+  "artifact": "semaion-seq1-verification",
+  "capturedAtUTC": "2027-01-02T12:28:40Z",
+  "chain": {
+    "name": "X Layer testnet",
+    "rpc": "https://testrpc.xlayer.tech/terigon",
+    "method": "read-only JSON-RPC + local crypto"
+  },
+  "chainIdObserved": "0x7a0",
+  "deploy": {
+    "tx": "0xcd0b0fcc84657ee0413a84e629dce47e09f04c7c5338f55e144c86633ec8866a",
+    "status1": true,
+    "block": 50431585,
+    "gasUsed": 570015,
+    "contractAddress": "0xe34ef3bd3c448164df9cc723fa61be760ce0717c",
+    "contractAddressMatchesClaim": true,
+    "constructorArgs": {
+      "sig": "constructor(address batcher_, uint256 chainId_, bytes memory pk)",
+      "batcher": "0x0227bc2dae5dacf547bba030496cd429c62fbed4",
+      "chainId": 1952,
+      "pkLen": 1952,
+      "pkKeccak": "0x7a4cbd8cedb5b54499dc71cd1d14ec909f88ae57c67751d3379320a860b00123",
+      "pkSameAsCommitCalldata": true,
+      "note": "creation code additionally require()s block.chainid == 1952 (0x7a0); args tail starts at byte 2729 (non-32-aligned, which defeats naive word-aligned scans)"
+    },
+    "txType": "0x2 (EIP-1559 create, to=null)",
+    "deployer": "0x0227bc2dae5dacf547bba030496cd429c62fbed4",
+    "deployerIsBatcher": true,
+    "creationCodeLen": 2729,
+    "runtimeLen": 2170,
+    "runtimeKeccak": "0x8ac658043f30818097f576f40719aa4f4ba9ad63055af74ec916dcfe1f6ac37c"
+  },
+  "commit": {
+    "tx": "0x43eb6f5492e22190f44f3d5d5139f8e0245c6fa1477f9f5ad5b4923cbce2ca06",
+    "status1": true,
+    "block": 50431595,
+    "gasUsed": 235760,
+    "gasUsedMatchesClaim": true,
+    "blockTimestamp": 1798890432,
+    "calldata": {
+      "selector": "0x6ab2699c",
+      "selectorMatch": "commitRoot(bytes32,uint64,bytes32,uint64,bytes,bytes)",
+      "seq": 1,
+      "root": "0x1111111111111111111111111111111111111111111111111111111111111111",
+      "pkLen": 1952,
+      "sigLen": 3309,
+      "pkKeccak": "0x7a4cbd8cedb5b54499dc71cd1d14ec909f88ae57c67751d3379320a860b00123",
+      "pkHashMatch": true,
+      "sigKeccak": "0xa3a2887f1e4cf297ba922ff25f46d7a4abcee4de12d80e1b70e40a29ec407e6b",
+      "digestV1": "0xdafc3d71bf8b7276bd831e694fc654a6a32b3522dd7372b2239ba980fbb5c961",
+      "digestScheme": "keccak256(utf8('SKIA-SEMAION-ROOT-V1') || root)",
+      "tsWord": 1798890422,
+      "sigRefWordInCalldata": "0xa3a2887f1e4cf297ba922ff25f46d7a4abcee4de12d80e1b70e40a29ec407e6b",
+      "eventSignature": "RootCommitted(uint64 indexed seq, bytes32 root, uint64 ts, uint64 committedAt, bytes32 sigRef, uint256 chainId)",
+      "topic0": "0xba5e260c9ee82c696cfe2bfe929ce1d146555547f31b2d43f49a1c84bf7d7c69",
+      "eventDecode": {
+        "topic1": "seq=1 (indexed)",
+        "data[0]": "root 0x1111...11",
+        "data[1]": "ts=1798890422 (batcher clock, signed over nothing - integrity field)",
+        "data[2]": "committedAt=1798890432 == block.timestamp (verified)",
+        "data[3]": "sigRef=0xa3a2887f...07e6b == keccak256(raw sig) (verified)",
+        "data[4]": "chainId=1952"
+      }
+    },
+    "logs": [
+      {
+        "address": "0xe34ef3bd3c448164df9cc723fa61be760ce0717c",
+        "topic0": "0xba5e260c9ee82c696cfe2bfe929ce1d146555547f31b2d43f49a1c84bf7d7c69",
+        "eventMatch": null,
+        "topics": [
+          "0xba5e260c9ee82c696cfe2bfe929ce1d146555547f31b2d43f49a1c84bf7d7c69",
+          "0x0000000000000000000000000000000000000000000000000000000000000001"
+        ],
+        "dataWordHex": [
+          "1111111111111111111111111111111111111111111111111111111111111111",
+          "000000000000000000000000000000000000000000000000000000006b38e3b6",
+          "000000000000000000000000000000000000000000000000000000006b38e3c0",
+          "a3a2887f1e4cf297ba922ff25f46d7a4abcee4de12d80e1b70e40a29ec407e6b",
+          "00000000000000000000000000000000000000000000000000000000000007a0"
+        ],
+        "dataWordInts": [
+          7719472615821079694904732333912527190217998977709370935963838933860875309329,
+          1798890422,
+          1798890432,
+          74014165608173932979120277280845321132354877783500848125470080314654547017323,
+          1952
+        ],
+        "word0Labels": [
+          "root"
+        ],
+        "rootInTopics": false,
+        "rootInData": true
+      }
+    ],
+    "sigRefFoundIn": "data word[3]",
+    "committedAtEqBlockTimestamp": true,
+    "localCryptoVerify": {
+      "library": "dilithium-py",
+      "version": "1.5.1",
+      "match": {
+        "message": "keccak(PREFIX||root) [v1.3 spec]",
+        "ctx": "(empty)"
+      },
+      "muVariants": null,
+      "api": [
+        "M",
+        "R",
+        "beta",
+        "c_tilde_bytes",
+        "d",
+        "eta",
+        "gamma_1",
+        "gamma_2",
+        "k",
+        "key_derive",
+        "keygen",
+        "l",
+        "oid",
+        "omega",
+        "pk_from_sk",
+        "prehash_external_mu",
+        "random_bytes",
+        "set_drbg_seed",
+        "sign",
+        "sign_external_mu",
+        "tau",
+        "verify"
+      ]
+    }
+  },
+  "anchorRuntime": {
+    "len": 2170,
+    "keccak": "0x8ac658043f30818097f576f40719aa4f4ba9ad63055af74ec916dcfe1f6ac37c",
+    "embedsPkHash": true,
+    "embedsBatcher": true,
+    "embedsChainId1952": true,
+    "asciiStrings": [
+      "PPPPV[3`",
+      "sSKIA-SEMAION-ROOT-V1``",
+      "PPPPPPPPPPPV[",
+      "PPPV[cNH{q`"
+    ],
+    "prefixAsciiEmbedded": true,
+    "push32Constants": [
+      "0000000000000000000000000227bc2dae5dacf547bba030496cd429c62fbed4",
+      "7a4cbd8cedb5b54499dc71cd1d14ec909f88ae57c67751d3379320a860b00123",
+      "00000000000000000000000000000000000000000000000000000000000007a0",
+      "0000000000000000000000000227bc2dae5dacf547bba030496cd429c62fbed4",
+      "7a4cbd8cedb5b54499dc71cd1d14ec909f88ae57c67751d3379320a860b00123",
+      "ba5e260c9ee82c696cfe2bfe929ce1d146555547f31b2d43f49a1c84bf7d7c69",
+      "00000000000000000000000000000000000000000000000000000000000007a0"
+    ],
+    "push32Labeled": {
+      "7a4cbd8cedb5b54499dc71cd1d14ec909f88ae57c67751d3379320a860b00123": "pkHash (immutable)"
+    }
+  },
+  "gasDecomposition": {
+    "measuredTotal": 235760,
+    "base21000": 21000,
+    "calldataNonzeroBytes": 5312,
+    "calldataZeroBytes": 228,
+    "calldataGas": 85904,
+    "precompileCallGas": 9006,
+    "precompileSource": "spike estimate",
+    "residualStorageEventColdAccess": 119850,
+    "traceNote": "callTracer unavailable: {\"__rpc_error__\": {\"code\": -32601, \"message\": \"rpc method is not whitelisted\"}}"
+  },
+  "labels": {
+    "anchorDeployed": "VERIFIED (receipt status=1, code 2,170 B on-chain, immutables baked: pkHash/batcher/chainId)",
+    "seq1Commit": "VERIFIED (status=1, gasUsed 235,760 exact, block 50431595)",
+    "pkPublishedOnChain": "VERIFIED (1,952 B pk in commit calldata AND creation calldata; both keccak to 0x7a4c...0123 == immutable pkHash)",
+    "sigRefBinding": "VERIFIED (keccak256(sig) == sigRef passed in calldata and emitted in event)",
+    "v13DigestScheme": "VERIFIED (sig verifies locally over keccak256(utf8('SKIA-SEMAION-ROOT-V1')||root), dilithium-py 1.5.1, ctx empty; runtime embeds prefix ASCII, NO precomputed keccak(prefix) constant)",
+    "dualTimestamp": "VERIFIED (committedAt == block.timestamp; ts is batcher clock, 10 s earlier)",
+    "precompileSemantics": "VERIFIED-carried (prior 3-implementation cross-check on 1952 and 196)",
+    "negativeMatrix": "VERIFIED (independent eth_call capture, 4/4 exact selectors; see testnet-1952-negative-calls.json)",
+    "gasTotal": "VERIFIED (235,760); exact split NOT available (callTracer not whitelisted on terigon - matches team's OKX 403 note); decomposition is arithmetic reconstruction"
+  }
+}

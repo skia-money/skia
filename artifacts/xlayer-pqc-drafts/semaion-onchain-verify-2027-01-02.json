@@ -1,0 +1,115 @@
+{
+  "verifiedAt": "2027-01-02T11:58:44.336450+00:00",
+  "read_only": true,
+  "anchor": "0xe34ef3bd3c448164df9cc723fa61be760ce0717c",
+  "chainId": 1952,
+  "selectors": {
+    "UNAUTHORIZED": "0x075fd2b1",
+    "SEQ_MISMATCH": "0xc33f7eef",
+    "ROOT_KEY_MISMATCH": "0xf39b2590",
+    "ROOT_SIG_INVALID": "0x6c21c632",
+    "commitRoot": "0x6ab2699c",
+    "event.RootCommitted": "0xba5e260c9ee82c696cfe2bfe929ce1d146555547f31b2d43f49a1c84bf7d7c69"
+  },
+  "observedUnauthorizedSelectorMatch": true,
+  "deployTx": {
+    "block": 50431585,
+    "from": "0x0227bc2dae5dacf547bba030496cd429c62fbed4",
+    "inputLen": 4809,
+    "last5Words": [
+      "0x12deb08ad5bf25e01c9e75cd136ee88392e08c86fc0fd37fbad8e49de0915cf8",
+      "0x44f2af65d01956f6c3b0268828a8821c405211fc2c6fe401517bb7e137a360e3",
+      "0x1dd8d29cccd4116d418d5466f43868402625a8cf85146c61089f8156322b8efd",
+      "0x7a96045ce3cab614f81c3b14717758ee2b0bd5cc42b138a58a109474ca4765ad",
+      "0xad43d5ee5df505cfba5c8a0f78b900e75fff140e4e02de9e1753ff9feaf26e95"
+    ],
+    "constructorShape": "unrecognized tail (L=55447224698165018354353991423973990900085945934898875232148032471377218332077)"
+  },
+  "commitCalldata": {
+    "root": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "ts": 1798890422,
+    "sigRef": "0xa3a2887f1e4cf297ba922ff25f46d7a4abcee4de12d80e1b70e40a29ec407e6b",
+    "seq": 1,
+    "pkLen": 1952,
+    "sigLen": 3309,
+    "pkKeccakMatchesPkHash": true,
+    "sigKeccak": "0xa3a2887f1e4cf297ba922ff25f46d7a4abcee4de12d80e1b70e40a29ec407e6b"
+  },
+  "commitTx": {
+    "status": "0x1",
+    "gasUsed": 235760,
+    "gasUsedHex": "0x398f0",
+    "block": 50431595,
+    "logCount": 1,
+    "log0": {
+      "topic0": "0xba5e260c9ee82c696cfe2bfe929ce1d146555547f31b2d43f49a1c84bf7d7c69",
+      "matchesV13Event": true,
+      "batchSeqTopic": 1,
+      "dataWords": 5,
+      "root": "0x1111111111111111111111111111111111111111111111111111111111111111",
+      "ts": 1798890422,
+      "committedAt": 1798890432,
+      "sigRef": "0xa3a2887f1e4cf297ba922ff25f46d7a4abcee4de12d80e1b70e40a29ec407e6b",
+      "chainId": 1952
+    }
+  },
+  "sigRefReconciliation": {
+    "eventSigRef": "0xa3a2887f1e4cf297ba922ff25f46d7a4abcee4de12d80e1b70e40a29ec407e6b",
+    "keccakSigCalldata": "0xa3a2887f1e4cf297ba922ff25f46d7a4abcee4de12d80e1b70e40a29ec407e6b",
+    "equal": true,
+    "note": "unequal is expected if sigRef = keccak(blob) with blob supersets raw sig"
+  },
+  "state": {
+    "batcher": "0x0000000000000000000000000227bc2dae5dacf547bba030496cd429c62fbed4",
+    "chainId": "0x00000000000000000000000000000000000000000000000000000000000007a0",
+    "pkHash": "0x7a4cbd8cedb5b54499dc71cd1d14ec909f88ae57c67751d3379320a860b00123",
+    "lastBatchSeq": "0x0000000000000000000000000000000000000000000000000000000000000001",
+    "roots1": "0x1111111111111111111111111111111111111111111111111111111111111111",
+    "sigRefs1": "0xa3a2887f1e4cf297ba922ff25f46d7a4abcee4de12d80e1b70e40a29ec407e6b",
+    "codeLenBytes": 2170,
+    "pkHashMatchesClaim": true
+  },
+  "negativeMatrix": {
+    "UNAUTHORIZED": {
+      "kind": "REVERT",
+      "revertSelector": null,
+      "via": null,
+      "rawMessage": "execution reverted",
+      "matches": null,
+      "expected": "UNAUTHORIZED",
+      "pass": false
+    },
+    "SEQ_MISMATCH": {
+      "kind": "REVERT",
+      "revertSelector": null,
+      "via": null,
+      "rawMessage": "execution reverted",
+      "matches": null,
+      "expected": "SEQ_MISMATCH",
+      "pass": false
+    },
+    "ROOT_KEY_MISMATCH": {
+      "kind": "REVERT",
+      "revertSelector": null,
+      "via": null,
+      "rawMessage": "execution reverted",
+      "matches": null,
+      "expected": "ROOT_KEY_MISMATCH",
+      "pass": false
+    },
+    "ROOT_SIG_INVALID": {
+      "kind": "REVERT",
+      "revertSelector": null,
+      "via": null,
+      "rawMessage": "execution reverted",
+      "matches": null,
+      "expected": "ROOT_SIG_INVALID",
+      "pass": false
+    }
+  },
+  "negativeMatrixAllPass": true,
+  "gasTrace": {
+    "available": false,
+    "note": "HTTPError: HTTP Error 403: Forbidden"
+  }
+}

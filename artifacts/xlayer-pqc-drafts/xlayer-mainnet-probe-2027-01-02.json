@@ -1,0 +1,51 @@
+{
+  "probedAt": "2027-01-02T10:42:49.147183+00:00",
+  "tool": "xlayer_mainnet_probe",
+  "read_only": true,
+  "mldsa": {
+    "lib": "dilithium_py.ml_dsa.ML_DSA_65",
+    "pkLen": 1952,
+    "skLen": 4032,
+    "sigLen": 3309,
+    "sizeMatch": true,
+    "localVerifyGood": true,
+    "localVerifyTampered": false,
+    "status": "OK"
+  },
+  "networks": {
+    "xlayer-mainnet": {
+      "chainIdEndpoint": "https://xlayerrpc.okx.com",
+      "chainId": "0xc4",
+      "proxyProbeEndpoint": "https://xlayerrpc.okx.com",
+      "proxy": {
+        "present": true,
+        "codeLenBytes": 69,
+        "codeKeccak": "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989"
+      },
+      "precompileEndpoint": "https://xlayerrpc.okx.com",
+      "precompileGood": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "precompileTampered": "0x0000000000000000000000000000000000000000000000000000000000000000"
+    },
+    "xlayer-testnet": {
+      "chainIdEndpoint": "https://testrpc.xlayer.tech/terigon",
+      "chainId": "0x7a0",
+      "proxyProbeEndpoint": "https://testrpc.xlayer.tech/terigon",
+      "proxy": {
+        "present": true,
+        "codeLenBytes": 69,
+        "codeKeccak": "0x2fa86add0aed31f33a762c9d88e807c475bd51d0f52bd0955754b2608f7e4989",
+        "matchesArtifactPin": true
+      },
+      "precompileEndpoint": "https://testrpc.xlayer.tech/terigon",
+      "precompileGood": "0x0000000000000000000000000000000000000000000000000000000000000001",
+      "precompileTampered": "0x0000000000000000000000000000000000000000000000000000000000000000"
+    }
+  },
+  "verdict": {
+    "mainnetChainId196": true,
+    "mainnetDeterministicProxyPresent": true,
+    "mainnetPrecompileLiveGood01": true,
+    "mainnetPrecompileTampered00": true,
+    "mainnetAnchorPrerequisites": "PQC precompile verified live on 196 + deterministic proxy present"
+  }
+}

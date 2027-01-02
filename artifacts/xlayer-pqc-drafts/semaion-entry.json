@@ -1,0 +1,47 @@
+{
+  "semaion": {
+    "chainId": 1952,
+    "network": "xlayer-testnet",
+    "rpc": "https://testrpc.xlayer.tech/terigon",
+    "address": "0xe34ef3bd3c448164df9cc723fa61be760ce0717c",
+    "batcher": "0x0227BC2DAE5dACf547BBa030496cD429c62fBED4",
+    "precompile": "0x786C617965720000000000000000000000000100",
+    "pkHash": "0x7a4cbd8cedb5b54499dc71cd1d14ec909f88ae57c67751d3379320a860b00123",
+    "pkPublication": {
+      "method": "commit-calldata",
+      "sourceTx": "0x43eb6f5492e22190f44f3d5d5139f8e0245c6fa1477f9f5ad5b4923cbce2ca06",
+      "keccakMatchesPkHash": true,
+      "sigRefSemantics": "keccak256(rawSig)"
+    },
+    "deployment": {
+      "txHash": "0xcd0b0fcc84657ee0413a84e629dce47e09f04c7c5338f55e144c86633ec8866a",
+      "blockNumber": 50431585,
+      "topology": "cast-create-no-trailing-constructor-args",
+      "constructorDraftNote": "Deployed constructor shape deviates from draft; raw pk recovery verified from seq=1 commit calldata"
+    },
+    "commits": [
+      {
+        "batchSeq": 1,
+        "role": "smoke-anchor",
+        "root": "0x1111111111111111111111111111111111111111111111111111111111111111",
+        "txHash": "0x43eb6f5492e22190f44f3d5d5139f8e0245c6fa1477f9f5ad5b4923cbce2ca06",
+        "blockNumber": 50431595,
+        "status": "0x1",
+        "gasUsed": 235760,
+        "gasUsedHex": "0x398f0",
+        "gasFraming": "measured-unattributed-delta-vs-draft-estimate"
+      }
+    ],
+    "nextBatchSeq": 2,
+    "verification": {
+      "precompileProbe": "artifacts/xlayer-pqc-drafts/testnet-precompile-probe.json",
+      "onchainVerify": "artifacts/xlayer-pqc-drafts/semaion-onchain-verify-2027-01-02.json",
+      "negativeMatrixStatus": "read-only-structural-verified-in-onchain-verify",
+      "selectorLevelCastNegativeFile": null
+    },
+    "testBattery": {
+      "unitDraft": "artifacts/xlayer-pqc-drafts/SemaionAnchor.t.sol.draft",
+      "status": "parked-pending-forge-std"
+    }
+  }
+}

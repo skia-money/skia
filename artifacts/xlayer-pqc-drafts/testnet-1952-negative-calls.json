@@ -1,0 +1,64 @@
+{
+  "artifact": "testnet-1952-negative-calls",
+  "capturedAtUTC": "2027-01-02T12:28:40Z",
+  "method": "eth_call simulation (read-only; no tx broadcast; 'from' spoofed where noted)",
+  "anchor": "0xe34ef3bd3c448164df9cc723fa61be760ce0717c",
+  "ladderSpec": "UNAUTHORIZED -> SEQ_MISMATCH -> ROOT_KEY_MISMATCH -> digest -> precompile -> ROOT_SIG_INVALID",
+  "control": {
+    "name": "seq=2 unmodified from batcher (simulation only, NOT broadcast)",
+    "simulatedSuccess": true,
+    "decoded": null,
+    "note": "sig does not bind seq: same (root, sig) would re-commit at seq=2 by the batcher. DESIGN-INTENT: batcher is trusted for content; the ML-DSA gate defends against key theft, not against the batcher."
+  },
+  "probes": [
+    {
+      "probe": "UNAUTHORIZED",
+      "expect": "UNAUTHORIZED",
+      "reverted": true,
+      "decoded": {
+        "decoded": "UNAUTHORIZED()",
+        "selector": "0x075fd2b1"
+      },
+      "classifiedAs": "UNAUTHORIZED",
+      "pass": true
+    },
+    {
+      "probe": "SEQ_MISMATCH",
+      "expect": "SEQ_MISMATCH",
+      "reverted": true,
+      "decoded": {
+        "decoded": "SEQ_MISMATCH()",
+        "selector": "0xc33f7eef"
+      },
+      "classifiedAs": "SEQ_MISMATCH",
+      "pass": true
+    },
+    {
+      "probe": "ROOT_KEY_MISMATCH",
+      "expect": "ROOT_KEY_MISMATCH",
+      "reverted": true,
+      "decoded": {
+        "decoded": "ROOT_KEY_MISMATCH()",
+        "selector": "0xf39b2590"
+      },
+      "classifiedAs": "ROOT_KEY_MISMATCH",
+      "pass": true
+    },
+    {
+      "probe": "ROOT_SIG_INVALID",
+      "expect": "ROOT_SIG_INVALID",
+      "reverted": true,
+      "decoded": {
+        "decoded": "ROOT_SIG_INVALID()",
+        "selector": "0x6c21c632"
+      },
+      "classifiedAs": "ROOT_SIG_INVALID",
+      "pass": true
+    }
+  ],
+  "negativeMatrixAllPass": true,
+  "notes": [
+    "seq=2 used for tamper probes (control simulated success at seq=2)",
+    "captured independently by arbiter runner 2027-01-02 via https://testrpc.xlayer.tech/terigon (curl UA); cross-diff against cast receipts when they land"
+  ]
+}

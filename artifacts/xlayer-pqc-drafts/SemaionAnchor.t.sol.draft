@@ -1,0 +1,159 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.28;
+
+// DRAFT — DESIGN-INTENT, NOT COMPILED HERE (sandbox has no forge).
+//
+// Two evidence tiers, deliberately separated:
+//   UNIT tier (this file): precompile is MOCKED via vm.etch — proves the WRAPPER semantics
+//     (revert ladder, pk binding, digest construction, storage/event effects), NOT the crypto.
+//   INTEGRATION tier (Pete's machine): `forge test --fork-url $XLAYER_TESTNET_RPC` with the
+//     etch lines REMOVED runs against the REAL precompile — that is the receipt-grade
+//     evidence for the Jan 3 drop-gate (valid commit + tampered revert, tx hashes captured).
+//
+// Placement: assumes tests sit under contracts/tests/semaion/ with the contract at
+// contracts/src/semaion/SemaionAnchor.sol — adjust the import to the repo's foundry layout.
+
+import "forge-std/Test.sol";
+import {SemaionAnchor} from "../src/SemaionAnchor.sol";
+
+/// Verdict mock: returns the real precompile's semantics — 32-byte word 1 iff
+/// keccak256(calldata) equals the expected input hash the test stores in slot 0.
+/// Storage-based so ONE mock serves positive and negative cases without crypto.
+contract MockMLDSAPrecompile {
+    fallback(bytes calldata data) external payable returns (bytes memory) {
+        bytes32 expected;
+        assembly {
+            expected := sload(0)
+        }
+        bytes32 verdict =
+            keccak256(abi.encodePacked(data)) == expected ? bytes32(uint256(1)) : bytes32(uint256(0));
+        return abi.encodePacked(verdict);
+    }
+}
+
+/// Exercises the `!ok` arm of the wrapper: a precompile-level revert must still map to
+/// ROOT_SIG_INVALID (named error), never bubble raw.
+contract MockRevertingPrecompile {
+    fallback(bytes calldata) external payable {
+        revert("precompile reverted");
+    }
+}
+
+contract SemaionAnchorTest is Test {
+    address constant PC = 0x786c617965720000000000000000000000000100;
+    uint64 constant TS = 1_767_225_600; // arbitrary fixed chain timestamp after vm.warp
+    uint256 constant CHAIN_ID = 1952;
+
+    SemaionAnchor anchor;
+    bytes pk;
+    bytes sig;
+    bytes pkOther;
+    bytes32 root;
+    bytes32 sigRef = keccak256("sig blob ref");
+    bytes32 digest;
+    bytes32 inputHash;
+
+    function _fill(bytes32 seed, uint256 len) internal pure returns (bytes memory out) {
+        out = new bytes(len);
+        bytes32 h = seed;
+        for (uint256 i = 0; i < len; i += 32) {
+            h = keccak256(abi.encodePacked(h));
+            for (uint256 j = 0; j < 32 && i + j < len; ++j) out[i + j] = h[j];
+        }
+    }
+
+    function setUp() public {
+        root = keccak256("semaion root #1");
+        pk = _fill(keccak256("pk"), 1952);
+        sig = _fill(keccak256("sig"), 3309);
+        pkOther = _fill(keccak256("other pk"), 1952);
+        digest = keccak256(abi.encodePacked("SKIA-SEMAION-ROOT-V1", root));
+        inputHash = keccak256(abi.encodePacked(pk, sig, digest));
+
+        MockMLDSAPrecompile mock = new MockMLDSAPrecompile();
+        vm.etch(PC, address(mock).code);
+        vm.store(PC, bytes32(0), inputHash);
+
+        anchor = new SemaionAnchor(address(this), CHAIN_ID, pk);
+        vm.warp(TS);
+    }
+
+    function test_valid_commit_passes() public {
+        vm.expectEmit(true, false, false, true, address(anchor));
+        emit SemaionAnchor.RootCommitted(1, root, TS, TS, sigRef, CHAIN_ID);
+        anchor.commitRoot(root, TS, sigRef, 1, pk, sig);
+        assertEq(anchor.roots(1), root);
+        assertEq(anchor.sigRefs(1), sigRef);
+        assertEq(anchor.lastBatchSeq(), 1);
+    }
+
+    function test_non_batcher_reverts() public {
+        vm.prank(address(0xBEEF));
+        vm.expectRevert(SemaionAnchor.UNAUTHORIZED.selector);
+        anchor.commitRoot(root, TS, sigRef, 1, pk, sig);
+    }
+
+    function test_first_seq_must_be_one() public {
+        vm.expectRevert(SemaionAnchor.SEQ_MISMATCH.selector);
+        anchor.commitRoot(root, TS, sigRef, 0, pk, sig);
+    }
+
+    function test_seq_skips_revert() public {
+        vm.expectRevert(SemaionAnchor.SEQ_MISMATCH.selector);
+        anchor.commitRoot(root, TS, sigRef, 2, pk, sig);
+    }
+
+    function test_replay_same_seq_reverts() public {
+        anchor.commitRoot(root, TS, sigRef, 1, pk, sig);
+        vm.expectRevert(SemaionAnchor.SEQ_MISMATCH.selector);
+        anchor.commitRoot(root, TS, sigRef, 1, pk, sig);
+    }
+
+    function test_wrong_pk_reverts_even_with_valid_sig() public {
+        vm.expectRevert(SemaionAnchor.ROOT_KEY_MISMATCH.selector);
+        anchor.commitRoot(root, TS, sigRef, 1, pkOther, sig);
+    }
+
+    function test_tampered_sig_reverts() public {
+        bytes memory sigT = abi.encodePacked(sig);
+        sigT[1654] = bytes1(uint8(sigT[1654]) ^ 0x01);
+        vm.expectRevert(SemaionAnchor.ROOT_SIG_INVALID.selector);
+        anchor.commitRoot(root, TS, sigRef, 1, pk, sigT);
+    }
+
+    /// Guards the domain separation: a batcher that signs the BARE root (no version prefix)
+    /// must fail, because the chain-side digest is built WITH the prefix.
+    function test_digest_domain_enforced() public {
+        bytes32 badHash = keccak256(abi.encodePacked(pk, sig, root)); // digest = bare root
+        vm.store(PC, bytes32(0), badHash);
+        vm.expectRevert(SemaionAnchor.ROOT_SIG_INVALID.selector);
+        anchor.commitRoot(root, TS, sigRef, 1, pk, sig);
+    }
+
+    function test_precompile_revert_maps_to_root_sig_invalid() public {
+        MockRevertingPrecompile bad = new MockRevertingPrecompile();
+        vm.etch(PC, address(bad).code);
+        vm.expectRevert(SemaionAnchor.ROOT_SIG_INVALID.selector);
+        anchor.commitRoot(root, TS, sigRef, 1, pk, sig);
+    }
+
+    function test_verifyProof_two_leaves() public {
+        bytes32 L1 = keccak256("leaf 1");
+        bytes32 L2 = keccak256("leaf 2");
+        bytes32 merkleRoot =
+            L1 < L2 ? keccak256(abi.encodePacked(L1, L2)) : keccak256(abi.encodePacked(L2, L1));
+        bytes32 d = keccak256(abi.encodePacked("SKIA-SEMAION-ROOT-V1", merkleRoot));
+        vm.store(PC, bytes32(0), keccak256(abi.encodePacked(pk, sig, d)));
+        anchor.commitRoot(merkleRoot, TS, sigRef, 1, pk, sig);
+
+        bytes32[] memory proof = new bytes32[](1);
+        proof[0] = L2;
+        assertTrue(anchor.verifyProof(1, L1, proof));
+        assertFalse(anchor.verifyProof(1, keccak256("forged leaf"), proof));
+    }
+
+    function test_pk_length_guard() public {
+        vm.expectRevert("SEM:PK_LEN");
+        new SemaionAnchor(address(this), CHAIN_ID, new bytes(1951));
+    }
+}
